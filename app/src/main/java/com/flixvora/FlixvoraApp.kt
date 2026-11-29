@@ -35,6 +35,8 @@ import com.flixvora.ui.theme.FlixvoraTheme
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.ui.theme.TextSecondary
 
+private enum class AppOverlay { NONE, SEARCH, HISTORY, REWARDS }
+
 @Composable
 fun FlixvoraApp(
     deepLinkTitleId: String? = null,
@@ -45,10 +47,14 @@ fun FlixvoraApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var lastBackPress by remember { mutableStateOf(0L) }
+    var overlay by remember { mutableStateOf(AppOverlay.NONE) }
 
     // System back pops one layer (player, detail, filters, tab) before exiting.
     BackHandler {
-        if (!viewModel.handleBack()) {
+        if (overlay != AppOverlay.NONE) {
+            overlay = AppOverlay.NONE
+            viewModel.updateSearchQuery("")
+        } else if (!viewModel.handleBack()) {
             val now = System.currentTimeMillis()
             if (now - lastBackPress < 2000L) {
                 (context as? Activity)?.finish()
@@ -139,6 +145,40 @@ fun FlixvoraApp(
                     .padding(innerPadding)
             ) {
                 when {
+                    overlay == AppOverlay.SEARCH -> FlixSearchScreen(
+                        uiState = uiState,
+                        onQueryChange = { viewModel.updateSearchQuery(it) },
+                        onOpenTitle = { id ->
+                            uiState.liveCatalog.firstOrNull { it.id == id }?.let { viewModel.openDetail(it) }
+                            overlay = AppOverlay.NONE
+                            viewModel.updateSearchQuery("")
+                        },
+                        onBack = {
+                            overlay = AppOverlay.NONE
+                            viewModel.updateSearchQuery("")
+                        }
+                    )
+
+                    overlay == AppOverlay.HISTORY -> FlixHistoryScreen(
+                        uiState = uiState,
+                        onOpenSubject = { subjectId ->
+                            uiState.liveCatalog.firstOrNull { it.id == subjectId }?.let { viewModel.openDetail(it) }
+                            overlay = AppOverlay.NONE
+                        },
+                        onRemove = { viewModel.removeHistoryEntry(it) },
+                        onClearAll = { viewModel.clearHistory() },
+                        onBrowse = {
+                            overlay = AppOverlay.NONE
+                            viewModel.selectTab(MainNavTab.HOME)
+                        },
+                        onBack = { overlay = AppOverlay.NONE }
+                    )
+
+                    overlay == AppOverlay.REWARDS -> FlixRewardsScreen(
+                        uiState = uiState,
+                        onBack = { overlay = AppOverlay.NONE }
+                    )
+
                     uiState.isTvMode -> {
                         TvLeanbackScreen(
                             catalog = uiState.safeCatalog,
@@ -189,7 +229,9 @@ fun FlixvoraApp(
                                     onSearchChange = { viewModel.updateSearchQuery(it) },
                                     onSelectCategory = { viewModel.setCategory(it) },
                                     onPlayTitle = { item -> viewModel.playTitle(item) },
-                                    onOpenDetail = { viewModel.openDetail(it) }
+                                    onOpenDetail = { viewModel.openDetail(it) },
+                                    onOpenSearch = { overlay = AppOverlay.SEARCH },
+                                    onOpenProfile = { viewModel.selectTab(MainNavTab.ME) }
                                 )
 
                                 MainNavTab.LIVE_TV -> LiveTvScreen(
@@ -213,6 +255,9 @@ fun FlixvoraApp(
                                     onToggleTaskStatus = { viewModel.toggleDownloadStatus(it) },
                                     onRemoveTask = { viewModel.removeDownload(it) },
                                     onClearAll = { viewModel.clearDownloads() },
+                                    onPlayTask = { titleId ->
+                                        uiState.liveCatalog.firstOrNull { it.id == titleId }?.let { viewModel.playTitle(it) }
+                                    },
                                     onBrowse = { viewModel.selectTab(MainNavTab.HOME) }
                                 )
 
@@ -227,7 +272,10 @@ fun FlixvoraApp(
                                     onClearDownloads = { viewModel.clearDownloads() },
                                     onCheckUpdates = { viewModel.checkForUpdates(isManual = true) },
                                     onDownloadUpdate = { viewModel.downloadUpdate() },
-                                    onOpenDownloads = { viewModel.selectTab(MainNavTab.DOWNLOADS) }
+                                    onOpenDownloads = { viewModel.selectTab(MainNavTab.DOWNLOADS) },
+                                    onOpenHistory = { overlay = AppOverlay.HISTORY },
+                                    onOpenRewards = { overlay = AppOverlay.REWARDS },
+                                    onOpenSearch = { overlay = AppOverlay.SEARCH }
                                 )
                             }
                         }
@@ -240,11 +288,23 @@ fun FlixvoraApp(
         uiState.activePlayerSession?.let { session ->
             FlixPlayerOverlay(
                 session = session,
+                title = uiState.liveCatalog.firstOrNull { it.id == session.subjectId },
+                resumeMs = uiState.progressByTitle[session.subjectId]
+                    ?.takeIf { session.durationSeconds > 0 }
+                    ?.let { (session.durationSeconds * 1000L) * it.percent / 100 } ?: 0L,
+                sources = uiState.streamSources,
+                activeSourceId = uiState.activeSourceId,
                 onClose = { viewModel.closePlayer() },
                 onEnterPip = onEnterPictureInPicture,
                 onNotify = { viewModel.showToast(it) },
                 onPlayerError = { viewModel.playNextStreamSource() },
-                onProgress = { position, duration -> viewModel.saveProgress(session, position, duration) }
+                onProgress = { position, duration -> viewModel.saveProgress(session, position, duration) },
+                onPlayEpisode = { season, episode ->
+                    uiState.liveCatalog.firstOrNull { it.id == session.subjectId }?.let { item ->
+                        viewModel.playEpisode(item, season, episode)
+                    }
+                },
+                onSelectSource = { viewModel.selectStreamSource(it) }
             )
         }
 

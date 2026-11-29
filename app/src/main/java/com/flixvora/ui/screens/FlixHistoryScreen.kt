@@ -1,0 +1,206 @@
+package com.flixvora.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.FlixScreenBar
+import com.flixvora.ui.design.FlixType
+import com.flixvora.ui.state.FlixvoraUiState
+import com.flixvora.ui.state.HistoryRow
+import com.flixvora.ui.theme.LocalAccentTheme
+import java.util.concurrent.TimeUnit
+
+@Composable
+fun FlixHistoryScreen(
+    uiState: FlixvoraUiState,
+    onOpenSubject: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onClearAll: () -> Unit,
+    onBrowse: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val accent = LocalAccentTheme.current
+    val rows = uiState.historyRows
+
+    Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
+        FlixScreenBar(
+            title = "Watch history",
+            subtitle = "${rows.size} titles",
+            onBack = onBack,
+            actions = {
+                if (rows.isNotEmpty()) {
+                    TextButton(onClick = onClearAll) {
+                        Text("Clear all", color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+        )
+
+        if (rows.isEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().padding(FlixDimen.s8),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Nothing watched yet", color = FlixColor.textPrimary, fontSize = FlixType.titleSm, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(FlixDimen.s2))
+                Text(
+                    "Playback progress is saved here after 10 seconds of playback.",
+                    color = FlixColor.textSecondary,
+                    fontSize = FlixType.bodySm,
+                )
+                Spacer(Modifier.height(FlixDimen.s4))
+                Button(
+                    onClick = onBrowse,
+                    shape = RoundedCornerShape(FlixDimen.radiusSm),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
+                ) { Text("Browse catalogue", fontWeight = FontWeight.Bold) }
+            }
+            return@Column
+        }
+
+        LazyColumn(
+            contentPadding = PaddingValues(start = FlixDimen.screenPadding, end = FlixDimen.screenPadding, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+        ) {
+            items(rows, key = { it.id }) { row ->
+                HistoryCard(
+                    row = row,
+                    onOpen = { onOpenSubject(row.subjectId) },
+                    onRemove = { onRemove(row.id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryCard(row: HistoryRow, onOpen: () -> Unit, onRemove: () -> Unit) {
+    val accent = LocalAccentTheme.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(88.dp)
+            .clip(RoundedCornerShape(FlixDimen.radiusMd))
+            .background(FlixColor.card)
+            .clickable(onClick = onOpen)
+            .padding(FlixDimen.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .height(72.dp)
+                .width(48.dp)
+                .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                .background(FlixColor.raised),
+        ) {
+            AsyncImage(
+                model = row.posterUrl,
+                contentDescription = row.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(FlixColor.border),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(row.percent / 100f)
+                        .height(3.dp)
+                        .background(accent.primary),
+                )
+            }
+        }
+        Spacer(Modifier.width(FlixDimen.s3))
+        Column(Modifier.weight(1f)) {
+            Text(
+                row.title,
+                color = FlixColor.textPrimary,
+                fontSize = FlixType.bodyMd,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                buildString {
+                    if (row.isTvShow && row.season > 0) append("S${row.season} · Ep${row.episode} · ")
+                    append("${row.percent}% watched")
+                },
+                color = FlixColor.textTertiary,
+                fontSize = FlixType.caption,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(FlixDimen.s1))
+            LinearProgressIndicator(
+                progress = { row.percent / 100f },
+                color = accent.primary,
+                trackColor = FlixColor.border,
+                modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(FlixDimen.radiusXs)),
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                relativeTime(row.updatedAt),
+                color = FlixColor.textTertiary,
+                fontSize = FlixType.micro,
+            )
+        }
+        IconButton(onClick = onOpen, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = "Resume", tint = accent.primary, modifier = Modifier.size(20.dp))
+        }
+        IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Filled.Delete, contentDescription = "Remove from history", tint = FlixColor.textTertiary, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+private fun relativeTime(timestamp: Long): String {
+    val diff = (System.currentTimeMillis() - timestamp).coerceAtLeast(0)
+    val minutes = TimeUnit.MILLISECONDS.toMinutes(diff)
+    val hours = TimeUnit.MILLISECONDS.toHours(diff)
+    val days = TimeUnit.MILLISECONDS.toDays(diff)
+    return when {
+        minutes < 1 -> "just now"
+        minutes < 60 -> "$minutes min ago"
+        hours < 24 -> "$hours h ago"
+        days < 7 -> "$days d ago"
+        else -> "${days / 7} w ago"
+    }
+}

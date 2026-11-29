@@ -87,6 +87,7 @@ fun FlixPosterCard(
     item: MediaTitle,
     modifier: Modifier = Modifier,
     width: Dp = FlixDimen.posterWidth,
+    badge: String? = null,
     onClick: () -> Unit,
 ) {
     Column(modifier.width(width).clickable(onClick = onClick)) {
@@ -113,6 +114,19 @@ fun FlixPosterCard(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(3.dp),
+                )
+            }
+            if (badge != null) {
+                Text(
+                    text = badge,
+                    color = LocalAccentTheme.current.onPrimary,
+                    fontSize = FlixType.micro,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(FlixDimen.s1)
+                        .background(LocalAccentTheme.current.primary, RoundedCornerShape(FlixDimen.radiusXs))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
                 )
             }
             if (item.quality.isNotBlank()) {
@@ -216,6 +230,7 @@ fun FlixMediaRow(
     onItem: (MediaTitle) -> Unit,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    badgeFor: (MediaTitle) -> String? = { null },
 ) {
     if (items.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(top = FlixDimen.sectionGap)) {
@@ -226,7 +241,7 @@ fun FlixMediaRow(
         ) {
             items(items, key = { it.id }) { item ->
                 if (layout == FlixRowLayout.POSTER) {
-                    FlixPosterCard(item = item) { onItem(item) }
+                    FlixPosterCard(item = item, badge = badgeFor(item)) { onItem(item) }
                 } else {
                     FlixLandscapeCard(item = item) { onItem(item) }
                 }

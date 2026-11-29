@@ -44,6 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,6 +56,20 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 data class HistoryProgress(val percent: Int, val label: String? = null)
+
+data class HistoryRow(
+    val id: String,
+    val subjectId: String,
+    val title: String,
+    val posterUrl: String,
+    val isTvShow: Boolean,
+    val season: Int,
+    val episode: Int,
+    val percent: Int,
+    val watchedMs: Long,
+    val totalMs: Long,
+    val updatedAt: Long
+)
 
 data class FlixvoraUiState(
     val activeTab: MainNavTab = MainNavTab.HOME,
@@ -94,6 +109,7 @@ data class FlixvoraUiState(
     val detailRecommendations: List<MediaTitle> = emptyList(),
     val detailQualities: List<String> = emptyList(),
     val progressByTitle: Map<String, HistoryProgress> = emptyMap(),
+    val historyRows: List<HistoryRow> = emptyList(),
     val searchResults: List<MediaTitle> = emptyList(),
     val searchInProgress: Boolean = false,
     val isLoading: Boolean = false,
@@ -371,9 +387,25 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 val watchedMinutes = (history.sumOf { it.seeTime } / 60_000L).toInt()
+                val rows = history.map { h ->
+                    HistoryRow(
+                        id = h.id,
+                        subjectId = h.subjectId,
+                        title = h.name,
+                        posterUrl = h.poster,
+                        isTvShow = h.isTvShow,
+                        season = h.season,
+                        episode = h.episode,
+                        percent = if (h.totalTime > 0) ((h.seeTime * 100) / h.totalTime).toInt().coerceIn(0, 100) else 0,
+                        watchedMs = h.seeTime,
+                        totalMs = h.totalTime,
+                        updatedAt = h.timestamp
+                    )
+                }
                 _uiState.update {
                     it.copy(
                         progressByTitle = progress,
+                        historyRows = rows,
                         storageConfig = it.storageConfig.copy(watchMinutesTotal = watchedMinutes)
                     )
                 }
@@ -670,6 +702,20 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 )
             )
             withContext(Dispatchers.Main) { showToast("Download started: ${item.title}") }
+        }
+    }
+
+    fun removeHistoryEntry(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteHistory(id)
+            withContext(Dispatchers.Main) { showToast("Removed from history") }
+        }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.history.first().forEach { row -> repository.deleteHistory(row.id) }
+            withContext(Dispatchers.Main) { showToast("History cleared") }
         }
     }
 

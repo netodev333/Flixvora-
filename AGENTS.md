@@ -20,3 +20,9 @@
 
 - Version bumps go in `version.properties` (`versionName` / `versionCode`).
 - `ui/screens/MovieScreens.kt` is very large (~6k lines); prefer adding new files over editing it.
+
+## v12.3 structure (real-data port)
+- Screens: FlixHomeScreen, FlixSearchScreen, FlixDetailScreen, FlixDownloadsScreen, FlixHistoryScreen, FlixRewardsScreen, FlixMeScreen, FlixWatchlistScreen, LiveTvScreen, TvLeanbackScreen.
+- Player: ui/components/FlixPlayerOverlay.kt (ExoPlayer + sheets: episodes/subtitles/quality/speed, next-episode autoplay, resume).
+- Legacy: MovieScreens/HomeScreen/DetailScreen/MeProfileScreen/WatchlistDownloadsScreens/OttHub/Discover/Settings/ManageCategories/MovieBoxUI/ExtraSections/CommonComponents/DetailExtras and MovieViewModel were deleted in v12.3; do not reintroduce.
+- Data: all screens read the live catalogue, Room history (historyRows) and DownloadService snapshots; no mock data.

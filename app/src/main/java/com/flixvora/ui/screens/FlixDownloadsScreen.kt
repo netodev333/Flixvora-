@@ -1,8 +1,10 @@
 package com.flixvora.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,18 +21,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,11 +67,13 @@ fun FlixDownloadsScreen(
     onToggleTaskStatus: (String) -> Unit,
     onRemoveTask: (String) -> Unit,
     onClearAll: () -> Unit,
+    onPlayTask: (String) -> Unit,
     onBrowse: () -> Unit,
     onToggleNetwork: () -> Unit,
 ) {
     val accent = LocalAccentTheme.current
     var tab by remember { mutableStateOf(0) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
 
     val downloading = uiState.downloads.filter { it.status != DownloadStatus.COMPLETED }
     val completed = uiState.downloads.filter { it.status == DownloadStatus.COMPLETED }
@@ -73,6 +82,7 @@ fun FlixDownloadsScreen(
         if (task.status == DownloadStatus.COMPLETED) task.sizeMb else task.sizeMb * task.progress / 100
     }
     val usedFraction = (usedMb.toFloat() / STORAGE_BUDGET_MB).coerceIn(0f, 1f)
+    val selectionMode = selected.isNotEmpty()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(FlixColor.bg),
@@ -85,75 +95,95 @@ fun FlixDownloadsScreen(
                     .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "Downloads",
-                    color = FlixColor.textPrimary,
-                    fontSize = FlixType.titleLg,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.weight(1f),
-                )
-                if (!uiState.networkOnline) {
-                    IconButton(onClick = onToggleNetwork) {
-                        Icon(Icons.Filled.WifiOff, contentDescription = "Offline", tint = FlixColor.warning)
+                if (selectionMode) {
+                    Text(
+                        "${selected.size} selected",
+                        color = FlixColor.textPrimary,
+                        fontSize = FlixType.titleMd,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = {
+                        selected.forEach { id ->
+                            val task = uiState.downloads.firstOrNull { it.id == id }
+                            if (task?.status != DownloadStatus.PAUSED) onToggleTaskStatus(id)
+                        }
+                        selected = emptySet()
+                    }) {
+                        Text("Pause", color = FlixColor.textSecondary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(onClick = {
+                        selected.forEach { onRemoveTask(it) }
+                        selected = emptySet()
+                    }) {
+                        Text("Delete", color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(onClick = { selected = emptySet() }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Cancel selection", tint = FlixColor.textSecondary)
+                    }
+                } else {
+                    Text(
+                        "Downloads",
+                        color = FlixColor.textPrimary,
+                        fontSize = FlixType.titleLg,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!uiState.networkOnline) {
+                        IconButton(onClick = onToggleNetwork) {
+                            Icon(Icons.Filled.WifiOff, contentDescription = "Offline", tint = FlixColor.warning)
+                        }
                     }
                 }
             }
         }
 
-        item("tabs") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = FlixDimen.screenPadding),
-                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-            ) {
-                FlixSegment(
-                    label = "Downloading (${downloading.size})",
-                    selected = tab == 0,
-                    onClick = { tab = 0 },
-                )
-                FlixSegment(
-                    label = "Completed (${completed.size})",
-                    selected = tab == 1,
-                    onClick = { tab = 1 },
-                )
-            }
-        }
-
-        item("storage") {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s4),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Storage",
-                        color = FlixColor.textPrimary,
-                        fontSize = FlixType.bodyMd,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        "${usedMb} MB of ${STORAGE_BUDGET_MB / 1024} GB",
-                        color = if (usedFraction > 0.9f) FlixColor.warning else FlixColor.textTertiary,
-                        fontSize = FlixType.caption,
-                    )
+        if (!selectionMode) {
+            item("tabs") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding),
+                    horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                ) {
+                    FlixSegment("Downloading (${downloading.size})", tab == 0) { tab = 0 }
+                    FlixSegment("Completed (${completed.size})", tab == 1) { tab = 1 }
                 }
-                Spacer(Modifier.height(FlixDimen.s2))
-                LinearProgressIndicator(
-                    progress = { usedFraction },
-                    color = if (usedFraction > 0.9f) FlixColor.warning else accent.primary,
-                    trackColor = FlixColor.raised,
-                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(FlixDimen.radiusXs)),
-                )
-                if (usedFraction > 0.9f) {
-                    Spacer(Modifier.height(FlixDimen.s1))
-                    Text(
-                        "Storage almost full — delete a few titles",
-                        color = FlixColor.warning,
-                        fontSize = FlixType.caption,
+            }
+
+            item("storage") {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s4),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Storage",
+                            color = FlixColor.textPrimary,
+                            fontSize = FlixType.bodyMd,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "$usedMb MB of ${STORAGE_BUDGET_MB / 1024} GB",
+                            color = if (usedFraction > 0.9f) FlixColor.warning else FlixColor.textTertiary,
+                            fontSize = FlixType.caption,
+                        )
+                    }
+                    Spacer(Modifier.height(FlixDimen.s2))
+                    LinearProgressIndicator(
+                        progress = { usedFraction },
+                        color = if (usedFraction > 0.9f) FlixColor.warning else accent.primary,
+                        trackColor = FlixColor.raised,
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(FlixDimen.radiusXs)),
                     )
+                    if (usedFraction > 0.9f) {
+                        Spacer(Modifier.height(FlixDimen.s1))
+                        Text(
+                            "Storage almost full — delete a few titles",
+                            color = FlixColor.warning,
+                            fontSize = FlixType.caption,
+                        )
+                    }
                 }
             }
         }
@@ -189,8 +219,22 @@ fun FlixDownloadsScreen(
             }
         } else {
             items(visible, key = { it.id }) { task ->
-                FlixDownloadCard(
+                val isSelected = task.id in selected
+                SwipeableDownloadRow(
                     task = task,
+                    selected = isSelected,
+                    onClick = {
+                        if (selectionMode) {
+                            selected = if (isSelected) selected - task.id else selected + task.id
+                        } else if (task.status == DownloadStatus.COMPLETED) {
+                            onPlayTask(task.titleId)
+                        } else {
+                            onToggleTaskStatus(task.id)
+                        }
+                    },
+                    onLongClick = {
+                        selected = if (isSelected) selected - task.id else selected + task.id
+                    },
                     onToggle = { onToggleTaskStatus(task.id) },
                     onRemove = { onRemoveTask(task.id) },
                 )
@@ -208,12 +252,55 @@ fun FlixDownloadsScreen(
                         fontSize = FlixType.caption,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onClearAll) {
-                        Text("Delete all", color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                    if (!selectionMode) {
+                        TextButton(onClick = onClearAll) {
+                            Text("Delete all", color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeableDownloadRow(
+    task: DownloadTask,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onToggle: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onRemove()
+                true
+            } else {
+                false
+            }
+        },
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s1)
+                    .clip(RoundedCornerShape(FlixDimen.radiusMd))
+                    .background(FlixColor.error.copy(alpha = 0.18f))
+                    .padding(end = FlixDimen.s4),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Icon(Icons.Filled.Delete, contentDescription = "Delete download", tint = FlixColor.error)
+            }
+        },
+    ) {
+        DownloadCard(task, selected, onClick, onLongClick, onToggle)
     }
 }
 
@@ -238,11 +325,14 @@ private fun FlixSegment(label: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FlixDownloadCard(
+private fun DownloadCard(
     task: DownloadTask,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onToggle: () -> Unit,
-    onRemove: () -> Unit,
 ) {
     val accent = LocalAccentTheme.current
     Row(
@@ -251,7 +341,13 @@ private fun FlixDownloadCard(
             .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s1)
             .height(88.dp)
             .clip(RoundedCornerShape(FlixDimen.radiusMd))
-            .background(FlixColor.card)
+            .background(if (selected) FlixColor.raised else FlixColor.card)
+            .border(
+                if (selected) 1.dp else 0.dp,
+                if (selected) accent.primary else FlixColor.card,
+                RoundedCornerShape(FlixDimen.radiusMd),
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(FlixDimen.s2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -306,29 +402,29 @@ private fun FlixDownloadCard(
                 }
             }
         }
-        Spacer(Modifier.width(FlixDimen.s1))
-        IconButton(onClick = onToggle) {
+        if (selected) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = "Selected",
+                tint = accent.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(FlixDimen.s1))
+        }
+        IconButton(onClick = { if (task.status == DownloadStatus.COMPLETED) onClick() else onToggle() }) {
             Icon(
                 imageVector = when (task.status) {
                     DownloadStatus.DOWNLOADING -> Icons.Filled.Pause
                     DownloadStatus.PAUSED -> Icons.Filled.PlayArrow
-                    DownloadStatus.COMPLETED -> Icons.Filled.CheckCircle
+                    DownloadStatus.COMPLETED -> Icons.Filled.PlayArrow
                 },
                 contentDescription = when (task.status) {
                     DownloadStatus.DOWNLOADING -> "Pause"
                     DownloadStatus.PAUSED -> "Resume"
-                    DownloadStatus.COMPLETED -> "Completed"
+                    DownloadStatus.COMPLETED -> "Play"
                 },
                 tint = accent.primary,
                 modifier = Modifier.size(22.dp),
-            )
-        }
-        IconButton(onClick = onRemove) {
-            Icon(
-                Icons.Filled.Delete,
-                contentDescription = "Remove download",
-                tint = FlixColor.textTertiary,
-                modifier = Modifier.size(20.dp),
             )
         }
     }

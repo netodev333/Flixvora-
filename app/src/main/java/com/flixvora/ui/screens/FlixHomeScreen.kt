@@ -1,6 +1,7 @@
 package com.flixvora.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -57,6 +60,8 @@ fun FlixHomeScreen(
     onSelectCategory: (String) -> Unit,
     onPlayTitle: (MediaTitle) -> Unit,
     onOpenDetail: (MediaTitle) -> Unit,
+    onOpenSearch: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val catalog = if (uiState.searchQuery.isNotBlank()) uiState.searchResults else uiState.safeCatalog
@@ -82,6 +87,9 @@ fun FlixHomeScreen(
             query = uiState.searchQuery,
             onQueryChange = onSearchChange,
             accentColor = accent.primary,
+            onOpenSearch = onOpenSearch,
+            onOpenProfile = onOpenProfile,
+            profileInitial = uiState.activeProfile.label.take(1),
         )
 
         when {
@@ -179,6 +187,9 @@ fun FlixHomeScreen(
                             FlixMediaRow(
                                 title = "New releases",
                                 items = newReleases,
+                                badgeFor = { item ->
+                                    if (item.year >= java.time.LocalDate.now().year - 1) "NEW" else null
+                                },
                                 onItem = onOpenDetail,
                             )
                         }
@@ -214,6 +225,9 @@ private fun FlixTopBar(
     query: String,
     onQueryChange: (String) -> Unit,
     accentColor: Color,
+    onOpenSearch: () -> Unit,
+    onOpenProfile: () -> Unit,
+    profileInitial: String,
 ) {
     Row(
         Modifier
@@ -230,33 +244,19 @@ private fun FlixTopBar(
             fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.padding(end = FlixDimen.s3),
         )
-        TextField(
-            value = query,
-            onValueChange = onQueryChange,
-            modifier = Modifier.weight(1f).height(42.dp),
-            placeholder = { Text("Search titles, genres", fontSize = FlixType.bodySm, color = FlixColor.textTertiary) },
-            leadingIcon = {
-                Icon(Icons.Filled.Search, contentDescription = "Search", tint = FlixColor.textTertiary, modifier = Modifier.size(18.dp))
-            },
-            trailingIcon = {
-                if (query.isNotBlank()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = FlixColor.textTertiary, modifier = Modifier.size(16.dp))
-                    }
-                }
-            },
-            singleLine = true,
-            textStyle = androidx.compose.ui.text.TextStyle(color = FlixColor.textPrimary, fontSize = FlixType.bodySm),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = {}),
-            shape = RoundedCornerShape(FlixDimen.pill),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = FlixColor.raised,
-                unfocusedContainerColor = FlixColor.raised,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                cursorColor = accentColor,
-            ),
-        )
+        IconButton(onClick = onOpenSearch, modifier = Modifier.size(FlixDimen.minTouch)) {
+            Icon(Icons.Filled.Search, contentDescription = "Search", tint = FlixColor.textSecondary, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(FlixDimen.pill))
+                .background(Brush.linearGradient(listOf(accentColor, accentColor.copy(alpha = 0.65f))))
+                .clickable(onClick = onOpenProfile),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(profileInitial, color = Color.White, fontSize = FlixType.caption, fontWeight = FontWeight.ExtraBold)
+        }
     }
 }

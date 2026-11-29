@@ -229,11 +229,3 @@ fun LiveTvScreen(
     }
 }
 
-@Composable
-fun LiveTvScreen(viewModel: com.flixvora.ui.viewmodel.MovieViewModel) {
-    LiveTvScreen(
-        backgroundAudioEnabled = true,
-        onWatchChannel = { ch -> },
-        onPlayAudioCommentary = { ch -> }
-    )
-}
