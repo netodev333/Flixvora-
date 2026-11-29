@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -186,6 +187,32 @@ fun FlixHomeScreen(
                                 selected = uiState.selectedCategory,
                                 onSelect = onSelectCategory,
                             )
+                        }
+                    }
+
+                    val exploreTabs = uiState.appTabs.filter { tab -> tab.name !in HOME_CATEGORIES }
+                    if (uiState.searchQuery.isBlank() && exploreTabs.isNotEmpty()) {
+                        item("explore_tabs") {
+                            Spacer(Modifier.height(FlixDimen.s2))
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = FlixDimen.screenPadding),
+                                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                            ) {
+                                items(exploreTabs, key = { it.id }) { tab ->
+                                    Text(
+                                        text = tab.name,
+                                        color = FlixColor.textSecondary,
+                                        fontSize = FlixType.bodySm,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(FlixDimen.pill))
+                                            .background(FlixColor.raised)
+                                            .clickable { onOpenBrowse(tab.id, tab.name) }
+                                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                                    )
+                                }
+                            }
                         }
                     }
 

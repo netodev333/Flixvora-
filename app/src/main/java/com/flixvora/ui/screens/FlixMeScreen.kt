@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Refresh
@@ -78,6 +79,8 @@ fun FlixMeScreen(
     onOpenSearch: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenRank: () -> Unit = {},
+    onOpenOffers: () -> Unit = {},
+    onRefreshVip: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val hours = uiState.storageConfig.watchMinutesTotal / 60f
@@ -85,6 +88,7 @@ fun FlixMeScreen(
     val dailyGoalMinutes = 30
     val todayMinutes = uiState.storageConfig.watchMinutesTotal % 60
     var showPreferences by remember { mutableStateOf(false) }
+    var showVipDetail by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(FlixColor.bg),
@@ -144,6 +148,111 @@ fun FlixMeScreen(
                 FlixStatCell("Watch time", "%.1f h".format(hours), Modifier.weight(1f))
                 FlixStatCell("Watchlist", "${uiState.watchlist.size}", Modifier.weight(1f))
                 FlixStatCell("Downloads", "${uiState.downloads.size}", Modifier.weight(1f))
+            }
+        }
+
+        item("vip") {
+            val vip = uiState.vipStatus
+            val member = vip?.isMember == true
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2)
+                    .clip(RoundedCornerShape(FlixDimen.radiusMd))
+                    .background(
+                        if (member) Brush.linearGradient(listOf(accent.primary, accent.bright))
+                        else androidx.compose.ui.graphics.SolidColor(FlixColor.card)
+                    )
+                    .clickable { showVipDetail = !showVipDetail }
+                    .padding(FlixDimen.s3),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Star,
+                        contentDescription = null,
+                        tint = if (member) accent.onPrimary else FlixColor.textSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(FlixDimen.s2))
+                    Text(
+                        when {
+                            uiState.vipLoading -> "Checking membership…"
+                            member && vip?.level?.isNotBlank() == true -> "VIP · ${vip.level}"
+                            member -> "VIP member"
+                            else -> "VIP membership"
+                        },
+                        color = if (member) accent.onPrimary else FlixColor.textPrimary,
+                        fontSize = FlixType.titleSm,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        when {
+                            member && vip?.expiresAt?.isNotBlank() == true -> "until ${vip.expiresAt}"
+                            member -> "active"
+                            vip == null && !uiState.vipLoading -> "not available"
+                            else -> "offers"
+                        },
+                        color = if (member) accent.onPrimary.copy(alpha = 0.85f) else FlixColor.textTertiary,
+                        fontSize = FlixType.caption,
+                    )
+                }
+                if (showVipDetail) {
+                    Spacer(Modifier.height(FlixDimen.s2))
+                    val benefits = vip?.benefits.orEmpty()
+                    if (benefits.isEmpty()) {
+                        Text(
+                            if (uiState.vipLoading) "Loading membership detail…"
+                            else "Membership detail is not published for this region. Plans and prices are shown under Offers.",
+                            color = if (member) accent.onPrimary.copy(alpha = 0.9f) else FlixColor.textTertiary,
+                            fontSize = FlixType.bodySm,
+                        )
+                    } else {
+                        benefits.forEach { line ->
+                            Text(
+                                "• $line",
+                                color = if (member) accent.onPrimary.copy(alpha = 0.95f) else FlixColor.textSecondary,
+                                fontSize = FlixType.bodySm,
+                            )
+                        }
+                    }
+                    if (!vip?.points.isNullOrBlank()) {
+                        Spacer(Modifier.height(FlixDimen.s1))
+                        Text(
+                            "${vip?.points} points",
+                            color = if (member) accent.onPrimary.copy(alpha = 0.85f) else FlixColor.textTertiary,
+                            fontSize = FlixType.caption,
+                        )
+                    }
+                    Spacer(Modifier.height(FlixDimen.s1))
+                    Row {
+                        Text(
+                            "See offers",
+                            color = if (member) accent.onPrimary else accent.primary,
+                            fontSize = FlixType.bodySm,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(FlixDimen.pill))
+                                .border(1.dp, if (member) accent.onPrimary else accent.primary, RoundedCornerShape(FlixDimen.pill))
+                                .clickable { onOpenOffers() }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                        Spacer(Modifier.width(FlixDimen.s2))
+                        Text(
+                            "Refresh",
+                            color = if (member) accent.onPrimary else accent.primary,
+                            fontSize = FlixType.bodySm,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(FlixDimen.pill))
+                                .border(1.dp, if (member) accent.onPrimary else FlixColor.border, RoundedCornerShape(FlixDimen.pill))
+                                .clickable { onRefreshVip() }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
             }
         }
 
@@ -287,6 +396,12 @@ fun FlixMeScreen(
                     label = "Rankings",
                     value = "",
                     onClick = onOpenRank,
+                )
+                FlixMenuRow(
+                    icon = Icons.Filled.LocalOffer,
+                    label = "Offers & promotions",
+                    value = if (uiState.promotions.isEmpty()) "" else "${uiState.promotions.size}",
+                    onClick = onOpenOffers,
                 )
                 FlixMenuRow(
                     icon = Icons.Filled.Settings,

@@ -97,4 +97,29 @@ Attempted 2026-11. Findings so the question is not re-opened:
 - Native libs `libpglarmor.so`, `libtobEmbedPagEncrypt.so`, `libbuffer_pgl.so`, `libhxpatch.so` -> commercial packer (Tencent-family), decryption key lives in arm64 code, not in Java.
 - No `/dev/kvm`, no `emulator` or system image in this container -> cannot boot an Android target for frida, so runtime dex dumping is out of reach here.
 - What the visible (mod) layer does expose: `hx.source.Endpoints` with 10 routes, all probed 403 (live): `subject-api/bottom-tab`, `tab-operating-page`, `subject-api/play-info/v2`, `subject-api/resource`, `subject-api/resource/v2`, `subject-api/resource-position`, `subject-api/resource-position/v2`, `user-api/profile`, `vip/member/detail`, `activity/marketing/sku-promotion`.
-- Unused so far: `subject-api/bottom-tab`, `vip/member/detail`, `activity/marketing/sku-promotion` (+ `tab-operating-page` variant).
+- The last four routes from that list are now wired (v13.0); see the section below.
+
+## v13.0 (closing the endpoint registry)
+Every route the mod layer exposed is now wired. All four answer 403 in this region, so each one
+degrades to an explicit empty state instead of a fake row:
+
+- **VIP** — `vip/member/detail` -> `ExtendedApi.getVipMemberDetail` -> `MovieRepository.getVipStatus()`
+  (JsonDigger picks the richest object that mentions a level/benefit list) -> `uiState.vipStatus` +
+  `loadVipStatus()` -> expandable VIP card at the top of Me. A member sees level and expiry; a
+  gated 403 renders "not available" and points at Offers. No price is computed and no purchase
+  is offered.
+- **Offers** — `activity/marketing/sku-promotion` -> `getSkuPromotions` -> `getPromotions()`
+  -> `uiState.promotions` + `loadPromotions()` -> `ui/screens/FlixOffersScreen.kt` (`AppOverlay.OFFERS`,
+  entry: Me -> "Offers & promotions"). Prices stay the catalogue's own display strings
+  (`priceText` handles a bare number, a string, or an `{amount, currency}` object); tapping a plan
+  expands its published detail and states that checkout is not part of this build.
+- **Home tabs** — `subject-api/bottom-tab` -> `getBottomTabs` -> `getAppTabs()` -> `uiState.appTabs`
+  + `loadAppTabs()` (once, at startup) -> an "Explore" chip row on Home whose chips open
+  `openBrowse(tabId, name)`. Chips whose names match the built-in category filters are skipped so
+  the strip cannot duplicate itself; an empty answer keeps the built-in strip.
+- **Tab pages** — `tab-operating-page` -> `getTabOperatingPage` is the paged variant of the same
+  feed. `getTabOperatingModules(tabId, page)` still prefers the typed `tab-operating` route and only
+  digs rows out of the untyped page variant when the typed route produced no modules.
+
+Parsing rule kept from v12.9: untyped payloads go through `JsonDigger`, so an unknown schema
+degrades to "no rows", never a crash. Nothing above invents a price, a score or a title.

@@ -1,8 +1,8 @@
 {
-  "versionName": "12.9",
-  "versionCode": 78,
+  "versionName": "13.0",
+  "versionCode": 79,
   "forceUpdate": false,
-  "changelog": "v12.9: real endpoints added after live API probing - subject-api/staff-info powers the Cast and crew sheet, sport/match-detail fills the fixture sheet, subject-api/season-info labels seasons. Untyped payloads go through a tolerant digger so an unknown shape degrades safely.",
+  "changelog": "v13.0: VIP card (vip/member/detail), Offers and promotions (activity/marketing/sku-promotion), server-driven Home tabs (subject-api/bottom-tab), tab-operating-page fallback for tab feeds.",
   "downloadUrl": "https://work-1-bxivtdybxcfvevdx.prod-runtime.all-hands.dev/flixvora/Flixvora.apk",
-  "sha256": "ab7ab7b3c823dd66d82fc65eec1e532c30c172f06d7eb1bb4272a96f6974dfc6"
+  "sha256": "0b3d5be4a56695c1fbe3f6c0f5b1ba08b5960b4d2abe0ce9434e7d55489768fa"
 }

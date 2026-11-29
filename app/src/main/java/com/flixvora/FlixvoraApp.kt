@@ -37,7 +37,7 @@ import com.flixvora.ui.theme.FlixvoraTheme
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.ui.theme.TextSecondary
 
-private enum class AppOverlay { NONE, SEARCH, HISTORY, REWARDS, SETTINGS, SHORTS, SPORTS, INBOX, BROWSE, RANK, LEAGUES }
+private enum class AppOverlay { NONE, SEARCH, HISTORY, REWARDS, SETTINGS, SHORTS, SPORTS, INBOX, BROWSE, RANK, LEAGUES, OFFERS }
 
 @Composable
 fun FlixvoraApp(
@@ -297,6 +297,15 @@ fun FlixvoraApp(
                         }
                     )
 
+                    overlay == AppOverlay.OFFERS -> FlixOffersScreen(
+                        promotions = uiState.promotions,
+                        isLoading = uiState.promotionsLoading,
+                        error = uiState.promotionsError,
+                        vipStatus = uiState.vipStatus,
+                        onBack = { overlay = AppOverlay.NONE },
+                        onRetry = { viewModel.loadPromotions(force = true) }
+                    )
+
                     overlay == AppOverlay.LEAGUES -> FlixLeaguesScreen(
                         matches = uiState.sportsMatches,
                         isLoading = uiState.sportsLoading,
@@ -468,7 +477,13 @@ fun FlixvoraApp(
                                     onOpenRank = {
                                         overlay = AppOverlay.RANK
                                         viewModel.loadRank()
-                                    }
+                                    },
+                                    onOpenOffers = {
+                                        overlay = AppOverlay.OFFERS
+                                        viewModel.loadVipStatus()
+                                        viewModel.loadPromotions()
+                                    },
+                                    onRefreshVip = { viewModel.loadVipStatus(force = true) }
                                 )
                             }
                         }

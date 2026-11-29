@@ -7,6 +7,9 @@ import com.flixvora.data.model.*
 import com.flixvora.data.network.AniFamApi
 import com.flixvora.data.network.AniFamRetrofitClient
 import com.flixvora.data.network.ExtendedApi
+import com.flixvora.data.model.AppTab
+import com.flixvora.data.model.Promotion
+import com.flixvora.data.model.VipStatus
 import com.flixvora.data.parse.JsonDigger
 import com.flixvora.data.network.GetListRequest
 import com.flixvora.data.network.MovieBoxApi
@@ -989,8 +992,8 @@ class MovieRepository(
      * catalogue sends instead of one flattened list. Promo rows are dropped by
      * exact title; matching substrings removed real content rails.
      */
-    suspend fun getTabOperatingModules(tabId: Int, page: Int = 1): List<CategorySection> =
-        safeExt {
+    suspend fun getTabOperatingModules(tabId: Int, page: Int = 1): List<CategorySection> {
+        val typed = safeExt {
             it.getTabOperating(tabId, page, 30).data?.items
                 ?.mapNotNull { module ->
                     val items = module.subjects +
@@ -1004,6 +1007,31 @@ class MovieRepository(
                     )
                 }
         } ?: emptyList()
+        if (typed.isNotEmpty()) return typed
+
+        // `tab-operating-page` is the paged variant of the same feed. Its payload
+        // is untyped, so rows are dug out and mapped onto the subject shape; it
+        // only runs when the typed route produced nothing.
+        val raw = safeExt { it.getTabOperatingPage(tabId, page, 30).string() } ?: return emptyList()
+        val root = JsonDigger.parse(raw) ?: return emptyList()
+        val subjects = JsonDigger.objectsWith(root, listOf("subjectId", "cover", "poster"))
+            .mapNotNull { obj ->
+                val id = firstNonBlank(obj.optString("subjectId"), obj.optString("id"))
+                val name = firstNonBlank(obj.optString("title"), obj.optString("name"), obj.optString("subjectName"))
+                if (id.isBlank() || name.isBlank()) return@mapNotNull null
+                MovieSubject(
+                    id = id,
+                    name = name,
+                    poster = firstNonBlank(obj.optString("cover"), obj.optString("poster"), obj.optString("image")),
+                    rating = firstNonBlank(obj.optString("rating"), obj.optString("score")).ifBlank { null },
+                    year = firstNonBlank(obj.optString("year"), obj.optString("releaseYear")).ifBlank { null }
+                )
+            }
+            .distinctBy { it.id }
+            .filterAdultMovies()
+        return if (subjects.isEmpty()) emptyList()
+        else listOf(CategorySection(title = "Tab $tabId", type = "SUBJECTS_MOVIE", items = subjects))
+    }
 
     suspend fun getShortsFeed(page: Int = 1): List<PostItem> =
         safeExt { it.getShortsFeed(page, 20).data?.items } ?: emptyList()
@@ -1060,6 +1088,149 @@ class MovieRepository(
                 val count = obj.optInt("episodeCount", obj.optInt("episodes", 0))
                 label to if (count > 0) "$count episodes" else obj.optString("desc")
             }.distinctBy { it.first }
+    }
+
+    /**
+     * VIP membership status from `vip/member/detail`.
+     *
+     * The route answers with an untyped envelope, so every field is discovered
+     * rather than assumed: the richest object that mentions a level or a
+     * benefit list wins, and a region-gated 403 degrades to an empty status.
+     */
+    suspend fun getVipStatus(): VipStatus {
+        val raw = safeExt { it.getVipMemberDetail().string() } ?: return VipStatus()
+        val root = JsonDigger.parse(raw) ?: return VipStatus()
+        val holder = JsonDigger.objectsWith(
+            root,
+            listOf("vipLevel", "memberLevel", "isVip", "vipStatus", "expireTime", "vipEndTime", "benefits", "rights")
+        ).maxByOrNull { it.length() } ?: return VipStatus()
+
+        val level = firstNonBlank(
+            holder.optString("vipLevel"),
+            holder.optString("memberLevel"),
+            holder.optString("levelName"),
+            holder.optString("level")
+        )
+        val expires = firstNonBlank(
+            holder.optString("expireTime"),
+            holder.optString("vipEndTime"),
+            holder.optString("endTime"),
+            holder.optString("expireDate")
+        )
+        val points = firstNonBlank(
+            holder.optString("points"),
+            holder.optString("integral"),
+            holder.optString("coin")
+        )
+        val benefits = mutableListOf<String>()
+        val arrays = listOf("benefits", "rights", "privilegeList", "privileges")
+        for (key in arrays) {
+            val array = holder.optJSONArray(key) ?: continue
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i)
+                val label = if (obj != null) {
+                    firstNonBlank(
+                        obj.optString("name"),
+                        obj.optString("title"),
+                        obj.optString("desc"),
+                        obj.optString("rightName")
+                    )
+                } else {
+                    array.optString(i)
+                }
+                if (label.isNotBlank() && label !in benefits) benefits += label
+            }
+        }
+        val member = holder.optBoolean("isVip", false) ||
+            holder.optInt("vipStatus", 0) > 0 ||
+            level.isNotBlank()
+        return VipStatus(
+            isMember = member,
+            level = level,
+            expiresAt = expires,
+            points = points,
+            benefits = benefits.take(12)
+        )
+    }
+
+    /**
+     * SKU promotions from `activity/marketing/sku-promotion`.
+     *
+     * Prices stay display strings on purpose: the payload never states a
+     * currency per row reliably, and computing a price would invent one.
+     */
+    suspend fun getPromotions(): List<Promotion> {
+        val raw = safeExt { it.getSkuPromotions().string() } ?: return emptyList()
+        val root = JsonDigger.parse(raw) ?: return emptyList()
+        return JsonDigger.objectsWith(
+            root,
+            listOf("skuName", "skuTitle", "productName", "salePrice", "price", "actualPrice")
+        ).mapNotNull { obj ->
+            val title = firstNonBlank(
+                obj.optString("skuName"),
+                obj.optString("skuTitle"),
+                obj.optString("productName"),
+                obj.optString("name"),
+                obj.optString("title")
+            )
+            if (title.isBlank()) return@mapNotNull null
+            val price = priceText(obj.opt("salePrice"))
+                .ifBlank { priceText(obj.opt("actualPrice")) }
+                .ifBlank { priceText(obj.opt("price")) }
+            Promotion(
+                id = firstNonBlank(obj.optString("skuId"), obj.optString("id"), title),
+                title = title,
+                subtitle = firstNonBlank(obj.optString("desc"), obj.optString("subTitle"), obj.optString("description")),
+                price = price,
+                badge = firstNonBlank(obj.optString("tag"), obj.optString("badge"), obj.optString("label")),
+                image = firstNonBlank(obj.optString("cover"), obj.optString("image"), obj.optString("picUrl")),
+                endsAt = firstNonBlank(obj.optString("endTime"), obj.optString("expireTime"), obj.optString("validEnd"))
+            )
+        }.distinctBy { it.id }.take(40)
+    }
+
+    /**
+     * Catalogue tabs declared by `subject-api/bottom-tab`.
+     *
+     * Used to label the Home tab strip from the server's own list instead of a
+     * hardcoded array; an empty answer keeps the built-in strip.
+     */
+    suspend fun getAppTabs(): List<AppTab> {
+        val raw = safeExt { it.getBottomTabs().string() } ?: return emptyList()
+        val root = JsonDigger.parse(raw) ?: return emptyList()
+        return JsonDigger.objectsWith(root, listOf("tabId", "cid", "tabName"))
+            .mapNotNull { obj ->
+                val id = obj.optInt("tabId", obj.optInt("cid", 0))
+                val name = firstNonBlank(obj.optString("tabName"), obj.optString("name"), obj.optString("title"))
+                if (id <= 0 || name.isBlank()) null
+                else AppTab(id = id, name = name, type = firstNonBlank(obj.optString("tabType"), obj.optString("type")))
+            }.distinctBy { it.id }.take(24)
+    }
+
+    private fun firstNonBlank(vararg values: String): String =
+        values.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+
+    private fun priceText(value: Any?): String = when (value) {
+        null -> ""
+        is Number -> value.toString()
+        is String -> value
+        is org.json.JSONObject -> {
+            val amount = firstNonBlank(
+                value.optString("amount"),
+                value.optString("price"),
+                value.optString("value")
+            )
+            val currency = firstNonBlank(value.optString("currencySymbol"), value.optString("currency"))
+            if (amount.isBlank()) "" else {
+                val symbol = when (currency.uppercase()) {
+                    "INR", "RS", "₹" -> "₹"
+                    "USD", "$" -> "$"
+                    else -> ""
+                }
+                if (symbol.isBlank()) "$amount $currency".trim() else "$symbol$amount"
+            }
+        }
+        else -> ""
     }
 
     suspend fun getSportNews(page: Int = 1): List<SportNewsItem> =

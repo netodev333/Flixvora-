@@ -164,6 +164,12 @@ data class FlixvoraUiState(
     val staffLoadingFor: String? = null,
     val matchDetails: Map<String, Map<String, String>> = emptyMap(),
     val seasonInfoByTitle: Map<String, List<Pair<String, String>>> = emptyMap(),
+    val vipStatus: com.flixvora.data.model.VipStatus? = null,
+    val vipLoading: Boolean = false,
+    val promotions: List<com.flixvora.data.model.Promotion> = emptyList(),
+    val promotionsLoading: Boolean = false,
+    val promotionsError: String? = null,
+    val appTabs: List<com.flixvora.data.model.AppTab> = emptyList(),
     val detailRecommendations: List<MediaTitle> = emptyList(),
     val detailQualities: List<String> = emptyList(),
     val progressByTitle: Map<String, HistoryProgress> = emptyMap(),
@@ -250,6 +256,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         observeHistory()
         observeDownloads()
         loadHome()
+        loadAppTabs()
+        loadVipStatus()
         refreshUnreadCount()
         checkForUpdates(isManual = false)
     }
@@ -998,6 +1006,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     private var rankLoaded = false
+    private var appTabsLoaded = false
 
     fun loadRank(force: Boolean = false) {
         if (rankLoaded && !force && _uiState.value.rankItems.isNotEmpty()) return
@@ -1020,6 +1029,51 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
             }
+        }
+    }
+
+    // ---------------- VIP, promotions, server tabs ----------------
+
+    fun loadVipStatus(force: Boolean = false) {
+        val current = _uiState.value
+        if (current.vipLoading) return
+        if (!force && current.vipStatus != null) return
+        _uiState.update { it.copy(vipLoading = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val status = runCatching { repository.getVipStatus() }
+                .getOrDefault(com.flixvora.data.model.VipStatus())
+            withContext(Dispatchers.Main) {
+                _uiState.update { it.copy(vipStatus = status, vipLoading = false) }
+            }
+        }
+    }
+
+    fun loadPromotions(force: Boolean = false) {
+        val current = _uiState.value
+        if (current.promotionsLoading) return
+        if (!force && current.promotions.isNotEmpty()) return
+        _uiState.update { it.copy(promotionsLoading = true, promotionsError = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val rows = runCatching { repository.getPromotions() }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                _uiState.update {
+                    it.copy(
+                        promotions = rows,
+                        promotionsLoading = false,
+                        promotionsError = if (rows.isEmpty()) "No promotions published for this region" else null
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadAppTabs() {
+        if (appTabsLoaded || _uiState.value.appTabs.isNotEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val tabs = runCatching { repository.getAppTabs() }.getOrDefault(emptyList())
+            appTabsLoaded = true
+            if (tabs.isEmpty()) return@launch
+            withContext(Dispatchers.Main) { _uiState.update { it.copy(appTabs = tabs) } }
         }
     }
 
