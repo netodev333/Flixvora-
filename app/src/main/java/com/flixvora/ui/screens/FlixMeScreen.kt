@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -81,6 +82,7 @@ fun FlixMeScreen(
     onOpenRank: () -> Unit = {},
     onOpenOffers: () -> Unit = {},
     onRefreshVip: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val hours = uiState.storageConfig.watchMinutesTotal / 60f
@@ -396,6 +398,12 @@ fun FlixMeScreen(
                     label = "Rankings",
                     value = "",
                     onClick = onOpenRank,
+                )
+                FlixMenuRow(
+                    icon = Icons.Filled.BugReport,
+                    label = "Connection check",
+                    value = if (uiState.diagnostics.any { !it.ok }) "issues" else "",
+                    onClick = onOpenDiagnostics,
                 )
                 FlixMenuRow(
                     icon = Icons.Filled.LocalOffer,

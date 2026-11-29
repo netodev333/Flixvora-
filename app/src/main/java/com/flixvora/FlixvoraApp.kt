@@ -37,7 +37,7 @@ import com.flixvora.ui.theme.FlixvoraTheme
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.ui.theme.TextSecondary
 
-private enum class AppOverlay { NONE, SEARCH, HISTORY, REWARDS, SETTINGS, SHORTS, SPORTS, INBOX, BROWSE, RANK, LEAGUES, OFFERS }
+private enum class AppOverlay { NONE, SEARCH, HISTORY, REWARDS, SETTINGS, SHORTS, SPORTS, INBOX, BROWSE, RANK, LEAGUES, OFFERS, DIAGNOSTICS }
 
 @Composable
 fun FlixvoraApp(
@@ -297,6 +297,13 @@ fun FlixvoraApp(
                         }
                     )
 
+                    overlay == AppOverlay.DIAGNOSTICS -> FlixDiagnosticsScreen(
+                        rows = uiState.diagnostics,
+                        running = uiState.diagnosticsRunning,
+                        onBack = { overlay = AppOverlay.NONE },
+                        onRun = { viewModel.runDiagnostics() }
+                    )
+
                     overlay == AppOverlay.OFFERS -> FlixOffersScreen(
                         promotions = uiState.promotions,
                         isLoading = uiState.promotionsLoading,
@@ -427,7 +434,8 @@ fun FlixvoraApp(
                                         overlay = AppOverlay.SPORTS
                                         viewModel.loadSports()
                                     },
-                                    onOpenBrowse = { tabId, label -> viewModel.openBrowse(tabId, label) }
+                                    onOpenBrowse = { tabId, label -> viewModel.openBrowse(tabId, label) },
+                                    onRetryCategory = { viewModel.retryCategory() }
                                 )
 
                                 MainNavTab.LIVE_TV -> LiveTvScreen(
@@ -438,7 +446,11 @@ fun FlixvoraApp(
                                     countries = uiState.tvCountries,
                                     selectedCountryCode = uiState.tvCountryCode,
                                     countryLoading = uiState.tvCountryLoading,
-                                    onSelectCountry = { viewModel.selectTvCountry(it) }
+                                    onSelectCountry = { viewModel.selectTvCountry(it) },
+                                    error = uiState.liveTvError,
+                                    onRetry = { viewModel.refreshLiveTv() },
+                                    onSelectChannel = { viewModel.loadChannelGuide(it.id) },
+                                    guideLoading = uiState.guideLoadingFor != null
                                 )
 
                                 MainNavTab.WATCHLIST -> FlixWatchlistScreen(
@@ -483,7 +495,11 @@ fun FlixvoraApp(
                                         viewModel.loadVipStatus()
                                         viewModel.loadPromotions()
                                     },
-                                    onRefreshVip = { viewModel.loadVipStatus(force = true) }
+                                    onRefreshVip = { viewModel.loadVipStatus(force = true) },
+                                    onOpenDiagnostics = {
+                                        overlay = AppOverlay.DIAGNOSTICS
+                                        viewModel.runDiagnostics()
+                                    }
                                 )
                             }
                         }

@@ -76,6 +76,7 @@ fun FlixHomeScreen(
     onOpenShorts: () -> Unit = {},
     onOpenSports: () -> Unit = {},
     onOpenBrowse: (Int, String) -> Unit = { _, _ -> },
+    onRetryCategory: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val catalog = if (uiState.searchQuery.isNotBlank()) uiState.searchResults else uiState.safeCatalog
@@ -216,7 +217,75 @@ fun FlixHomeScreen(
                         }
                     }
 
-                    if (continueWatching.isNotEmpty() && uiState.searchQuery.isBlank()) {
+                    val showCategoryFeed = uiState.searchQuery.isBlank() &&
+                        uiState.selectedCategory != "Trending"
+                    if (showCategoryFeed) {
+                        item("category_header") {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = uiState.selectedCategory,
+                                    color = FlixColor.textPrimary,
+                                    fontSize = FlixType.titleMd,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (uiState.categoryItems.isNotEmpty()) {
+                                    Text(
+                                        text = "See all",
+                                        color = accent.primary,
+                                        fontSize = FlixType.caption,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(FlixDimen.pill))
+                                            .clickable {
+                                                onOpenBrowse(
+                                                    when (uiState.selectedCategory) {
+                                                        "Movies" -> 1
+                                                        "TV Shows" -> 5
+                                                        "Anime" -> 8
+                                                        "Asian" -> 18
+                                                        else -> 2
+                                                    },
+                                                    uiState.selectedCategory,
+                                                )
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                        when {
+                            uiState.categoryLoading && uiState.categoryItems.isEmpty() -> item("category_loading") {
+                                FlixSkeletonRow(uiState.selectedCategory)
+                            }
+
+                            uiState.categoryItems.isEmpty() -> item("category_empty") {
+                                FlixStateMessage(
+                                    title = "No ${uiState.selectedCategory} titles",
+                                    message = uiState.categoryError
+                                        ?: "The catalogue did not return anything for this section.",
+                                    actionLabel = "Retry",
+                                    onAction = onRetryCategory,
+                                    modifier = Modifier.padding(top = FlixDimen.s6),
+                                )
+                            }
+
+                            else -> item("category_row") {
+                                FlixMediaRow(
+                                    title = "${uiState.selectedCategory} · ${uiState.categoryItems.size}",
+                                    items = uiState.categoryItems,
+                                    onItem = onOpenDetail,
+                                )
+                            }
+                        }
+                    }
+
+                    if (!showCategoryFeed && continueWatching.isNotEmpty() && uiState.searchQuery.isBlank()) {
                         item("continue") {
                             FlixMediaRow(
                                 title = "Continue watching",
@@ -227,7 +296,7 @@ fun FlixHomeScreen(
                         }
                     }
 
-                    item("trending") {
+                    if (!showCategoryFeed) item("trending") {
                         FlixMediaRow(
                             title = if (uiState.searchQuery.isBlank()) "Trending now" else "Matches",
                             items = trending,
@@ -235,7 +304,7 @@ fun FlixHomeScreen(
                         )
                     }
 
-                    if (uiState.searchQuery.isBlank()) {
+                    if (!showCategoryFeed && uiState.searchQuery.isBlank()) {
                         item("new") {
                             FlixMediaRow(
                                 title = "New releases",

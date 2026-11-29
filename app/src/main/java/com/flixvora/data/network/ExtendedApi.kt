@@ -63,6 +63,16 @@ interface ExtendedApi {
         @Query("channelId") channelId: String
     ): TvChannelDetailResponse
 
+    /**
+     * Same channel route, raw body. The typed model keeps only the streams; the
+     * schedule (when a region publishes one) lives in untyped fields, so the
+     * guide parser digs them out itself.
+     */
+    @GET("api-proxy/wefeed-mobile-bff/live/tv-channel")
+    suspend fun getTvChannelRaw(
+        @Query("channelId") channelId: String
+    ): okhttp3.ResponseBody
+
     // ---- Sports ----
     @GET("api-proxy/wefeed-mobile-bff/sport/match-list")
     suspend fun getSportMatchList(

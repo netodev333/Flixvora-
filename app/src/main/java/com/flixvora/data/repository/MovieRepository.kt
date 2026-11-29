@@ -8,6 +8,7 @@ import com.flixvora.data.network.AniFamApi
 import com.flixvora.data.network.AniFamRetrofitClient
 import com.flixvora.data.network.ExtendedApi
 import com.flixvora.data.model.AppTab
+import com.flixvora.data.model.GuideEntry
 import com.flixvora.data.model.Promotion
 import com.flixvora.data.model.VipStatus
 import com.flixvora.data.parse.JsonDigger
@@ -842,6 +843,7 @@ class MovieRepository(
                 }
                 primary
             } catch (e: Exception) {
+                lastPlayError = "play-info failed: ${e.javaClass.simpleName}: ${e.message ?: "no message"}"
                 PlayInfo(emptyList(), emptyList())
             }
         }
@@ -1295,6 +1297,97 @@ class MovieRepository(
      * Public iptv-org playlist used when the catalogue's live-TV endpoints are
      * unavailable (guest sessions, region blocks, or AniFam mode).
      */
+    /**
+     * Programme guide for one channel.
+     *
+     * The channel route is untyped beyond its streams, so any schedule it
+     * carries is discovered by key name: an object needs a title plus a start
+     * time, and both times must parse before the entry is kept. A channel with
+     * no schedule returns an empty list rather than an invented lineup.
+     */
+    suspend fun getChannelGuide(channelId: String): List<GuideEntry> {
+        if (channelId.isBlank()) return emptyList()
+        val raw = safeExt { it.getTvChannelRaw(channelId).string() } ?: return emptyList()
+        val root = JsonDigger.parse(raw) ?: return emptyList()
+        val entries = JsonDigger.objectsWith(
+            root,
+            listOf("programName", "programTitle", "programmeName", "startTime", "beginTime", "startTimestamp")
+        ).mapNotNull { obj ->
+            val title = firstNonBlank(
+                obj.optString("programName"),
+                obj.optString("programTitle"),
+                obj.optString("programmeName"),
+                obj.optString("name"),
+                obj.optString("title")
+            )
+            if (title.isBlank()) return@mapNotNull null
+            val start = timeMs(obj.opt("startTime"))
+                .takeIf { it > 0L }
+                ?: timeMs(obj.opt("beginTime")).takeIf { it > 0L }
+                ?: timeMs(obj.opt("startTimestamp")).takeIf { it > 0L }
+                ?: return@mapNotNull null
+            val end = timeMs(obj.opt("endTime"))
+                .takeIf { it > 0L }
+                ?: timeMs(obj.opt("stopTime")).takeIf { it > 0L }
+                ?: timeMs(obj.opt("endTimestamp")).takeIf { it > 0L }
+                ?: 0L
+            GuideEntry(
+                title = title,
+                startMs = start,
+                endMs = if (end > start) end else start + 30 * 60_000L
+            )
+        }.distinctBy { it.startMs to it.title }.sortedBy { it.startMs }
+
+        if (entries.isEmpty()) return emptyList()
+        // A schedule that is entirely in the past is a stale cache, not a guide.
+        val now = System.currentTimeMillis()
+        return if (entries.last().endMs < now - 6 * 60 * 60_000L) emptyList() else entries.take(40)
+    }
+
+    /**
+     * Accepts epoch seconds, epoch millis, or a date string, because the
+     * endpoint's time fields change shape between regions.
+     */
+    private fun timeMs(value: Any?): Long = when (value) {
+        null -> 0L
+        is Number -> {
+            val raw = value.toLong()
+            if (raw <= 0L) 0L else if (raw < 100_000_000_000L) raw * 1000L else raw
+        }
+        is String -> {
+            val trimmed = value.trim()
+            if (trimmed.isEmpty()) 0L
+            else trimmed.toLongOrNull()?.let { timeMs(it) }
+                ?: run {
+                    val patterns = listOf(
+                        "yyyy-MM-dd HH:mm:ss",
+                        "yyyy-MM-dd'T'HH:mm:ss",
+                        "yyyy/MM/dd HH:mm:ss",
+                        "HH:mm"
+                    )
+                    var parsed = 0L
+                    for (pattern in patterns) {
+                        try {
+                            val format = java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
+                                isLenient = false
+                            }
+                            val date = format.parse(trimmed) ?: continue
+                            parsed = date.time
+                            break
+                        } catch (_: Exception) {
+                        }
+                    }
+                    parsed
+                }
+        }
+        else -> 0L
+    }
+
+    /** True when the last play-info attempt failed, for the diagnostics screen. */
+    @Volatile
+    var lastPlayError: String = ""
+        private set
+
     suspend fun getFallbackTvChannels(countryCode: String = "in"): List<TvChannel> =
         withContext(Dispatchers.IO) {
             val url = "https://iptv-org.github.io/iptv/countries/${countryCode.lowercase()}.m3u"

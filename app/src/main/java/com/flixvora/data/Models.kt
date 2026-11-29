@@ -90,6 +90,12 @@ data class MoodCollection(
     val accentTag: String
 )
 
+data class DiagnosticRow(
+    val label: String,
+    val detail: String,
+    val ok: Boolean,
+)
+
 data class ComingSoonRelease(
     val id: String,
     val title: String,

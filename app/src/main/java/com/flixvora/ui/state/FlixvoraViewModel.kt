@@ -29,6 +29,8 @@ import com.flixvora.data.ComingSoonRelease
 import com.flixvora.data.Countries
 import com.flixvora.playback.BackgroundAudio
 import com.flixvora.data.DataBridge
+import com.flixvora.data.DiagnosticRow
+import com.flixvora.data.EpgSlot
 import com.flixvora.data.DownloadChunk
 import com.flixvora.data.DownloadStatus
 import com.flixvora.data.DownloadTask
@@ -164,6 +166,14 @@ data class FlixvoraUiState(
     val staffLoadingFor: String? = null,
     val matchDetails: Map<String, Map<String, String>> = emptyMap(),
     val seasonInfoByTitle: Map<String, List<Pair<String, String>>> = emptyMap(),
+    val channelGuides: Map<String, List<EpgSlot>> = emptyMap(),
+    val guideLoadingFor: String? = null,
+    val liveTvError: String? = null,
+    val diagnostics: List<DiagnosticRow> = emptyList(),
+    val diagnosticsRunning: Boolean = false,
+    val categoryItems: List<MediaTitle> = emptyList(),
+    val categoryLoading: Boolean = false,
+    val categoryError: String? = null,
     val vipStatus: com.flixvora.data.model.VipStatus? = null,
     val vipLoading: Boolean = false,
     val promotions: List<com.flixvora.data.model.Promotion> = emptyList(),
@@ -221,7 +231,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         .build()
 
     private var searchJob: Job? = null
-    private val loadedCategoryTabs = mutableSetOf<Int>()
+    private val categoryCache = mutableMapOf<String, List<MediaTitle>>()
     private val channelStreamUrls = mutableMapOf<String, String>()
 
     @Volatile
@@ -585,29 +595,219 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     fun selectTab(tab: MainNavTab) {
         _uiState.update { it.copy(activeTab = tab, selectedDetail = null) }
+        val channels = _uiState.value.liveTvChannels
+        if (tab == MainNavTab.LIVE_TV && channels.isEmpty() && !_uiState.value.tvCountryLoading) {
+            refreshLiveTv()
+        } else if (tab == MainNavTab.LIVE_TV && channels.isNotEmpty()) {
+            loadChannelGuide(channels.first().id)
+        }
     }
 
-    fun setCategory(category: String) {
-        _uiState.update { it.copy(selectedCategory = category) }
-        val tabId = when (category) {
-            "Movies" -> 1
-            "TV Shows" -> 5
-            "Anime" -> 8
-            "Asian" -> 18
-            else -> 2
-        }
-        if (!loadedCategoryTabs.add(tabId)) return
+    /**
+     * Loads live channels on demand. The Live TV tab used to stay empty
+     * forever when the first background attempt failed, because nothing
+     * retried it.
+     */
+    fun refreshLiveTv() {
+        if (_uiState.value.tvCountryLoading) return
+        _uiState.update { it.copy(tvCountryLoading = true, liveTvError = null) }
         viewModelScope.launch(Dispatchers.IO) {
-            val subjects = runCatching { repository.getCategoryList(tabId, 1, 50) }.getOrDefault(emptyList())
-            if (subjects.isNotEmpty()) {
-                val titles = subjects.map { DataBridge.movieSubjectToMediaTitle(it) }
-                withContext(Dispatchers.Main) {
-                    _uiState.update { current ->
-                        current.copy(liveCatalog = (current.liveCatalog + titles).distinctBy { it.id })
-                    }
+            val preferred = prefs.tvCountryIso
+            val channels = runCatching { repository.getAllTvChannels(preferred, maxPages = 6) }
+                .getOrDefault(emptyList())
+                .ifEmpty { runCatching { repository.getAllTvChannels("US", maxPages = 6) }.getOrDefault(emptyList()) }
+                .ifEmpty { runCatching { repository.getFallbackTvChannels(preferred.lowercase()) }.getOrDefault(emptyList()) }
+                .ifEmpty { runCatching { repository.getFallbackTvChannels("in") }.getOrDefault(emptyList()) }
+            channels.forEach { channel ->
+                channel.playUrl?.takeIf { it.isNotBlank() }?.let { channelStreamUrls[channel.channelId] = it }
+            }
+            val mapped = channels.mapIndexed { idx, tv -> DataBridge.tvChannelToLiveChannel(tv, idx) }
+            withContext(Dispatchers.Main) {
+                _uiState.update {
+                    it.copy(
+                        liveTvChannels = if (mapped.isNotEmpty()) mapped else it.liveTvChannels,
+                        tvCountryLoading = false,
+                        liveTvError = if (mapped.isEmpty()) {
+                            "No channels reachable. Check the connection, then retry."
+                        } else null
+                    )
+                }
+            }
+            val countries = runCatching { repository.getTvCountries() }.getOrDefault(emptyList())
+            if (countries.isNotEmpty()) {
+                withContext(Dispatchers.Main) { _uiState.update { it.copy(tvCountries = countries) } }
+            }
+            if (mapped.isNotEmpty()) loadChannelGuide(mapped.first().id)
+        }
+    }
+
+    /** Fetches the published schedule for one channel, when the region has one. */
+    fun loadChannelGuide(channelId: String) {
+        val state = _uiState.value
+        if (channelId.isBlank() || state.guideLoadingFor == channelId || state.channelGuides.containsKey(channelId)) return
+        _uiState.update { it.copy(guideLoadingFor = channelId) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val entries = runCatching { repository.getChannelGuide(channelId) }.getOrDefault(emptyList())
+            val now = System.currentTimeMillis()
+            val slots = entries.map { entry ->
+                EpgSlot(
+                    timeWindow = "${clockLabel(entry.startMs)} – ${clockLabel(entry.endMs)}",
+                    title = entry.title,
+                    isNow = now >= entry.startMs && now < entry.endMs
+                )
+            }
+            val current = entries.firstOrNull { now >= it.startMs && now < it.endMs }
+            val next = entries.firstOrNull { it.startMs > now }
+            withContext(Dispatchers.Main) {
+                _uiState.update { state2 ->
+                    state2.copy(
+                        liveTvChannels = state2.liveTvChannels.map { channel ->
+                            if (channel.id != channelId) channel
+                            else channel.copy(
+                                currentProgram = current?.title ?: channel.currentProgram,
+                                nextProgram = next?.title ?: channel.nextProgram,
+                                timeWindow = slots.firstOrNull { it.isNow }?.timeWindow ?: channel.timeWindow,
+                                progressPercent = current?.let {
+                                    val span = (it.endMs - it.startMs).coerceAtLeast(1L)
+                                    (((now - it.startMs).coerceAtLeast(0L) * 100) / span).toInt().coerceIn(0, 100)
+                                } ?: channel.progressPercent,
+                                epgSlots = slots
+                            )
+                        },
+                        channelGuides = state2.channelGuides + (channelId to slots),
+                        guideLoadingFor = null
+                    )
                 }
             }
         }
+    }
+
+    private fun clockLabel(ms: Long): String =
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
+
+    /**
+     * Pings every layer the app depends on so a blank screen can be explained
+     * instead of guessed at: proxy, catalogue, category tab, search, live TV,
+     * VIP. Each row keeps the real detail (row counts or the exception text).
+     */
+    fun runDiagnostics() {
+        if (_uiState.value.diagnosticsRunning) return
+        _uiState.update { it.copy(diagnosticsRunning = true, diagnostics = emptyList()) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val rows = mutableListOf<DiagnosticRow>()
+
+            suspend fun probe(label: String, block: suspend () -> String) {
+                rows += try {
+                    DiagnosticRow(label = label, detail = block(), ok = true)
+                } catch (e: Exception) {
+                    val code = (e as? retrofit2.HttpException)?.code()
+                    val detail = buildString {
+                        if (code != null) append("HTTP ").append(code).append(" · ")
+                        append(e.javaClass.simpleName)
+                        e.message?.take(160)?.let { append(": ").append(it) }
+                    }
+                    DiagnosticRow(label = label, detail = detail, ok = false)
+                }
+            }
+
+            probe("Proxy server") {
+                java.net.Socket().use { socket ->
+                    socket.connect(java.net.InetSocketAddress("127.0.0.1", 3000), 2000)
+                }
+                "127.0.0.1:3000 is listening"
+            }
+            probe("Catalogue (trending)") {
+                val n = repository.getTrending(1, 3).size
+                if (n == 0) throw IllegalStateException("returned 0 titles") else "$n titles"
+            }
+            probe("Category tab (Movies)") {
+                val n = repository.getCategoryList(1, 1, 5).size
+                if (n == 0) throw IllegalStateException("returned 0 titles") else "$n titles"
+            }
+            probe("Search") {
+                val n = repository.search("action", 1).size
+                if (n == 0) throw IllegalStateException("returned 0 titles") else "$n hits"
+            }
+            probe("Live TV (${prefs.tvCountryIso})") {
+                val n = repository.getAllTvChannels(prefs.tvCountryIso, maxPages = 1).size
+                if (n == 0) throw IllegalStateException("returned 0 channels") else "$n channels"
+            }
+            probe("VIP detail") {
+                val vip = repository.getVipStatus()
+                if (vip.isEmpty) "route answered with no membership data" else "level=${vip.level.ifBlank { "-" }}"
+            }
+            rows += DiagnosticRow(
+                label = "Last playback attempt",
+                detail = repository.lastPlayError.ifBlank { "no play attempt yet in this session" },
+                ok = repository.lastPlayError.isBlank()
+            )
+            rows += DiagnosticRow(
+                label = "App",
+                detail = "v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE}) · ${if (repository.isAniFam) "AniFam" else "MovieBox"} catalogue",
+                ok = true
+            )
+
+            withContext(Dispatchers.Main) {
+                _uiState.update { it.copy(diagnostics = rows, diagnosticsRunning = false) }
+            }
+        }
+    }
+
+    /**
+     * Chips filter the Home feed. The old implementation appended the tab list
+     * to `liveCatalog`, so picking "Anime" kept the mixed feed on screen and
+     * only tacked a few extra rows on the end.
+     */
+    fun setCategory(category: String) {
+        _uiState.update { it.copy(selectedCategory = category, categoryError = null) }
+        if (category == "Trending") {
+            _uiState.update { it.copy(categoryItems = emptyList(), categoryLoading = false) }
+            return
+        }
+        categoryCache[category]?.let { cached ->
+            _uiState.update { it.copy(categoryItems = cached, categoryLoading = false) }
+            return
+        }
+        val tabId = categoryTabId(category)
+        _uiState.update { it.copy(categoryItems = emptyList(), categoryLoading = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            var subjects = runCatching { repository.getCategoryList(tabId, 1, 50) }.getOrDefault(emptyList())
+            if (subjects.isEmpty()) {
+                subjects = runCatching { repository.getTabOperatingSubjects(tabId, 1) }.getOrDefault(emptyList())
+            }
+            if (subjects.isEmpty() && category == "Anime") {
+                subjects = runCatching { repository.getAnimeRails().flatMap { rail -> rail.items } }
+                    .getOrDefault(emptyList())
+            }
+            val titles = subjects.map { DataBridge.movieSubjectToMediaTitle(it) }.distinctBy { it.id }
+            if (titles.isNotEmpty()) categoryCache[category] = titles
+            withContext(Dispatchers.Main) {
+                _uiState.update {
+                    if (it.selectedCategory != category) it
+                    else it.copy(
+                        categoryItems = titles,
+                        categoryLoading = false,
+                        categoryError = if (titles.isEmpty()) "No $category titles came back from the catalogue" else null
+                    )
+                }
+            }
+        }
+    }
+
+    /** Re-runs the selected chip after a failure. */
+    fun retryCategory() {
+        val category = _uiState.value.selectedCategory
+        if (category == "Trending") return
+        categoryCache.remove(category)
+        setCategory(category)
+    }
+
+    private fun categoryTabId(category: String): Int = when (category) {
+        "Movies" -> 1
+        "TV Shows" -> 5
+        "Anime" -> 8
+        "Asian" -> 18
+        else -> 2
     }
 
     fun setGenre(genre: String) {
@@ -730,6 +930,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 searchQuery = "",
                 searchResults = emptyList(),
                 selectedCategory = "Trending",
+                categoryItems = emptyList(),
+                categoryLoading = false,
+                categoryError = null,
                 selectedGenre = "Trending",
                 selectedOtt = "All",
                 selectedMoodId = null
@@ -1269,7 +1472,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             val (streams, subtitles) = resolveStreams(item, season, episode)
             val best = streams.firstOrNull()
             if (best == null) {
-                withContext(Dispatchers.Main) { showToast("No playable stream found for ${item.title}") }
+                val reason = repository.lastPlayError.ifBlank { "play-info returned no streams" }
+                withContext(Dispatchers.Main) {
+                    showToast("No stream for ${item.title} · $reason".take(160))
+                }
                 return@launch
             }
             val sources = toStreamSources(streams, item)

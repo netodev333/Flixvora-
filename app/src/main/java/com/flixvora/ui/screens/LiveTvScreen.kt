@@ -49,6 +49,10 @@ fun LiveTvScreen(
     selectedCountryCode: String = "",
     countryLoading: Boolean = false,
     onSelectCountry: (String) -> Unit = {},
+    error: String? = null,
+    onRetry: () -> Unit = {},
+    onSelectChannel: (LiveChannel) -> Unit = {},
+    guideLoading: Boolean = false,
 ) {
     val accent = LocalAccentTheme.current
     val liveList = channels
@@ -61,13 +65,30 @@ fun LiveTvScreen(
             contentAlignment = Alignment.Center
         ) {
             if (countryLoading) {
-                CircularProgressIndicator(color = accent.primary)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = accent.primary)
+                    Spacer(Modifier.height(FlixDimen.s3))
+                    Text("Loading channels…", color = TextSecondary, fontSize = FlixType.bodySm)
+                }
             } else {
-                Text(
-                    "No live channels loaded yet. Open Home and pull to refresh.",
-                    color = TextSecondary,
-                    fontSize = FlixType.bodySm
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        error ?: "No live channels available.",
+                        color = TextSecondary,
+                        fontSize = FlixType.bodySm
+                    )
+                    Spacer(Modifier.height(FlixDimen.s3))
+                    Button(
+                        onClick = onRetry,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent.primary,
+                            contentColor = accent.onPrimary
+                        ),
+                        shape = RoundedCornerShape(FlixDimen.radiusSm)
+                    ) {
+                        Text("Retry", fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
         return
@@ -75,6 +96,10 @@ fun LiveTvScreen(
 
     var selectedChannel by remember(liveList) { mutableStateOf(liveList.first()) }
     val clock = remember { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) }
+
+    LaunchedEffect(selectedChannel.id) {
+        onSelectChannel(selectedChannel)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -227,9 +252,15 @@ fun LiveTvScreen(
                     Text("EPG · ${selectedChannel.name}", color = Color.White, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                     Text("Now $clock", color = FlixColor.textTertiary, fontSize = FlixType.micro)
                 }
-                if (selectedChannel.epgSlots.isEmpty()) {
+                if (selectedChannel.epgSlots.isEmpty() && guideLoading) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(color = accent.primary, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Loading guide…", color = TextSecondary, fontSize = FlixType.caption)
+                    }
+                } else if (selectedChannel.epgSlots.isEmpty()) {
                     Text(
-                        "The catalogue API ships no programme schedule for this channel, so there is no guide grid to draw. Channel metadata and the live stream are real.",
+                        "No programme schedule is published for this channel, so there is no guide grid to draw. Channel metadata and the live stream are real.",
                         color = TextSecondary,
                         fontSize = FlixType.caption
                     )
@@ -269,7 +300,10 @@ fun LiveTvScreen(
                     .clip(RoundedCornerShape(FlixDimen.radiusMd))
                     .background(if (active) accent.primary.copy(alpha = 0.12f) else FlixColor.card)
                     .border(1.dp, if (active) accent.primary else FlixColor.border, RoundedCornerShape(FlixDimen.radiusMd))
-                    .clickable { selectedChannel = ch }
+                    .clickable {
+                        selectedChannel = ch
+                        onSelectChannel(ch)
+                    }
                     .padding(FlixDimen.s3),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
