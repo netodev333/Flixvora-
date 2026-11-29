@@ -88,3 +88,13 @@ Scores/standings therefore stay client-derived; the sports sheet says so instead
 
 **Parsing:** `data/parse/JsonDigger` walks whatever nesting the untyped routes return (objects + arrays, depth 6),
 so an unknown schema degrades to "no rows", never to a crash.
+
+## MovieBox base APK: why there is no full source
+Attempted 2026-11. Findings so the question is not re-opened:
+- Stub `classes.dex` = 4 classes / 212 strings; real code is the encrypted asset `assets/IFVjuYd`.
+- Payload header: `indl01` + hdrLen(24) + CRC32 `0x3c5c1` + encLen 8,351,168 + plainLen 17,509,862; entropy 7.99 -> real crypto, not just compression.
+- Entry point: `uvj.ucxx.mb.FNGpGGx.al(ClassLoader, ApplicationInfo, String, String)` is **native**; native names are Base64+16-byte-key XOR strings (decoder is control-flow flattened and also calls native `b2b`).
+- Native libs `libpglarmor.so`, `libtobEmbedPagEncrypt.so`, `libbuffer_pgl.so`, `libhxpatch.so` -> commercial packer (Tencent-family), decryption key lives in arm64 code, not in Java.
+- No `/dev/kvm`, no `emulator` or system image in this container -> cannot boot an Android target for frida, so runtime dex dumping is out of reach here.
+- What the visible (mod) layer does expose: `hx.source.Endpoints` with 10 routes, all probed 403 (live): `subject-api/bottom-tab`, `tab-operating-page`, `subject-api/play-info/v2`, `subject-api/resource`, `subject-api/resource/v2`, `subject-api/resource-position`, `subject-api/resource-position/v2`, `user-api/profile`, `vip/member/detail`, `activity/marketing/sku-promotion`.
+- Unused so far: `subject-api/bottom-tab`, `vip/member/detail`, `activity/marketing/sku-promotion` (+ `tab-operating-page` variant).
