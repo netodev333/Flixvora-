@@ -1,10 +1,9 @@
 {
-  "versionName": "13.1",
-  "versionCode": 80,
+  "versionName": "13.2",
+  "versionCode": 81,
   "forceUpdate": false,
-  "changelog": "v13.1: Home category chips now load their own feed (Anime/Movies/TV Shows/Asian no longer show the mixed list), Live TV loads and retries on open, EPG slots parsed from the channel schedule when published, Connection check screen (Me -> Connection check) and playback failures now report the real reason. Includes everything from v13.0 (VIP card, offers, server-driven tabs).",
+  "changelog": "v13.2: player no longer re-tries the stream that just failed (source fallback tracked per session), Connection check now probes real playback (movie, series, live) and reports stream counts, plus v13.1 fixes: Home chips load their own feed, Live TV loads/retries, EPG parsing.",
   "downloadUrl": "https://work-1-bxivtdybxcfvevdx.prod-runtime.all-hands.dev/flixvora/Flixvora.apk",
-  "sha256": "22686b05babb739ca667213661182dd6310394f57ef50766d61ea8ee115e4fc5",
-  "sizeBytes": 6972811,
-  "releaseNotes": "13.1: Home chips now filter (Anime/Movies/TV/Asian show their own titles), Live TV retries and loads on open, real EPG parsing, and a Connection check screen."
+  "sha256": "03cc6cb0eff7172a590b9dba000f8efef71e2ba7e2dc021793b0ff9a2dc239a3",
+  "sizeBytes": 6972811
 }

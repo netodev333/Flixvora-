@@ -232,6 +232,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     private var searchJob: Job? = null
     private val categoryCache = mutableMapOf<String, List<MediaTitle>>()
+
+    /** Sources ExoPlayer already rejected in the current session. */
+    private val failedSourceIds = mutableSetOf<String>()
     private val channelStreamUrls = mutableMapOf<String, String>()
 
     @Volatile
@@ -735,6 +738,40 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             probe("VIP detail") {
                 val vip = repository.getVipStatus()
                 if (vip.isEmpty) "route answered with no membership data" else "level=${vip.level.ifBlank { "-" }}"
+            }
+            probe("Playback · movie") {
+                val subject = repository.getTrending(1, 5).firstOrNull { !it.isTvShow }
+                    ?: repository.getCategoryList(1, 1, 5).firstOrNull()
+                    ?: throw IllegalStateException("catalogue returned no titles")
+                val info = repository.getPlayInfo(subject.id, 0, 0)
+                val playable = info.streamList.count { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
+                val decoys = info.streamList.size - playable
+                if (playable == 0) {
+                    throw IllegalStateException(
+                        "${subject.name}: 0 playable of ${info.streamList.size} streams" +
+                            if (decoys > 0) " ($decoys decoy)" else ""
+                    )
+                }
+                "$playable stream(s) for ${subject.name}"
+            }
+            probe("Playback · series") {
+                val subject = repository.getCategoryList(5, 1, 5).firstOrNull { it.isTvShow }
+                    ?: repository.getCategoryList(5, 1, 5).firstOrNull()
+                    ?: throw IllegalStateException("no series in tab 5")
+                val info = repository.getPlayInfo(subject.id, 1, 1)
+                val playable = info.streamList.count { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
+                if (playable == 0) {
+                    throw IllegalStateException("${subject.name} S1E1: 0 playable of ${info.streamList.size} streams")
+                }
+                "$playable stream(s) for ${subject.name} S1E1"
+            }
+            probe("Playback · live") {
+                val channel = repository.getAllTvChannels(prefs.tvCountryIso, maxPages = 1).firstOrNull()
+                    ?: throw IllegalStateException("no channels")
+                val url = channel.playUrl?.takeIf { it.isNotBlank() }
+                    ?: repository.getTvChannelStream(channel.channelId)
+                    ?: throw IllegalStateException("${channel.title}: no stream URL")
+                "${channel.title}: ${url.take(60)}"
             }
             rows += DiagnosticRow(
                 label = "Last playback attempt",
@@ -1466,6 +1503,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         play(item, season, episode.number)
 
     private fun play(item: MediaTitle, season: Int, episode: Int) {
+        failedSourceIds.clear()
         _uiState.update { it.copy(showStreamResolver = false) }
         showToast("Resolving stream: ${item.title}")
         viewModelScope.launch(Dispatchers.IO) {
@@ -1545,6 +1583,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun playChannel(channel: LiveChannel) {
+        failedSourceIds.clear()
         showToast("Tuning ${channel.name}...")
         viewModelScope.launch(Dispatchers.IO) {
             val url = channelStreamUrls[channel.id]
@@ -1652,9 +1691,16 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     fun playNextStreamSource(): Boolean {
         val state = _uiState.value
         val session = state.activePlayerSession ?: return false
-        val currentIndex = state.streamSources.indexOfFirst { it.id == state.activeSourceId }
-        val next = state.streamSources.getOrNull(currentIndex + 1) ?: return false
-        if (next.url.isBlank()) return false
+        val sources = state.streamSources
+        if (sources.isEmpty()) return false
+        // `activeSourceId` can be blank or stale; falling back to index 0 would
+        // hand the player the URL that just failed, which retries forever and
+        // shows no error. Remember failures and never repeat them.
+        val currentId = state.activeSourceId.takeIf { id -> sources.any { it.id == id } }
+            ?: sources.firstOrNull { it.url == session.streamUrl }?.id
+        if (currentId != null) failedSourceIds += currentId
+        val next = sources.firstOrNull { it.url.isNotBlank() && it.id !in failedSourceIds }
+            ?: return false
         _uiState.update {
             it.copy(
                 activeSourceId = next.id,
