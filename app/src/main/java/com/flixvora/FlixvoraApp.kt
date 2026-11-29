@@ -265,6 +265,8 @@ fun FlixvoraApp(
                             overlay = AppOverlay.LEAGUES
                             viewModel.loadSports()
                         },
+                        matchDetails = uiState.matchDetails,
+                        onOpenMatchDetail = { viewModel.loadMatchDetail(it) },
                         onOpenNews = { item ->
                             val url = item.detailUrl
                             if (url.isNullOrBlank()) {
@@ -362,6 +364,10 @@ fun FlixvoraApp(
                             title = detail,
                             inWatchlist = uiState.watchlist.contains(detail.id),
                             comments = uiState.commentsByTitle[detail.id].orEmpty(),
+                            staff = uiState.staffByTitle[detail.id].orEmpty(),
+                            onOpenStaff = { viewModel.loadStaffFor(it) },
+                            seasonInfo = uiState.seasonInfoByTitle[detail.id].orEmpty(),
+                            onOpenSeasonInfo = { viewModel.loadSeasonInfo(it) },
                             shareUrl = viewModel.buildDeepLinkUrl(detail.id),
                             onBack = { viewModel.closeDetail() },
                             recommendations = uiState.detailRecommendations,

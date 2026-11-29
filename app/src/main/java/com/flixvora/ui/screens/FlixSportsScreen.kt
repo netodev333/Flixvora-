@@ -47,10 +47,15 @@ fun FlixSportsScreen(
     onPlayMatch: (SportMatch) -> Unit,
     onOpenNews: (SportNewsItem) -> Unit,
     onOpenLeagues: () -> Unit = {},
+    matchDetails: Map<String, Map<String, String>> = emptyMap(),
+    onOpenMatchDetail: (String) -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     var showNews by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<SportMatch?>(null) }
+    LaunchedEffect(detail?.id) {
+        detail?.id?.takeIf { it.isNotBlank() }?.let(onOpenMatchDetail)
+    }
 
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
         Row(
@@ -265,7 +270,23 @@ fun FlixSportsScreen(
                 ).forEach { line ->
                     Text(line, color = FlixColor.textSecondary, fontSize = FlixType.bodySm)
                 }
-                if (match.status.isNotBlank() && !match.status.equals("live", true)) {
+                val live = matchDetails[match.id].orEmpty()
+                    .filterKeys { it !in setOf("timeDesc", "status", "startTime") }
+                if (live.isNotEmpty()) {
+                    Text(
+                        "From the match feed",
+                        color = FlixColor.textTertiary,
+                        fontSize = FlixType.caption,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    live.entries.take(8).forEach { (key, value) ->
+                        Text(
+                            "${key.replaceFirstChar { it.uppercase() }}: $value",
+                            color = FlixColor.textSecondary,
+                            fontSize = FlixType.bodySm,
+                        )
+                    }
+                } else if (match.status.isNotBlank() && !match.status.equals("live", true)) {
                     Text(
                         "Scores and line-ups are not published by this feed; only the live stream is available.",
                         color = FlixColor.textTertiary,

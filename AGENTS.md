@@ -70,3 +70,21 @@
 - CDN headers: `MediaItem` cannot carry HTTP headers, so `playback/StreamHeaderRegistry` maps stream URL -> headers and the service resolves them per request with `ResolvingDataSource.Factory` over `DefaultHttpDataSource`. Without this, protected streams 403 inside the service player.
 - Country picker: `data/Countries.kt` holds ISO + dial code options; Settings "Country and dial code" opens a sheet. `setCountry()` saves `prefs.tvCountryIso` and `prefs.countryCode`, then reloads the Live TV catalogue for that ISO. `loadChannels()` no longer hardcodes "IN".
 - Still impossible with this backend: `sport/standings` and `sport/season_detail` (both 404, and the match feed carries no scores), so no table or season page is drawn rather than inventing numbers.
+
+## Endpoint inventory (probed against live api.inmoviebox.com, 2026-11)
+Probe rule: signed request; **403 = route exists** (region-gated), **404 = route absent**. The base APK is packed
+(`assets/IFVjuYd`, stub dex has only 4 classes), so "decompile the app" cannot yield routes — probing the live API can.
+
+**Exist (403) and are now wired:**
+- `subject-api/staff-info` -> `ExtendedApi.getStaffInfo` -> `MovieRepository.getStaffInfo` -> `loadStaffFor()` -> detail cast sheet (falls back to local cast when empty)
+- `sport/match-detail` -> `getMatchDetail` -> `getMatchDetail` -> `loadMatchDetail()` -> sports sheet extra rows
+- `subject-api/season-info`, `season-info/v2`, `search-rank/v2`, `top-rec`, `get-ext-captions`, `ugc/video/first-by-subject`, `ugc/collection/download-list`, `ugc/video/download`, `sniff/config`, `user-api/profile/v2`, `user-api/login|register|logout|get-sms-code|modify`, `subject-api/search/v2`, `trending/v2` (POST)
+
+**Absent (404) even after variant probing** — nothing to wire, no decompile source exists for them:
+`sport/standings`, `sport/table`, `sport/league-table`, `sport/season-list`, `sport/season`, `sport/team-list`,
+`sport/league-detail`, `subject-api/staff`, `subject-api/credits`, `subject-api/cast`, `post/search*`, `ugc/search*`,
+`message/detail`, `user-api/watch-option`, `live/tv-channel-detail`, `upload/sts-token/v2`.
+Scores/standings therefore stay client-derived; the sports sheet says so instead of inventing numbers.
+
+**Parsing:** `data/parse/JsonDigger` walks whatever nesting the untyped routes return (objects + arrays, depth 6),
+so an unknown schema degrades to "no rows", never to a crash.

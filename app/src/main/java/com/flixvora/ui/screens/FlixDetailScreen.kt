@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +78,10 @@ fun FlixDetailScreen(
     title: MediaTitle,
     inWatchlist: Boolean,
     comments: List<CommentItem>,
+    staff: List<com.flixvora.data.model.CastMember> = emptyList(),
+    onOpenStaff: (String) -> Unit = {},
+    seasonInfo: List<Pair<String, String>> = emptyList(),
+    onOpenSeasonInfo: (String) -> Unit = {},
     shareUrl: String,
     recommendations: List<MediaTitle> = emptyList(),
     downloadQualities: List<String> = emptyList(),
@@ -101,6 +106,8 @@ fun FlixDetailScreen(
     var revealedSpoilers by remember(title.id) { mutableStateOf(setOf<String>()) }
     var selectedSeasonIndex by remember(title.id) { mutableStateOf(0) }
     var showCastSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(title.id) { onOpenSeasonInfo(title.id) }
 
     val resumePercent = title.continueProgress
 
@@ -277,7 +284,10 @@ fun FlixDetailScreen(
                         fontSize = FlixType.caption,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable { showCastSheet = true },
+                        modifier = Modifier.clickable {
+                            showCastSheet = true
+                            onOpenStaff(title.id)
+                        },
                     )
                 }
             }
@@ -314,7 +324,9 @@ fun FlixDetailScreen(
                 Spacer(Modifier.height(FlixDimen.sectionGap))
                 FlixSectionHeader(
                     title = season?.label?.ifBlank { "Episodes" } ?: "Episodes",
-                    actionLabel = "${season?.episodes?.size ?: 0} episodes",
+                    actionLabel = seasonInfo.getOrNull(selectedSeasonIndex)?.second
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "${season?.episodes?.size ?: 0} episodes",
                 )
                 season?.episodes?.forEach { episode ->
                     FlixEpisodeRow(
@@ -477,20 +489,25 @@ fun FlixDetailScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                        items(title.cast, key = { it.name + it.role }) { member ->
+                        val castRows: List<Pair<String, String>> = if (staff.isNotEmpty()) {
+                            staff.map { it.name to it.role }
+                        } else {
+                            title.cast.map { it.name to it.role }
+                        }
+                        items(castRows, key = { it.first + it.second }) { (memberName, memberRole) ->
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = FlixDimen.s1),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    member.name,
+                                    memberName,
                                     color = FlixColor.textPrimary,
                                     fontSize = FlixType.bodySm,
                                     modifier = Modifier.weight(1f),
                                 )
-                                if (member.role.isNotBlank()) {
+                                if (memberRole.isNotBlank()) {
                                     Text(
-                                        member.role,
+                                        memberRole,
                                         color = FlixColor.textTertiary,
                                         fontSize = FlixType.caption,
                                     )

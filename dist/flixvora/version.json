@@ -1,8 +1,8 @@
 {
-  "versionName": "12.8",
-  "versionCode": 77,
+  "versionName": "12.9",
+  "versionCode": 78,
   "forceUpdate": false,
-  "changelog": "v12.8: real floating audio mini-player via MediaSessionService (keeps playing in background with media notification, CDN headers resolved per stream) and a country/dial-code picker that sets your region for Live TV and login.",
+  "changelog": "v12.9: real endpoints added after live API probing - subject-api/staff-info powers the Cast and crew sheet, sport/match-detail fills the fixture sheet, subject-api/season-info labels seasons. Untyped payloads go through a tolerant digger so an unknown shape degrades safely.",
   "downloadUrl": "https://work-1-bxivtdybxcfvevdx.prod-runtime.all-hands.dev/flixvora/Flixvora.apk",
-  "sha256": "afac069e6ae407d41eded34b8ddc4ff0b485c6e0d3134019bec9faf2739c7809"
+  "sha256": "ab7ab7b3c823dd66d82fc65eec1e532c30c172f06d7eb1bb4272a96f6974dfc6"
 }

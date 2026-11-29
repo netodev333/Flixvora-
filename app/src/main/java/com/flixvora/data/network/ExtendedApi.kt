@@ -112,6 +112,22 @@ interface ExtendedApi {
     suspend fun getUnreadCounts(): UnreadCountsResponse
 
     // ---- Watchlist ----
+
+    /** Cast & crew for a title. Verified live route (was missing from the client). */
+    @GET("api-proxy/wefeed-mobile-bff/subject-api/staff-info")
+    suspend fun getStaffInfo(@Query("subjectId") subjectId: String): okhttp3.ResponseBody
+
+    /** Single fixture detail for the sports sheet. Verified live route. */
+    @GET("api-proxy/wefeed-mobile-bff/sport/match-detail")
+    suspend fun getMatchDetail(
+        @Query("matchId") matchId: String,
+        @Query("id") id: String = matchId,
+    ): okhttp3.ResponseBody
+
+    /** Per-title season metadata (episode counts/names per season). Verified live route. */
+    @GET("api-proxy/wefeed-mobile-bff/subject-api/season-info")
+    suspend fun getSeasonInfo(@Query("subjectId") subjectId: String): okhttp3.ResponseBody
+
     @POST("api-proxy/wefeed-mobile-bff/subject-api/want-to-see")
     suspend fun wantToSee(
         @Body request: WantToSeeRequest

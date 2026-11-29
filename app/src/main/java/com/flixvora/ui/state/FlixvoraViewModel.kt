@@ -160,6 +160,10 @@ data class FlixvoraUiState(
     val browseHasMore: Boolean = false,
     val liveComingSoon: List<ComingSoonRelease> = emptyList(),
     val commentsByTitle: Map<String, List<CommentItem>> = emptyMap(),
+    val staffByTitle: Map<String, List<com.flixvora.data.model.CastMember>> = emptyMap(),
+    val staffLoadingFor: String? = null,
+    val matchDetails: Map<String, Map<String, String>> = emptyMap(),
+    val seasonInfoByTitle: Map<String, List<Pair<String, String>>> = emptyMap(),
     val detailRecommendations: List<MediaTitle> = emptyList(),
     val detailQualities: List<String> = emptyList(),
     val progressByTitle: Map<String, HistoryProgress> = emptyMap(),
@@ -1497,6 +1501,41 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             val posted = runCatching { repository.postComment(titleId, body) }.getOrDefault(false)
             if (!posted) {
                 withContext(Dispatchers.Main) { showToast("Comment saved locally (offline)") }
+            }
+        }
+    }
+
+    fun loadStaffFor(titleId: String) {
+        val current = _uiState.value
+        if (titleId.isBlank() || current.staffByTitle.containsKey(titleId) || current.staffLoadingFor == titleId) return
+        _uiState.update { it.copy(staffLoadingFor = titleId) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val staff = runCatching { repository.getStaffInfo(titleId) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                _uiState.update {
+                    it.copy(staffByTitle = it.staffByTitle + (titleId to staff), staffLoadingFor = null)
+                }
+            }
+        }
+    }
+
+    fun loadMatchDetail(matchId: String) {
+        if (matchId.isBlank() || _uiState.value.matchDetails.containsKey(matchId)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val detail = runCatching { repository.getMatchDetail(matchId) }.getOrDefault(emptyMap())
+            withContext(Dispatchers.Main) {
+                _uiState.update { it.copy(matchDetails = it.matchDetails + (matchId to detail)) }
+            }
+        }
+    }
+
+    fun loadSeasonInfo(titleId: String) {
+        val current = _uiState.value
+        if (titleId.isBlank() || current.seasonInfoByTitle.containsKey(titleId)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val seasons = runCatching { repository.getSeasonInfo(titleId) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                _uiState.update { it.copy(seasonInfoByTitle = it.seasonInfoByTitle + (titleId to seasons)) }
             }
         }
     }

@@ -7,6 +7,7 @@ import com.flixvora.data.model.*
 import com.flixvora.data.network.AniFamApi
 import com.flixvora.data.network.AniFamRetrofitClient
 import com.flixvora.data.network.ExtendedApi
+import com.flixvora.data.parse.JsonDigger
 import com.flixvora.data.network.GetListRequest
 import com.flixvora.data.network.MovieBoxApi
 import com.flixvora.data.network.MovieBoxRetrofitClient
@@ -1009,6 +1010,57 @@ class MovieRepository(
 
     suspend fun getSportMatches(page: Int = 1): List<SportMatch> =
         safeExt { it.getSportMatchList(page, 20).data?.list } ?: emptyList()
+
+    /**
+     * Cast & crew straight from `subject-api/staff-info`. The payload shape is
+     * untyped, so JsonDigger picks the person records out of whatever nesting
+     * the API uses.
+     */
+    suspend fun getStaffInfo(subjectId: String): List<CastMember> {
+        val raw = safeExt { it.getStaffInfo(subjectId).string() } ?: return emptyList()
+        val root = JsonDigger.parse(raw) ?: return emptyList()
+        val people = JsonDigger.objectsWith(root, listOf("character", "role", "staffType", "job", "staffRole"))
+        return people.mapNotNull { obj ->
+            val name = obj.optString("name").ifBlank { obj.optString("staffName") }
+            if (name.isBlank()) return@mapNotNull null
+            CastMember(
+                name = name,
+                role = obj.optString("character").ifBlank {
+                    obj.optString("role").ifBlank { obj.optString("job").ifBlank { obj.optString("staffType") } }
+                },
+                avatar = obj.optString("avatar").ifBlank { obj.optString("cover") }
+            )
+        }.distinctBy { it.name }.take(60)
+    }
+
+    /** Extra fixture rows for the sports sheet; keys are whatever the API sends. */
+    suspend fun getMatchDetail(matchId: String): Map<String, String> {
+        val raw = safeExt { it.getMatchDetail(matchId).string() } ?: return emptyMap()
+        val root = JsonDigger.parse(raw) ?: return emptyMap()
+        val detail = JsonDigger.objectsWith(root, listOf("team1", "team2", "matchStatus", "playPath"))
+            .maxByOrNull { it.length() } ?: return emptyMap()
+        return JsonDigger.scalarFields(
+            detail,
+            skip = setOf("team1", "team2", "cover", "poster", "icon", "id")
+        ).mapKeys { (k, _) -> k }
+    }
+
+    /** Season/episode counts per season for a series. */
+    suspend fun getSeasonInfo(subjectId: String): List<Pair<String, String>> {
+        val raw = safeExt { it.getSeasonInfo(subjectId).string() } ?: return emptyList()
+        val root = JsonDigger.parse(raw) ?: return emptyList()
+        return JsonDigger.objectsWith(root, listOf("season", "seasonNumber", "seasonName"))
+            .mapNotNull { obj ->
+                val label = obj.optString("seasonName").ifBlank {
+                    obj.optString("season").ifBlank {
+                        obj.optInt("seasonNumber", 0).takeIf { it > 0 }?.let { "Season $it" } ?: ""
+                    }
+                }
+                if (label.isBlank()) return@mapNotNull null
+                val count = obj.optInt("episodeCount", obj.optInt("episodes", 0))
+                label to if (count > 0) "$count episodes" else obj.optString("desc")
+            }.distinctBy { it.first }
+    }
 
     suspend fun getSportNews(page: Int = 1): List<SportNewsItem> =
         safeExt { it.getSportNewsTrending(page, 20).data?.items } ?: emptyList()
