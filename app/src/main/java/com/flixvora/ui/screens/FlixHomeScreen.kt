@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -258,11 +257,6 @@ private fun FlixTopBar(
                 unfocusedIndicatorColor = Color.Transparent,
                 cursorColor = accentColor,
             ),
-        )
-        Spacer(Modifier.width(FlixDimen.s2))
-        CircularProgressIndicator(
-            modifier = Modifier.size(0.dp),
-            color = Color.Transparent,
         )
     }
 }
