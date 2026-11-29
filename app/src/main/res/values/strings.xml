@@ -1,3 +1,22 @@
 <resources>
     <string name="app_name">Flixvora</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_live_tv">Live TV</string>
+    <string name="nav_watchlist">Watchlist</string>
+    <string name="nav_downloads">Downloads</string>
+    <string name="nav_me">Me</string>
+
+    <string name="widget_sport_title">Sports schedule</string>
+    <string name="widget_sport_empty">Open Sport to see today fixtures.</string>
+    <string name="widget_trending_title">Trending now</string>
+    <string name="widget_trending_empty">Open Shorts to load the trending feed.</string>
+    <string name="widget_continue_title">Continue watching</string>
+    <string name="widget_continue_empty">Start a title and it shows up here.</string>
+    <string name="widget_shorts">Shorts</string>
+    <string name="widget_sports">Sports</string>
+    <string name="widget_live">Live</string>
+    <string name="widget_inbox">Inbox</string>
+
+    <string name="notifications_permission_hint">Turn on notifications to hear about new messages and releases.</string>
 </resources>

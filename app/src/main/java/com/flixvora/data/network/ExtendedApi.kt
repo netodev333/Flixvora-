@@ -106,7 +106,7 @@ interface ExtendedApi {
     suspend fun getNotifications(
         @Query("page") page: Int = 1,
         @Query("pageSize") pageSize: Int = 20
-    ): HomeListResponse
+    ): MessageListResponse
 
     @GET("api-proxy/wefeed-mobile-bff/message/internal/has-new")
     suspend fun getUnreadCounts(): UnreadCountsResponse

@@ -46,4 +46,7 @@ interface MovieDao {
 
     @Query("SELECT * FROM watch_history WHERE id = :id LIMIT 1")
     suspend fun getHistoryById(id: String): HistoryEntity?
+
+    @Query("SELECT * FROM watch_history ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun recentHistory(limit: Int): List<HistoryEntity>
 }

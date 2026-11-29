@@ -1,0 +1,133 @@
+package com.flixvora.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.widget.RemoteViews
+import android.widget.Toast
+import com.flixvora.MainActivity
+import com.flixvora.R
+import com.flixvora.data.local.HistoryEntity
+import com.flixvora.data.local.MovieDatabase
+import kotlinx.coroutines.runBlocking
+import java.util.concurrent.ConcurrentHashMap
+
+/** "Continue watching" home-screen widget backed by the Room watch history. */
+class ContinueWatchingWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        appWidgetIds.forEach { id -> appWidgetManager.updateAppWidget(id, buildViews(context)) }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_HISTORY_CHANGED) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, ContinueWatchingWidgetProvider::class.java))
+            ids.forEach { manager.updateAppWidget(it, buildViews(context)) }
+        }
+    }
+
+    private fun buildViews(context: Context): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_continue)
+        val serviceIntent = Intent(context, ContinueWatchingWidgetService::class.java)
+        views.setRemoteAdapter(R.id.widget_list, serviceIntent)
+        views.setEmptyView(R.id.widget_list, R.id.widget_empty)
+
+        val template = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        )
+        views.setPendingIntentTemplate(R.id.widget_list, template)
+        return views
+    }
+
+    companion object {
+        const val ACTION_HISTORY_CHANGED = "com.flixvora.widget.ACTION_HISTORY_CHANGED"
+
+        fun refresh(context: Context) {
+            runCatching {
+                context.sendBroadcast(Intent(context, ContinueWatchingWidgetProvider::class.java).apply {
+                    action = ACTION_HISTORY_CHANGED
+                })
+            }
+        }
+    }
+}
+
+/** Quick-launch widget: Shorts, Sports, Live TV and the message inbox. */
+class QuickLaunchWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        appWidgetIds.forEach { id -> appWidgetManager.updateAppWidget(id, buildViews(context)) }
+    }
+
+    private fun buildViews(context: Context): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_quick_launch)
+        listOf(
+            R.id.quick_shorts to "flixvora://shorts",
+            R.id.quick_sports to "flixvora://sports",
+            R.id.quick_live to "flixvora://live",
+            R.id.quick_inbox to "flixvora://inbox"
+        ).forEachIndexed { index, (viewId, route) ->
+            views.setOnClickPendingIntent(viewId, launchIntent(context, route, 100 + index))
+        }
+        return views
+    }
+
+    private fun launchIntent(context: Context, route: String, requestCode: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            data = Uri.parse(route)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+}
+
+internal object WidgetPosters {
+    private val cache = ConcurrentHashMap<String, Bitmap>()
+
+    fun load(url: String): Bitmap? {
+        if (url.isBlank()) return null
+        cache[url]?.let { return it }
+        val bitmap = runCatching {
+            val request = okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13)")
+                .build()
+            okhttp3.OkHttpClient.Builder()
+                .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+                .newCall(request)
+                .execute()
+                .use { response ->
+                    if (!response.isSuccessful) null
+                    else response.body?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                }
+        }.getOrNull() ?: return null
+        cache[url] = bitmap
+        return bitmap
+    }
+}
+
+internal fun Context.recentHistory(limit: Int): List<HistoryEntity> = runCatching {
+    runBlocking { MovieDatabase.getDatabase(this@recentHistory).movieDao().recentHistory(limit) }
+}.getOrDefault(emptyList())
+
+internal fun toast(context: Context, msg: String) {
+    runCatching { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+}

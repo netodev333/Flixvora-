@@ -1,9 +1,8 @@
 {
-  "versionName": "12.4",
-  "versionCode": 73,
+  "versionName": "12.6",
+  "versionCode": 75,
   "forceUpdate": false,
-  "changelog": "12.4 - Settings screen (playback quality, subtitle language/size, data saver, autoplay), real parental PIN with profile lock (Main/Kids/Adult), audio track + subtitle track pickers, resume prompt, double-tap seek and long-press 2x speed in the player, cast button, offline playback of completed downloads, failed-download retry, real Wi-Fi-only download gate, live network state, recent searches, more server-driven home rows, extra deep-link hosts. Dead demo code removed.",
+  "changelog": "v12.6: Rankings screen (live chart API), Leagues browser for sports, Top clips ranking in Shorts, audio-only artwork mode for music playback, sport schedule + trending home-screen widgets.",
   "downloadUrl": "https://work-1-bxivtdybxcfvevdx.prod-runtime.all-hands.dev/flixvora/Flixvora.apk",
-  "sha256": "fadf68730ce97c790b066adc757cb39196e268fe37a1a47cafdf7a8b0e26af63",
-  "size": 6843539
+  "sha256": "3bd23e94f2d916be5c76bd83605ff8b8b5eaf1a52189fd16f40fcfb393e95749"
 }

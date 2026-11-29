@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,28 +13,42 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.flixvora.data.LiveChannel
+import com.flixvora.data.model.TvCountry
+import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.theme.*
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun LiveTvScreen(
     channels: List<LiveChannel> = emptyList(),
     backgroundAudioEnabled: Boolean,
     onWatchChannel: (LiveChannel) -> Unit,
-    onPlayAudioCommentary: (LiveChannel) -> Unit
+    onPlayAudioCommentary: (LiveChannel) -> Unit,
+    countries: List<TvCountry> = emptyList(),
+    selectedCountryCode: String = "",
+    countryLoading: Boolean = false,
+    onSelectCountry: (String) -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val liveList = channels
@@ -42,24 +57,34 @@ fun LiveTvScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(FlixDimen.s6),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                "No live channels loaded yet. Open Home and pull to refresh.",
-                color = TextSecondary,
-                fontSize = 13.sp
-            )
+            if (countryLoading) {
+                CircularProgressIndicator(color = accent.primary)
+            } else {
+                Text(
+                    "No live channels loaded yet. Open Home and pull to refresh.",
+                    color = TextSecondary,
+                    fontSize = FlixType.bodySm
+                )
+            }
         }
         return
     }
 
     var selectedChannel by remember(liveList) { mutableStateOf(liveList.first()) }
+    val clock = remember { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(
+            start = FlixDimen.screenPadding,
+            end = FlixDimen.screenPadding,
+            top = FlixDimen.s3,
+            bottom = 110.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(FlixDimen.s4)
     ) {
         item {
             Row(
@@ -68,91 +93,115 @@ fun LiveTvScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("LIVE TV & EPG", color = LiveCrimson, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text("Broadcast & Simulcast", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("LIVE TV", color = LiveCrimson, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
+                    Text("Broadcast & Simulcast", color = Color.White, fontSize = FlixType.titleMd, fontWeight = FontWeight.ExtraBold)
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(FlixDimen.radiusSm))
                         .background(LiveCrimson.copy(alpha = 0.16f))
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(LiveCrimson))
                     Spacer(Modifier.width(6.dp))
-                    Text("${liveList.size} LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("${liveList.size} CHANNELS", color = Color.White, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
                 }
             }
         }
 
-        // Featured Selected Channel Preview Card
+        if (countries.isNotEmpty()) {
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                    items(countries, key = { it.countryCode }) { country ->
+                        val active = country.countryCode.equals(selectedCountryCode, true)
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(FlixDimen.pill))
+                                .background(if (active) accent.primary else FlixColor.card)
+                                .clickable { onSelectCountry(country.countryCode) }
+                                .padding(horizontal = FlixDimen.s3, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            if (country.countryFlag.isNotBlank()) {
+                                Text(country.countryFlag, fontSize = FlixType.bodySm)
+                            }
+                            Text(
+                                country.countryName.ifBlank { country.countryCode },
+                                color = if (active) accent.onPrimary else FlixColor.textSecondary,
+                                fontSize = FlixType.caption,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(230.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, BorderHairline, RoundedCornerShape(18.dp))
+                    .height(200.dp)
+                    .clip(RoundedCornerShape(FlixDimen.radiusLg))
+                    .background(FlixColor.card)
+                    .border(1.dp, FlixColor.border, RoundedCornerShape(FlixDimen.radiusLg))
             ) {
-                AsyncImage(
-                    model = selectedChannel.previewUrl,
-                    contentDescription = selectedChannel.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.2f), accent.canvas.copy(alpha = 0.94f))))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(accent.primary.copy(alpha = 0.18f), FlixColor.card)
+                            )
+                        )
                 )
-
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .padding(FlixDimen.s4),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        "CH ${selectedChannel.number} · ${selectedChannel.streamFormat}",
+                        "CH ${selectedChannel.number} · ${selectedChannel.streamFormat} · ${selectedChannel.category}",
                         color = accent.primary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = FlixType.caption,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Text(selectedChannel.name, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(selectedChannel.name, color = Color.White, fontSize = FlixType.titleSm, fontWeight = FontWeight.ExtraBold)
                     Text(
-                        "Now: ${selectedChannel.currentProgram}",
+                        if (selectedChannel.currentProgram.isBlank()) "Live now · guide not published by provider"
+                        else "Now: ${selectedChannel.currentProgram}",
                         color = TextSecondary,
-                        fontSize = 12.sp,
+                        fontSize = FlixType.bodySm,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    LinearProgressIndicator(
-                        progress = { selectedChannel.progressPercent / 100f },
-                        color = LiveCrimson,
-                        trackColor = BgElevated,
-                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(3.dp))
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2), modifier = Modifier.padding(top = 4.dp)) {
                         Button(
                             onClick = { onWatchChannel(selectedChannel) },
                             colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(FlixDimen.radiusSm),
                             modifier = Modifier.weight(1f).height(40.dp)
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Watch Live", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Watch Live", fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                         }
                         if (backgroundAudioEnabled) {
                             OutlinedButton(
                                 onClick = { onPlayAudioCommentary(selectedChannel) },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(FlixDimen.radiusSm),
                                 modifier = Modifier.height(40.dp)
                             ) {
                                 Icon(Icons.Default.Headphones, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Audio Only", color = Color.White, fontSize = 12.sp)
+                                Text("Audio only", color = Color.White, fontSize = FlixType.bodySm)
                             }
                         }
                     }
@@ -160,44 +209,56 @@ fun LiveTvScreen(
             }
         }
 
-        // Interactive EPG Timeline for Selected Channel
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(accent.surface)
-                    .border(1.dp, BorderHairline, RoundedCornerShape(16.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .clip(RoundedCornerShape(FlixDimen.radiusLg))
+                    .background(FlixColor.card)
+                    .border(1.dp, FlixColor.border, RoundedCornerShape(FlixDimen.radiusLg))
+                    .padding(FlixDimen.s3),
+                verticalArrangement = Arrangement.spacedBy(FlixDimen.s2)
             ) {
-                Text("EPG Schedule · ${selectedChannel.name}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                selectedChannel.epgSlots.forEach { slot ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (slot.isNow) accent.primary.copy(alpha = 0.14f) else accent.canvas)
-                            .border(1.dp, if (slot.isNow) accent.primary.copy(alpha = 0.45f) else BorderHairline, RoundedCornerShape(10.dp))
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(slot.timeWindow, color = if (slot.isNow) accent.primary else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(slot.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        if (slot.isNow) {
-                            Text("ON AIR", color = LiveCrimson, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("EPG · ${selectedChannel.name}", color = Color.White, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                    Text("Now $clock", color = FlixColor.textTertiary, fontSize = FlixType.micro)
+                }
+                if (selectedChannel.epgSlots.isEmpty()) {
+                    Text(
+                        "The catalogue API ships no programme schedule for this channel, so there is no guide grid to draw. Channel metadata and the live stream are real.",
+                        color = TextSecondary,
+                        fontSize = FlixType.caption
+                    )
+                } else {
+                    selectedChannel.epgSlots.forEach { slot ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                                .background(if (slot.isNow) accent.primary.copy(alpha = 0.14f) else FlixColor.raised)
+                                .padding(FlixDimen.s2),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(slot.timeWindow, color = if (slot.isNow) accent.primary else TextSecondary, fontSize = FlixType.micro, fontWeight = FontWeight.Bold)
+                                Text(slot.title, color = Color.White, fontSize = FlixType.bodySm, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (slot.isNow) {
+                                Text("ON AIR", color = LiveCrimson, fontSize = FlixType.micro, fontWeight = FontWeight.ExtraBold)
+                            }
                         }
                     }
                 }
             }
         }
 
-        // All Channels Selector List
         item {
-            Text("All Channels", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("All channels", color = Color.White, fontSize = FlixType.titleSm, fontWeight = FontWeight.Bold)
         }
 
         items(liveList, key = { it.id }) { ch ->
@@ -205,20 +266,33 @@ fun LiveTvScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (active) accent.primary.copy(alpha = 0.12f) else accent.surface)
-                    .border(1.dp, if (active) accent.primary else BorderHairline, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(FlixDimen.radiusMd))
+                    .background(if (active) accent.primary.copy(alpha = 0.12f) else FlixColor.card)
+                    .border(1.dp, if (active) accent.primary else FlixColor.border, RoundedCornerShape(FlixDimen.radiusMd))
                     .clickable { selectedChannel = ch }
-                    .padding(12.dp),
+                    .padding(FlixDimen.s3),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.LiveTv, contentDescription = null, tint = if (active) accent.primary else TextSecondary)
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(FlixDimen.s3))
                     Column {
-                        Text("CH ${ch.number} · ${ch.name}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text(ch.currentProgram, color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "CH ${ch.number} · ${ch.name}",
+                            color = Color.White,
+                            fontSize = FlixType.bodySm,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            listOf(ch.category, ch.streamFormat).filter { it.isNotBlank() }.joinToString(" · "),
+                            color = TextSecondary,
+                            fontSize = FlixType.micro,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
                 IconButton(onClick = { onWatchChannel(ch) }) {
@@ -228,4 +302,3 @@ fun LiveTvScreen(
         }
     }
 }
-

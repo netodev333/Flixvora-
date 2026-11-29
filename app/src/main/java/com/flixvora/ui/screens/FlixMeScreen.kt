@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -76,6 +77,7 @@ fun FlixMeScreen(
     onOpenRewards: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onOpenRank: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val hours = uiState.storageConfig.watchMinutesTotal / 60f
@@ -279,6 +281,12 @@ fun FlixMeScreen(
                     label = "Rewards",
                     value = "${uiState.storageConfig.watchMinutesTotal * 10} pts",
                     onClick = onOpenRewards,
+                )
+                FlixMenuRow(
+                    icon = Icons.Filled.TrendingUp,
+                    label = "Rankings",
+                    value = "",
+                    onClick = onOpenRank,
                 )
                 FlixMenuRow(
                     icon = Icons.Filled.Settings,

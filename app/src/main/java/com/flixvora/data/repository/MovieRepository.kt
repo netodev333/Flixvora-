@@ -1144,6 +1144,42 @@ class MovieRepository(
     suspend fun getUnreadCounts(): UnreadCounts? =
         safeExt { it.getUnreadCounts().data }
 
+    suspend fun getInbox(page: Int = 1): List<MessageItem> =
+        safeExt { it.getNotifications(page, 30).data?.all } ?: emptyList()
+
+    suspend fun getSportMatchesUpcoming(page: Int = 1): List<SportMatch> =
+        safeExt { it.getSportMatchRangeList(page, 20).data?.list } ?: emptyList()
+
+    /**
+     * A match exposes a `playPath` rather than a ready media URL. Direct http(s)
+     * values are used as-is; anything else is treated as a path the local proxy
+     * can sign, and the first playable manifest in the answer wins.
+     */
+    suspend fun resolveSportStream(playPath: String): String? = withContext(Dispatchers.IO) {
+        val path = playPath.trim()
+        if (path.isEmpty()) return@withContext null
+        if (path.startsWith("http://", true) || path.startsWith("https://", true)) return@withContext path
+        val relative = path.removePrefix("/").removePrefix("api-proxy/")
+        val url = "http://127.0.0.1:3000/api-proxy/$relative"
+        val body = runCatching {
+            val request = okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13)")
+                .build()
+            okhttp3.OkHttpClient.Builder()
+                .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+                .newCall(request)
+                .execute()
+                .use { if (it.isSuccessful) it.body?.string() else null }
+        }.getOrNull() ?: return@withContext null
+        val unescaped = body.replace("\\/", "/")
+        Regex("https?://[^\\s\"']+?\\.(m3u8|mp4|flv)[^\\s\"']*")
+            .find(unescaped)
+            ?.value
+    }
+
     fun clearCaches() {
         detailCache.clear()
         aniFamDetailCache.clear()

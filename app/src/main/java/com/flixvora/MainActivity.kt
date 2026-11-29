@@ -20,6 +20,7 @@ import com.flixvora.data.network.LocalMovieBoxServer
 class MainActivity : AppCompatActivity() {
 
     private var deepLinkTitleId by mutableStateOf<String?>(null)
+    private var deepLinkRoute by mutableStateOf<String?>(null)
     private var localServer: LocalMovieBoxServer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,10 +50,12 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         applySystemBars()
         deepLinkTitleId = extractTitleId(intent?.data)
+        deepLinkRoute = extractRoute(intent?.data)
 
         setContent {
             FlixvoraApp(
                 deepLinkTitleId = deepLinkTitleId,
+                deepLinkRoute = deepLinkRoute,
                 onEnterPictureInPicture = { enterPip() }
             )
         }
@@ -62,6 +65,18 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         extractTitleId(intent.data)?.let { deepLinkTitleId = it }
+        extractRoute(intent.data)?.let { deepLinkRoute = it }
+    }
+
+    /** Widget and shortcut entry points: flixvora://shorts, flixvora://browse?tab=4&label=Music … */
+    private fun extractRoute(uri: Uri?): String? {
+        if (uri == null || !uri.scheme.equals("flixvora", true)) return null
+        val host = uri.host?.lowercase() ?: return null
+        return when (host) {
+            "browse" -> "browse:${uri.getQueryParameter("tab") ?: "4"}:${uri.getQueryParameter("label") ?: "Music"}"
+            "detail" -> null
+            else -> host
+        }
     }
 
     private fun extractTitleId(uri: Uri?): String? {

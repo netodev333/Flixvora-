@@ -1,6 +1,7 @@
 package com.flixvora
 
 import android.app.Activity
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.flixvora.data.*
@@ -35,11 +37,12 @@ import com.flixvora.ui.theme.FlixvoraTheme
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.ui.theme.TextSecondary
 
-private enum class AppOverlay { NONE, SEARCH, HISTORY, REWARDS, SETTINGS }
+private enum class AppOverlay { NONE, SEARCH, HISTORY, REWARDS, SETTINGS, SHORTS, SPORTS, INBOX, BROWSE, RANK, LEAGUES }
 
 @Composable
 fun FlixvoraApp(
     deepLinkTitleId: String? = null,
+    deepLinkRoute: String? = null,
     onEnterPictureInPicture: () -> Unit = {},
     viewModel: FlixvoraViewModel = viewModel()
 ) {
@@ -68,6 +71,31 @@ fun FlixvoraApp(
     LaunchedEffect(deepLinkTitleId) {
         if (!deepLinkTitleId.isNullOrBlank()) {
             viewModel.openDeepLinkedTitle(deepLinkTitleId)
+        }
+    }
+
+    LaunchedEffect(deepLinkRoute) {
+        when {
+            deepLinkRoute == null -> Unit
+            deepLinkRoute == "shorts" -> {
+                overlay = AppOverlay.SHORTS
+                viewModel.loadShorts()
+            }
+            deepLinkRoute == "sports" -> {
+                overlay = AppOverlay.SPORTS
+                viewModel.loadSports()
+            }
+            deepLinkRoute == "inbox" -> {
+                overlay = AppOverlay.INBOX
+                viewModel.loadInbox(force = true)
+            }
+            deepLinkRoute == "live" -> viewModel.selectTab(MainNavTab.LIVE_TV)
+            deepLinkRoute.startsWith("browse:") -> {
+                val parts = deepLinkRoute.split(":")
+                val tab = parts.getOrNull(1)?.toIntOrNull() ?: 4
+                val label = parts.getOrNull(2)?.takeIf { it.isNotBlank() } ?: "Music"
+                viewModel.openBrowse(tab, label)
+            }
         }
     }
 
@@ -122,8 +150,14 @@ fun FlixvoraApp(
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = { viewModel.selectTab(tab) },
-                                    icon = { Icon(icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
+                                    icon = { Icon(icon, contentDescription = stringResource(tab.labelRes())) },
+                                    label = {
+                                        Text(
+                                            stringResource(tab.labelRes()),
+                                            fontSize = 10.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = accent.primary,
                                         selectedTextColor = accent.primary,
@@ -195,7 +229,109 @@ fun FlixvoraApp(
                         onRemovePin = { viewModel.removeParentalPin(it) },
                         onClearCache = { viewModel.clearAllCache() },
                         onRefreshCache = { viewModel.refreshCacheSize() },
-                        onCheckUpdates = { viewModel.checkForUpdates(isManual = true) }
+                        onCheckUpdates = { viewModel.checkForUpdates(isManual = true) },
+                        onNotificationsChange = { viewModel.setNotificationsEnabled(it) },
+                        onLanguageChange = { viewModel.setAppLanguage(it) }
+                    )
+
+                    overlay == AppOverlay.SHORTS -> FlixShortsScreen(
+                        clips = uiState.shorts,
+                        isLoading = uiState.shortsLoading,
+                        error = uiState.shortsError,
+                        onRetry = { viewModel.loadShorts(force = true) },
+                        onClose = { overlay = AppOverlay.NONE },
+                        onOpenTitle = { id ->
+                            uiState.liveCatalog.firstOrNull { it.id == id }?.let { viewModel.openDetail(it) }
+                            overlay = AppOverlay.NONE
+                        }
+                    )
+
+                    overlay == AppOverlay.SPORTS -> FlixSportsScreen(
+                        matches = uiState.sportsMatches,
+                        news = uiState.sportsNews,
+                        isLoading = uiState.sportsLoading,
+                        error = uiState.sportsError,
+                        onBack = { overlay = AppOverlay.NONE },
+                        onRetry = { viewModel.loadSports(force = true) },
+                        onPlayMatch = { viewModel.playSportMatch(it) },
+                        onOpenLeagues = {
+                            overlay = AppOverlay.LEAGUES
+                            viewModel.loadSports()
+                        },
+                        onOpenNews = { item ->
+                            val url = item.detailUrl
+                            if (url.isNullOrBlank()) {
+                                viewModel.showToast("This story has no link")
+                            } else {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }.onFailure { viewModel.showToast("No browser available") }
+                            }
+                        }
+                    )
+
+                    overlay == AppOverlay.RANK -> FlixRankScreen(
+                        categories = uiState.rankCategories,
+                        items = uiState.rankItems,
+                        selectedType = uiState.rankCategoryType,
+                        isLoading = uiState.rankLoading,
+                        error = uiState.rankError,
+                        onBack = { overlay = AppOverlay.NONE },
+                        onRetry = { viewModel.loadRank(force = true) },
+                        onSelectCategory = { viewModel.selectRankCategory(it) },
+                        onOpenTitle = { item ->
+                            viewModel.openDetail(item)
+                            overlay = AppOverlay.NONE
+                        }
+                    )
+
+                    overlay == AppOverlay.LEAGUES -> FlixLeaguesScreen(
+                        matches = uiState.sportsMatches,
+                        isLoading = uiState.sportsLoading,
+                        error = uiState.sportsError,
+                        onBack = { overlay = AppOverlay.SPORTS },
+                        onRetry = { viewModel.loadSports(force = true) },
+                        onPlayMatch = { match ->
+                            viewModel.playSportMatch(match)
+                            overlay = AppOverlay.NONE
+                        }
+                    )
+
+                    uiState.browseTabId != null -> FlixBrowseScreen(
+                        title = uiState.browseTitle,
+                        items = uiState.browseItems,
+                        isLoading = uiState.browseLoading,
+                        hasMore = uiState.browseHasMore,
+                        onBack = { viewModel.closeBrowse() },
+                        onRetry = { uiState.browseTabId?.let { viewModel.openBrowse(it, uiState.browseTitle) } },
+                        onLoadMore = { viewModel.loadMoreBrowse() },
+                        onOpenDetail = { viewModel.openDetail(it) }
+                    )
+
+                    overlay == AppOverlay.INBOX -> FlixNotificationsScreen(
+                        items = uiState.inbox,
+                        isLoading = uiState.inboxLoading,
+                        error = uiState.inboxError,
+                        onBack = {
+                            overlay = AppOverlay.NONE
+                            viewModel.markInboxRead()
+                        },
+                        onRetry = { viewModel.loadInbox(force = true) },
+                        onOpen = { item ->
+                            val url = item.linkUrl
+                            if (!url.isNullOrBlank()) {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }.onFailure { viewModel.showToast("No browser available") }
+                            }
+                            viewModel.markInboxRead()
+                        }
                     )
 
                     overlay == AppOverlay.REWARDS -> FlixRewardsScreen(
@@ -255,14 +391,32 @@ fun FlixvoraApp(
                                     onPlayTitle = { item -> viewModel.playTitle(item) },
                                     onOpenDetail = { viewModel.openDetail(it) },
                                     onOpenSearch = { overlay = AppOverlay.SEARCH },
-                                    onOpenProfile = { viewModel.selectTab(MainNavTab.ME) }
+                                    onOpenProfile = { viewModel.selectTab(MainNavTab.ME) },
+                                    unreadCount = uiState.unreadCount,
+                                    onOpenInbox = {
+                                        overlay = AppOverlay.INBOX
+                                        viewModel.loadInbox(force = true)
+                                    },
+                                    onOpenShorts = {
+                                        overlay = AppOverlay.SHORTS
+                                        viewModel.loadShorts()
+                                    },
+                                    onOpenSports = {
+                                        overlay = AppOverlay.SPORTS
+                                        viewModel.loadSports()
+                                    },
+                                    onOpenBrowse = { tabId, label -> viewModel.openBrowse(tabId, label) }
                                 )
 
                                 MainNavTab.LIVE_TV -> LiveTvScreen(
                                     channels = uiState.displayChannels,
                                     backgroundAudioEnabled = uiState.backgroundAudioEnabled,
                                     onWatchChannel = { ch -> viewModel.playChannel(ch) },
-                                    onPlayAudioCommentary = { ch -> viewModel.playChannel(ch) }
+                                    onPlayAudioCommentary = { ch -> viewModel.playChannel(ch) },
+                                    countries = uiState.tvCountries,
+                                    selectedCountryCode = uiState.tvCountryCode,
+                                    countryLoading = uiState.tvCountryLoading,
+                                    onSelectCountry = { viewModel.selectTvCountry(it) }
                                 )
 
                                 MainNavTab.WATCHLIST -> FlixWatchlistScreen(
@@ -297,7 +451,11 @@ fun FlixvoraApp(
                                     onOpenHistory = { overlay = AppOverlay.HISTORY },
                                     onOpenRewards = { overlay = AppOverlay.REWARDS },
                                     onOpenSearch = { overlay = AppOverlay.SEARCH },
-                                    onOpenSettings = { overlay = AppOverlay.SETTINGS }
+                                    onOpenSettings = { overlay = AppOverlay.SETTINGS },
+                                    onOpenRank = {
+                                        overlay = AppOverlay.RANK
+                                        viewModel.loadRank()
+                                    }
                                 )
                             }
                         }
@@ -368,4 +526,12 @@ fun FlixvoraApp(
             )
         }
     }
+}
+
+private fun MainNavTab.labelRes(): Int = when (this) {
+    MainNavTab.HOME -> R.string.nav_home
+    MainNavTab.LIVE_TV -> R.string.nav_live_tv
+    MainNavTab.WATCHLIST -> R.string.nav_watchlist
+    MainNavTab.DOWNLOADS -> R.string.nav_downloads
+    MainNavTab.ME -> R.string.nav_me
 }

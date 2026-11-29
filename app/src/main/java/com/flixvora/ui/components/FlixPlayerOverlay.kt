@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -66,6 +67,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -142,6 +145,7 @@ fun FlixPlayerOverlay(
 
     var error by remember(session.streamUrl) { mutableStateOf<String?>(null) }
     var buffering by remember(session.streamUrl) { mutableStateOf(true) }
+    var audioOnly by remember(session.streamUrl) { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(true) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -256,6 +260,7 @@ fun FlixPlayerOverlay(
 
             override fun onTracksChanged(tracks: Tracks) {
                 readTracks(tracks)
+                audioOnly = tracks.groups.none { it.type == C.TRACK_TYPE_VIDEO }
             }
         }
         player.addListener(listener)
@@ -345,7 +350,37 @@ fun FlixPlayerOverlay(
                 )
             },
     ) {
-        AndroidView(
+        if (audioOnly) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                title?.posterUrl?.takeIf { it.isNotBlank() }?.let { poster ->
+                    AsyncImage(
+                        model = poster,
+                        contentDescription = title.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        Icons.Filled.MusicNote,
+                        contentDescription = "Audio",
+                        tint = accent.primary,
+                        modifier = Modifier.size(44.dp),
+                    )
+                    Text(
+                        text = title?.title ?: "Now playing",
+                        color = FlixColor.textPrimary,
+                        fontSize = FlixType.bodyMd,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        } else AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     this.player = player

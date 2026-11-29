@@ -10,7 +10,7 @@ cd "$(dirname "$0")"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}"
 export PATH="$JAVA_HOME/bin:$PATH"
 
-UPDATE_URL="${UPDATE_URL:-https://work-1-vjjhalkhxmwfcrus.prod-runtime.all-hands.dev/flixvora/version.json}"
+UPDATE_URL="${UPDATE_URL:-https://work-1-bxivtdybxcfvevdx.prod-runtime.all-hands.dev/flixvora/version.json}"
 UPDATE_BASE="${UPDATE_URL%/*}"   # strip /version.json
 
 ./build_release.sh

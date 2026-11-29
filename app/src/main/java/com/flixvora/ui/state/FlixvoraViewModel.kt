@@ -1,6 +1,11 @@
 package com.flixvora.ui.state
 
 import android.app.Application
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
+import com.flixvora.notify.FlixNotifier
+import com.flixvora.widget.WidgetSnapshots
+import com.flixvora.notify.NotificationSyncWorker
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -13,6 +18,12 @@ import com.flixvora.BuildConfig
 import com.flixvora.data.AppUpdateState
 import com.flixvora.data.AppVersion
 import com.flixvora.data.CatalogRail
+import com.flixvora.data.AppNotification
+import com.flixvora.data.ShortClip
+import com.flixvora.data.model.TvCountry
+import com.flixvora.data.model.RankingCategory
+import com.flixvora.data.model.SportMatch
+import com.flixvora.data.model.SportNewsItem
 import com.flixvora.data.CommentItem
 import com.flixvora.data.ComingSoonRelease
 import com.flixvora.data.DataBridge
@@ -98,6 +109,8 @@ data class FlixvoraUiState(
     val recentSearches: List<String> = emptyList(),
     val isTvMode: Boolean = false,
     val backgroundAudioEnabled: Boolean = true,
+    val notificationsEnabled: Boolean = true,
+    val appLanguage: String = "",
     val traktConnected: Boolean = false,
     val traktLastSync: String? = null,
     val watchlist: Set<String> = emptySet(),
@@ -117,6 +130,31 @@ data class FlixvoraUiState(
     val liveCatalog: List<MediaTitle> = emptyList(),
     val rails: List<CatalogRail> = emptyList(),
     val liveTvChannels: List<LiveChannel> = emptyList(),
+    val tvCountries: List<TvCountry> = emptyList(),
+    val tvCountryCode: String = "",
+    val tvCountryLoading: Boolean = false,
+    val shorts: List<ShortClip> = emptyList(),
+    val shortsLoading: Boolean = false,
+    val shortsError: String? = null,
+    val sportsMatches: List<SportMatch> = emptyList(),
+    val sportsNews: List<SportNewsItem> = emptyList(),
+    val sportsLoading: Boolean = false,
+    val sportsError: String? = null,
+    val rankCategories: List<RankingCategory> = emptyList(),
+    val rankItems: List<MediaTitle> = emptyList(),
+    val rankLoading: Boolean = false,
+    val rankError: String? = null,
+    val rankCategoryType: String? = null,
+    val inbox: List<AppNotification> = emptyList(),
+    val unreadCount: Int = 0,
+    val inboxLoading: Boolean = false,
+    val inboxError: String? = null,
+    val browseTabId: Int? = null,
+    val browseTitle: String = "",
+    val browseItems: List<MediaTitle> = emptyList(),
+    val browseLoading: Boolean = false,
+    val browsePage: Int = 1,
+    val browseHasMore: Boolean = false,
     val liveComingSoon: List<ComingSoonRelease> = emptyList(),
     val commentsByTitle: Map<String, List<CommentItem>> = emptyMap(),
     val detailRecommendations: List<MediaTitle> = emptyList(),
@@ -205,6 +243,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         observeHistory()
         observeDownloads()
         loadHome()
+        refreshUnreadCount()
         checkForUpdates(isManual = false)
     }
 
@@ -369,7 +408,33 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
         val mapped = channels.mapIndexed { idx, tv -> DataBridge.tvChannelToLiveChannel(tv, idx) }
         withContext(Dispatchers.Main) {
-            _uiState.update { it.copy(liveTvChannels = mapped) }
+            _uiState.update { it.copy(liveTvChannels = mapped, tvCountryCode = it.tvCountryCode.ifBlank { "IN" }) }
+        }
+
+        val countries = runCatching { repository.getTvCountries() }.getOrDefault(emptyList())
+        if (countries.isNotEmpty()) {
+            withContext(Dispatchers.Main) { _uiState.update { it.copy(tvCountries = countries) } }
+        }
+    }
+
+    fun selectTvCountry(code: String) {
+        val target = code.trim().uppercase()
+        if (target.isBlank() || target == _uiState.value.tvCountryCode) return
+        _uiState.update { it.copy(tvCountryCode = target, tvCountryLoading = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val channels = runCatching { repository.getAllTvChannels(target, maxPages = 12) }
+                .getOrDefault(emptyList())
+                .ifEmpty { runCatching { repository.getFallbackTvChannels(target.lowercase()) }.getOrDefault(emptyList()) }
+            channels.forEach { channel ->
+                channel.playUrl?.takeIf { it.isNotBlank() }?.let { channelStreamUrls[channel.channelId] = it }
+            }
+            val mapped = channels.mapIndexed { idx, tv -> DataBridge.tvChannelToLiveChannel(tv, idx) }
+            withContext(Dispatchers.Main) {
+                _uiState.update {
+                    if (it.tvCountryCode != target) it
+                    else it.copy(liveTvChannels = mapped, tvCountryLoading = false)
+                }
+            }
         }
     }
 
@@ -408,6 +473,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     private fun observeHistory() {
         viewModelScope.launch {
             repository.history.collect { history ->
+                com.flixvora.widget.ContinueWatchingWidgetProvider.refresh(getApplication())
                 val progress = mutableMapOf<String, HistoryProgress>()
                 history.forEach { h ->
                     if (h.totalTime > 0) {
@@ -818,6 +884,243 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         super.onCleared()
     }
 
+    // ---------------- Shorts / Sports / Inbox / Browse ----------------
+
+    private var shortsLoaded = false
+    private var sportsLoaded = false
+
+    fun loadShorts(force: Boolean = false) {
+        if (shortsLoaded && !force && _uiState.value.shorts.isNotEmpty()) return
+        _uiState.update { it.copy(shortsLoading = true, shortsError = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val clips = runCatching {
+                repository.getShortsFeed(1).map { post ->
+                    ShortClip(
+                        id = post.postId.ifBlank { post.title },
+                        title = post.title.ifBlank { post.content },
+                        author = post.user?.nickname?.takeIf { it.isNotBlank() } ?: "MovieBox",
+                        authorAvatar = post.user?.avatar.orEmpty(),
+                        coverUrl = post.media?.cover?.url ?: post.cover?.url.orEmpty(),
+                        streamUrl = post.streamUrl,
+                        likeCount = post.stat?.likeCount ?: 0,
+                        commentCount = post.stat?.commentCount ?: 0,
+                        shareCount = post.stat?.shareCount ?: 0,
+                        subjectId = post.subjectId
+                    )
+                }
+            }.getOrElse { e ->
+                withContext(Dispatchers.Main) {
+                    _uiState.update {
+                        it.copy(shortsLoading = false, shortsError = e.message ?: "Could not load the feed")
+                    }
+                }
+                return@launch
+            }
+            shortsLoaded = clips.isNotEmpty()
+            runCatching {
+                WidgetSnapshots.saveTrending(
+                    getApplication<Application>(),
+                    "Trending now",
+                    clips.take(3).map { clip -> listOf(clip.title, clip.author).filter { it.isNotBlank() }.joinToString(" \u00b7 ") }
+                )
+            }
+            withContext(Dispatchers.Main) {
+                _uiState.update {
+                    it.copy(
+                        shorts = clips,
+                        shortsLoading = false,
+                        shortsError = if (clips.isEmpty()) "No clips published right now" else null
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadSports(force: Boolean = false) {
+        if (sportsLoaded && !force && _uiState.value.sportsMatches.isNotEmpty()) return
+        _uiState.update { it.copy(sportsLoading = true, sportsError = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                coroutineScope {
+                    val live = async { repository.getSportMatches(1) }
+                    val upcoming = async { repository.getSportMatchesUpcoming(1) }
+                    val news = async { repository.getSportNews(1) }
+                    Triple(live.await(), upcoming.await(), news.await())
+                }
+            }
+            result.onSuccess { (live, upcoming, news) ->
+                val matches = (live + upcoming)
+                    .filter { it.id.isNotBlank() }
+                    .distinctBy { it.id }
+                    .sortedWith(compareBy({ if (it.status.equals("live", true)) 0 else 1 }, { it.startTime }))
+                sportsLoaded = matches.isNotEmpty()
+                runCatching {
+                    WidgetSnapshots.saveSport(
+                        getApplication<Application>(),
+                        "Sports schedule",
+                        matches.take(3).map { match ->
+                            val teams = "${match.team1?.name.orEmpty()} vs ${match.team2?.name.orEmpty()}"
+                            listOf(teams, match.timeDesc, match.league).filter { it.isNotBlank() }.joinToString(" \u00b7 ")
+                        }
+                    )
+                }
+                withContext(Dispatchers.Main) {
+                    _uiState.update {
+                        it.copy(
+                            sportsMatches = matches,
+                            sportsNews = news,
+                            sportsLoading = false,
+                            sportsError = if (matches.isEmpty() && news.isEmpty()) "No matches scheduled right now" else null
+                        )
+                    }
+                }
+            }.onFailure { e ->
+                withContext(Dispatchers.Main) {
+                    _uiState.update {
+                        it.copy(sportsLoading = false, sportsError = e.message ?: "Could not load sports")
+                    }
+                }
+            }
+        }
+    }
+
+    private var rankLoaded = false
+
+    fun loadRank(force: Boolean = false) {
+        if (rankLoaded && !force && _uiState.value.rankItems.isNotEmpty()) return
+        _uiState.update { it.copy(rankLoading = true, rankError = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val categories = runCatching { repository.getRankingCategories() }.getOrDefault(emptyList())
+            val type = _uiState.value.rankCategoryType
+                ?: categories.firstOrNull { it.type.isNotBlank() }?.type
+            val subjects = runCatching { repository.getRankingList(type, 1) }.getOrDefault(emptyList())
+            val items = subjects.map { DataBridge.movieSubjectToMediaTitle(it) }
+            rankLoaded = items.isNotEmpty()
+            withContext(Dispatchers.Main) {
+                _uiState.update {
+                    it.copy(
+                        rankCategories = if (categories.isEmpty()) it.rankCategories else categories,
+                        rankItems = items,
+                        rankCategoryType = type,
+                        rankLoading = false,
+                        rankError = if (items.isEmpty()) "No ranked titles right now" else null
+                    )
+                }
+            }
+        }
+    }
+
+    fun selectRankCategory(type: String?) {
+        if (type == _uiState.value.rankCategoryType && _uiState.value.rankItems.isNotEmpty()) return
+        rankLoaded = false
+        _uiState.update { it.copy(rankCategoryType = type, rankItems = emptyList(), rankError = null) }
+        loadRank(force = true)
+    }
+
+    fun loadInbox(force: Boolean = false) {
+        _uiState.update { it.copy(inboxLoading = true, inboxError = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val messages = runCatching { repository.getInbox(1) }.getOrDefault(emptyList())
+            val counts = runCatching { repository.getUnreadCounts() }.getOrNull()
+            val unread = counts?.let {
+                it.systemCnt + it.interactiveCnt + it.commentCnt + it.likeCnt + it.newFollowerCnt + it.dmUnreadCnt
+            } ?: messages.count { !it.isRead }
+            withContext(Dispatchers.Main) {
+                _uiState.update {
+                    it.copy(
+                        inbox = messages.map { message ->
+                            AppNotification(
+                                id = message.id.ifBlank { message.messageId },
+                                title = message.title.ifBlank { "MovieBox" },
+                                body = message.content.ifBlank { message.body },
+                                imageUrl = message.cover?.url ?: message.image?.url.orEmpty(),
+                                timeLabel = message.timeDesc.ifBlank { formatInboxTime(message.createTime) },
+                                unread = !message.isRead,
+                                linkUrl = message.jumpUrl.ifBlank { message.redirectUrl }.takeIf { url -> url.isNotBlank() }
+                            )
+                        },
+                        unreadCount = unread,
+                        inboxLoading = false,
+                        inboxError = if (messages.isEmpty()) "No messages yet" else null
+                    )
+                }
+            }
+        }
+    }
+
+    fun refreshUnreadCount() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val counts = runCatching { repository.getUnreadCounts() }.getOrNull() ?: return@launch
+            val unread = counts.systemCnt + counts.interactiveCnt + counts.commentCnt +
+                counts.likeCnt + counts.newFollowerCnt + counts.dmUnreadCnt
+            withContext(Dispatchers.Main) { _uiState.update { it.copy(unreadCount = unread) } }
+        }
+    }
+
+    fun markInboxRead() {
+        _uiState.update { state ->
+            state.copy(inbox = state.inbox.map { it.copy(unread = false) }, unreadCount = 0)
+        }
+    }
+
+    private fun formatInboxTime(epochMs: Long): String {
+        if (epochMs <= 0L) return ""
+        val millis = if (epochMs < 100_000_000_000L) epochMs * 1000 else epochMs
+        return java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault())
+            .format(java.util.Date(millis))
+    }
+
+    fun openBrowse(tabId: Int, title: String) {
+        _uiState.update {
+            it.copy(
+                browseTabId = tabId,
+                browseTitle = title,
+                browseItems = emptyList(),
+                browsePage = 1,
+                browseHasMore = false,
+                browseLoading = true
+            )
+        }
+        loadBrowsePage(tabId, 1, title)
+    }
+
+    fun loadMoreBrowse() {
+        val state = _uiState.value
+        val tabId = state.browseTabId ?: return
+        if (state.browseLoading || !state.browseHasMore) return
+        _uiState.update { it.copy(browseLoading = true) }
+        loadBrowsePage(tabId, state.browsePage + 1, state.browseTitle)
+    }
+
+    private fun loadBrowsePage(tabId: Int, page: Int, title: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val items = runCatching { repository.getCategoryList(tabId, page, 50) }
+                .getOrDefault(emptyList())
+                .map { DataBridge.movieSubjectToMediaTitle(it) }
+            withContext(Dispatchers.Main) {
+                _uiState.update { state ->
+                    if (state.browseTabId != tabId) return@update state
+                    val merged = (if (page == 1) emptyList() else state.browseItems)
+                        .plus(items)
+                        .distinctBy { it.id }
+                    state.copy(
+                        browseItems = merged,
+                        browsePage = page,
+                        browseLoading = false,
+                        browseHasMore = items.size >= 20,
+                        browseTitle = state.browseTitle.ifBlank { title }
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeBrowse() {
+        _uiState.update {
+            it.copy(browseTabId = null, browseItems = emptyList(), browsePage = 1, browseLoading = false, browseHasMore = false)
+        }
+    }
+
     // ---------------- Playback ----------------
 
     private suspend fun resolveStreams(
@@ -931,6 +1234,43 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun playSportMatch(match: SportMatch) {
+        val label = listOfNotNull(match.team1?.name, match.team2?.name)
+            .filter { it.isNotBlank() }
+            .joinToString(" vs ")
+            .ifBlank { match.league.ifBlank { "Live sport" } }
+        val path = match.playPath.orEmpty()
+        if (path.isBlank()) {
+            showToast("No stream published for $label yet")
+            return
+        }
+        showToast("Opening $label...")
+        viewModelScope.launch(Dispatchers.IO) {
+            val url = repository.resolveSportStream(path)
+            if (url.isNullOrBlank()) {
+                withContext(Dispatchers.Main) { showToast("Stream unavailable for $label") }
+                return@launch
+            }
+            val session = PlayerSession(
+                title = label,
+                subtitle = match.league.ifBlank { "Live sport" },
+                backdropUrl = match.team1?.avatar.orEmpty(),
+                durationSeconds = 0,
+                tmdbId = 900201,
+                audioTracks = emptyList(),
+                isLive = true,
+                streamUrl = url,
+                headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 13)"),
+                subjectId = match.id
+            )
+            withContext(Dispatchers.Main) {
+                _uiState.update {
+                    it.copy(activePlayerSession = session, streamSources = emptyList(), activeSourceId = "")
+                }
+            }
+        }
+    }
+
     fun playChannel(channel: LiveChannel) {
         showToast("Tuning ${channel.name}...")
         viewModelScope.launch(Dispatchers.IO) {
@@ -943,7 +1283,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             channelStreamUrls[channel.id] = url
             val session = PlayerSession(
                 title = channel.name,
-                subtitle = "CH ${channel.number} · ${channel.currentProgram}",
+                subtitle = listOf("CH ${channel.number}", channel.currentProgram)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · "),
                 backdropUrl = channel.previewUrl,
                 durationSeconds = 0,
                 tmdbId = 900101,
@@ -1486,6 +1828,30 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     // ---------------- Toast ----------------
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        prefs.notificationsEnabled = enabled
+        _uiState.update { it.copy(notificationsEnabled = enabled) }
+        if (enabled) {
+            FlixNotifier.ensureChannel(getApplication())
+            NotificationSyncWorker.schedule(getApplication())
+            showToast("Notifications on")
+        } else {
+            showToast("Notifications off")
+        }
+    }
+
+    /** Empty string means "follow the device language". */
+    fun setAppLanguage(tag: String) {
+        prefs.appLanguage = tag
+        val locales = if (tag.isBlank()) {
+            LocaleListCompat.getEmptyLocaleList()
+        } else {
+            LocaleListCompat.forLanguageTags(tag)
+        }
+        AppCompatDelegate.setApplicationLocales(locales)
+        _uiState.update { it.copy(appLanguage = tag) }
+    }
 
     fun showToast(msg: String) {
         _uiState.update { it.copy(toastMessage = msg) }

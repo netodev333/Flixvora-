@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.flixvora.BuildConfig
+import com.flixvora.R
 import com.flixvora.data.ProfileType
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
@@ -67,6 +69,17 @@ import kotlin.math.roundToInt
 private val QUALITY_OPTIONS = listOf("Auto", "480p", "720p", "1080p")
 private val DOWNLOAD_QUALITY_OPTIONS = listOf("Low", "Medium", "Highest")
 private val SUBTITLE_LANGUAGES = listOf("English", "Hindi", "Arabic", "Spanish", "French", "Portuguese")
+
+/** Display name to BCP-47 tag; an empty tag follows the device language. */
+private val SUPPORTED_LANGUAGES = listOf(
+    "System default" to "",
+    "English" to "en",
+    "हिन्दी (Hindi)" to "hi",
+    "العربية (Arabic)" to "ar",
+    "Español (Spanish)" to "es",
+    "Français (French)" to "fr",
+    "Português (Portuguese)" to "pt",
+)
 
 @Composable
 fun FlixSettingsScreen(
@@ -89,6 +102,8 @@ fun FlixSettingsScreen(
     onClearCache: () -> Unit,
     onRefreshCache: () -> Unit,
     onCheckUpdates: () -> Unit,
+    onNotificationsChange: (Boolean) -> Unit = {},
+    onLanguageChange: (String) -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val context = LocalContext.current
@@ -306,6 +321,27 @@ fun FlixSettingsScreen(
                         }
                     }
                 }
+            }
+        }
+
+        item("language") {
+            SettingsSection("Language and notifications") {
+                SettingsSwitchRow(
+                    title = "Notifications",
+                    subtitle = stringResource(R.string.notifications_permission_hint),
+                    checked = uiState.notificationsEnabled,
+                    onCheckedChange = onNotificationsChange,
+                )
+                SettingsChoiceRow(
+                    title = "App language",
+                    value = SUPPORTED_LANGUAGES.firstOrNull { it.second == uiState.appLanguage }?.first
+                        ?: "System default",
+                    options = SUPPORTED_LANGUAGES.map { it.first },
+                    onSelect = { label ->
+                        val tag = SUPPORTED_LANGUAGES.firstOrNull { it.first == label }?.second.orEmpty()
+                        onLanguageChange(tag)
+                    },
+                )
             }
         }
 

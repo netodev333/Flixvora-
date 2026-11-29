@@ -33,6 +33,9 @@ class PreferencesManager(context: Context) {
         const val KEY_RECENT_SEARCHES = "recent_searches"
         const val KEY_STORAGE_WIFI_ONLY = "storage_wifi_only"
         const val KEY_STORAGE_AUTO_DELETE = "storage_auto_delete"
+        const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
+        const val KEY_LAST_NOTIFIED_MESSAGE = "last_notified_message"
+        const val KEY_APP_LANGUAGE = "app_language"
     }
 
     // Both catalogues are merged into one feed, so there is no provider to
@@ -176,6 +179,19 @@ class PreferencesManager(context: Context) {
     var storageAutoDeleteWatched: Boolean
         get() = prefs.getBoolean(KEY_STORAGE_AUTO_DELETE, false)
         set(value) = prefs.edit().putBoolean(KEY_STORAGE_AUTO_DELETE, value).apply()
+
+    var notificationsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, value).apply()
+
+    var lastNotifiedMessageId: String
+        get() = prefs.getString(KEY_LAST_NOTIFIED_MESSAGE, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_LAST_NOTIFIED_MESSAGE, value).apply()
+
+    /** Empty means "follow the device locale". */
+    var appLanguage: String
+        get() = prefs.getString(KEY_APP_LANGUAGE, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_APP_LANGUAGE, value).apply()
 
     var recentSearches: List<String>
         get() = prefs.getString(KEY_RECENT_SEARCHES, "")?.split("|")?.filter { it.isNotBlank() } ?: emptyList()
