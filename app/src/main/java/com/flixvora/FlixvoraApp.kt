@@ -101,7 +101,7 @@ fun FlixvoraApp(
                             )
                         }
                         NavigationBar(
-                            containerColor = accent.surface,
+                            containerColor = com.flixvora.ui.design.FlixColor.card,
                             tonalElevation = 0.dp
                         ) {
                             MainNavTab.entries.forEach { tab ->
@@ -199,23 +199,24 @@ fun FlixvoraApp(
                                     onPlayAudioCommentary = { ch -> viewModel.playChannel(ch) }
                                 )
 
-                                MainNavTab.WATCHLIST -> WatchlistScreen(
+                                MainNavTab.WATCHLIST -> FlixWatchlistScreen(
                                     uiState = uiState,
                                     onOpenDetail = { viewModel.openDetail(it) },
-                                    onPlayTitle = { item -> viewModel.playTitle(item) },
                                     onRemoveWatchlist = { viewModel.toggleWatchlist(it) },
-                                    onClearAll = { viewModel.clearWatchlist() }
+                                    onClearAll = { viewModel.clearWatchlist() },
+                                    onBrowse = { viewModel.selectTab(MainNavTab.HOME) }
                                 )
 
-                                MainNavTab.DOWNLOADS -> DownloadsScreen(
+                                MainNavTab.DOWNLOADS -> FlixDownloadsScreen(
                                     uiState = uiState,
                                     onToggleNetwork = { viewModel.toggleNetworkSimulation() },
                                     onToggleTaskStatus = { viewModel.toggleDownloadStatus(it) },
                                     onRemoveTask = { viewModel.removeDownload(it) },
-                                    onClearAll = { viewModel.clearDownloads() }
+                                    onClearAll = { viewModel.clearDownloads() },
+                                    onBrowse = { viewModel.selectTab(MainNavTab.HOME) }
                                 )
 
-                                MainNavTab.ME -> MeProfileScreen(
+                                MainNavTab.ME -> FlixMeScreen(
                                     uiState = uiState,
                                     onSwitchProfile = { viewModel.requestProfileSwitch(it) },
                                     onSelectTheme = { viewModel.setAccentTheme(it) },
@@ -225,7 +226,8 @@ fun FlixvoraApp(
                                     onClearTempCache = { viewModel.clearTempMediaCacheOnly() },
                                     onClearDownloads = { viewModel.clearDownloads() },
                                     onCheckUpdates = { viewModel.checkForUpdates(isManual = true) },
-                                    onDownloadUpdate = { viewModel.downloadUpdate() }
+                                    onDownloadUpdate = { viewModel.downloadUpdate() },
+                                    onOpenDownloads = { viewModel.selectTab(MainNavTab.DOWNLOADS) }
                                 )
                             }
                         }
