@@ -151,7 +151,7 @@ fun FlixvoraApp(
 
                     uiState.selectedDetail != null -> {
                         val detail = uiState.selectedDetail!!
-                        DetailScreen(
+                        FlixDetailScreen(
                             title = detail,
                             inWatchlist = uiState.watchlist.contains(detail.id),
                             comments = uiState.commentsByTitle[detail.id].orEmpty(),
@@ -236,7 +236,7 @@ fun FlixvoraApp(
 
         // Fullscreen ExoPlayer Overlay
         uiState.activePlayerSession?.let { session ->
-            RealPlayerOverlay(
+            FlixPlayerOverlay(
                 session = session,
                 onClose = { viewModel.closePlayer() },
                 onEnterPip = onEnterPictureInPicture,
