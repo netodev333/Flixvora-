@@ -234,7 +234,8 @@ fun FlixvoraApp(
                         onLanguageChange = { viewModel.setAppLanguage(it) },
                         onClearHistory = { viewModel.clearHistory() },
                         onClearDownloads = { viewModel.clearDownloads() },
-                        onClearSearchHistory = { viewModel.clearRecentSearches() }
+                        onClearSearchHistory = { viewModel.clearRecentSearches() },
+                        onCountryChange = { viewModel.setCountry(it) }
                     )
 
                     overlay == AppOverlay.SHORTS -> FlixShortsScreen(
@@ -492,6 +493,7 @@ fun FlixvoraApp(
                         viewModel.playEpisode(item, season, episode)
                     }
                 },
+                onMinimizeToAudio = { viewModel.minimizeToBackgroundAudio() },
                 onSelectSource = { viewModel.selectStreamSource(it) },
                 onAutoplayChange = { viewModel.setAutoplayNext(it) }
             )

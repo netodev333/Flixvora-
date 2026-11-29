@@ -64,3 +64,9 @@
 - Inbox: tapping a message opens an in-app detail sheet (title, body, time) with an explicit "Open link" action.
 - Settings: "Privacy and data" section shows watch-history and download counts with Clear actions wired to `clearHistory`, `clearDownloads`, `clearRecentSearches`.
 - Still open by choice: floating audio mini-player (`audio/float`) needs service-backed playback, and the login country picker (`loginapi/select_country`) would change the catalogue region — both deferred, not faked.
+
+## v12.8 (last two partials)
+- Floating audio player is now real. `playback/BackgroundAudio.kt` binds a Media3 `MediaController` to the existing `service/PlaybackMediaSessionService` (foreground type mediaPlayback, manifest already declared it), so audio keeps playing with the system media notification after the overlay closes. `FlixPlayerOverlay` shows "Keep playing in the background" in audio mode; `minimizeToBackgroundAudio()` starts the service player, drops `activePlayerSession` and clears `selectedDetail` so the nav bar and `PersistentMiniPlayerBar` become visible. `toggleMiniPlayerPlay` / `expandMiniPlayer` / `closeMiniPlayer` now drive the controller instead of flipping a boolean.
+- CDN headers: `MediaItem` cannot carry HTTP headers, so `playback/StreamHeaderRegistry` maps stream URL -> headers and the service resolves them per request with `ResolvingDataSource.Factory` over `DefaultHttpDataSource`. Without this, protected streams 403 inside the service player.
+- Country picker: `data/Countries.kt` holds ISO + dial code options; Settings "Country and dial code" opens a sheet. `setCountry()` saves `prefs.tvCountryIso` and `prefs.countryCode`, then reloads the Live TV catalogue for that ISO. `loadChannels()` no longer hardcodes "IN".
+- Still impossible with this backend: `sport/standings` and `sport/season_detail` (both 404, and the match feed carries no scores), so no table or season page is drawn rather than inventing numbers.

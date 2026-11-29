@@ -1,8 +1,8 @@
 {
-  "versionName": "12.7",
-  "versionCode": 76,
+  "versionName": "12.8",
+  "versionCode": 77,
   "forceUpdate": false,
-  "changelog": "v12.7: Browse filter sheet (genre/year/sort), clip search + comments in Shorts, sports match detail sheet, cast & crew sheet, series-grouped completed downloads, in-app message detail, Privacy and data section in Settings.",
+  "changelog": "v12.8: real floating audio mini-player via MediaSessionService (keeps playing in background with media notification, CDN headers resolved per stream) and a country/dial-code picker that sets your region for Live TV and login.",
   "downloadUrl": "https://work-1-bxivtdybxcfvevdx.prod-runtime.all-hands.dev/flixvora/Flixvora.apk",
-  "sha256": "c287c231aa97a56095a1fea89ec9a71be1a3c404bed0e0759463fc123454c531"
+  "sha256": "afac069e6ae407d41eded34b8ddc4ff0b485c6e0d3134019bec9faf2739c7809"
 }

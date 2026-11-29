@@ -15,6 +15,7 @@ class PreferencesManager(context: Context) {
         const val KEY_LOCAL_ISO = "custom_local_iso"
         const val KEY_LOCAL_COUNTRY = "custom_local_country"
         const val KEY_COUNTRY_CODE = "custom_country_code"
+        const val KEY_TV_COUNTRY_ISO = "tv_country_iso"
         const val KEY_IS_DEVELOPER = "is_developer"
         const val KEY_MOCK_HOST = "mock_host_key"
         const val KEY_SESSION_ID_COOKIE = "session_id_cookie"
@@ -94,6 +95,10 @@ class PreferencesManager(context: Context) {
     var countryCode: String
         get() = prefs.getString(KEY_COUNTRY_CODE, "91") ?: "91"
         set(value) = prefs.edit().putString(KEY_COUNTRY_CODE, value).apply()
+
+    var tvCountryIso: String
+        get() = prefs.getString(KEY_TV_COUNTRY_ISO, "IN") ?: "IN"
+        set(value) = prefs.edit().putString(KEY_TV_COUNTRY_ISO, value).apply()
 
     var isDeveloper: Boolean
         get() = prefs.getBoolean(KEY_IS_DEVELOPER, false)

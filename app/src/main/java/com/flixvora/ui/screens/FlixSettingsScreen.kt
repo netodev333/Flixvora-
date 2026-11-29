@@ -35,6 +35,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.Check
+import com.flixvora.data.Countries
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -81,6 +86,7 @@ private val SUPPORTED_LANGUAGES = listOf(
     "Português (Portuguese)" to "pt",
 )
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun FlixSettingsScreen(
     uiState: FlixvoraUiState,
@@ -107,10 +113,12 @@ fun FlixSettingsScreen(
     onClearHistory: () -> Unit = {},
     onClearDownloads: () -> Unit = {},
     onClearSearchHistory: () -> Unit = {},
+    onCountryChange: (String) -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val context = LocalContext.current
     var pinDialog by remember { mutableStateOf(PinDialogMode.HIDDEN) }
+    var countrySheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { onRefreshCache() }
 
@@ -371,6 +379,13 @@ fun FlixSettingsScreen(
                     actionLabel = "Clear",
                     onAction = onClearSearchHistory,
                 )
+                SettingsActionRow(
+                    title = "Country and dial code",
+                    subtitle = "Used for login and the default Live TV region",
+                    value = Countries.byIso(uiState.countryIso).let { "${it.name} (+${it.dial})" },
+                    actionLabel = "Change",
+                    onAction = { countrySheet = true },
+                )
                 Text(
                     "Flixvora stores these lists only on this device. Nothing here is uploaded; the API only receives the requests needed to play a title.",
                     color = FlixColor.textTertiary,
@@ -442,6 +457,65 @@ fun FlixSettingsScreen(
                 pinDialog = PinDialogMode.HIDDEN
             },
         )
+    }
+
+    if (countrySheet) {
+        ModalBottomSheet(
+            onDismissRequest = { countrySheet = false },
+            sheetState = rememberModalBottomSheetState(),
+            containerColor = FlixColor.card,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlixDimen.screenPadding)
+                    .padding(bottom = FlixDimen.s8),
+            ) {
+                Text(
+                    "Country and dial code",
+                    color = FlixColor.textPrimary,
+                    fontSize = FlixType.titleSm,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(FlixDimen.s2))
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(Countries.all, key = { it.iso }) { option ->
+                        val selected = option.iso == uiState.countryIso
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                                .clickable {
+                                    onCountryChange(option.iso)
+                                    countrySheet = false
+                                }
+                                .padding(vertical = FlixDimen.s3, horizontal = FlixDimen.s2),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                option.name,
+                                color = FlixColor.textPrimary,
+                                fontSize = FlixType.bodyMd,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "+${option.dial} \u00b7 ${option.iso}",
+                                color = FlixColor.textTertiary,
+                                fontSize = FlixType.caption,
+                            )
+                            if (selected) {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    contentDescription = "Selected",
+                                    tint = accent.primary,
+                                    modifier = Modifier.padding(start = FlixDimen.s2).size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

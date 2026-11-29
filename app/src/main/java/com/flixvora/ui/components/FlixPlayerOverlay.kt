@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -139,6 +140,7 @@ fun FlixPlayerOverlay(
     onPlayEpisode: (Int, EpisodeItem) -> Unit = { _, _ -> },
     onSelectSource: (StreamSource) -> Unit = {},
     onAutoplayChange: (Boolean) -> Unit = {},
+    onMinimizeToAudio: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val accent = LocalAccentTheme.current
@@ -378,6 +380,22 @@ fun FlixPlayerOverlay(
                         fontSize = FlixType.bodyMd,
                         fontWeight = FontWeight.Bold,
                     )
+                    Spacer(Modifier.height(FlixDimen.s3))
+                    TextButton(onClick = onMinimizeToAudio) {
+                        Icon(
+                            Icons.Filled.Headphones,
+                            contentDescription = null,
+                            tint = accent.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(FlixDimen.s2))
+                        Text(
+                            "Keep playing in the background",
+                            color = accent.primary,
+                            fontSize = FlixType.bodySm,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
         } else AndroidView(

@@ -26,6 +26,8 @@ import com.flixvora.data.model.SportMatch
 import com.flixvora.data.model.SportNewsItem
 import com.flixvora.data.CommentItem
 import com.flixvora.data.ComingSoonRelease
+import com.flixvora.data.Countries
+import com.flixvora.playback.BackgroundAudio
 import com.flixvora.data.DataBridge
 import com.flixvora.data.DownloadChunk
 import com.flixvora.data.DownloadStatus
@@ -111,6 +113,7 @@ data class FlixvoraUiState(
     val backgroundAudioEnabled: Boolean = true,
     val notificationsEnabled: Boolean = true,
     val appLanguage: String = "",
+    val countryIso: String = "IN",
     val traktConnected: Boolean = false,
     val traktLastSync: String? = null,
     val watchlist: Set<String> = emptySet(),
@@ -397,8 +400,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     private suspend fun loadChannels() {
         val channels = runCatching {
-            val india = repository.getAllTvChannels("IN", maxPages = 6)
-            if (india.isNotEmpty()) india else repository.getAllTvChannels("US", maxPages = 6)
+            val preferred = repository.getAllTvChannels(prefs.tvCountryIso, maxPages = 6)
+            if (preferred.isNotEmpty()) preferred else repository.getAllTvChannels("US", maxPages = 6)
         }.getOrDefault(emptyList()).ifEmpty {
             runCatching { repository.getFallbackTvChannels("in") }.getOrDefault(emptyList())
         }
@@ -408,7 +411,13 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
         val mapped = channels.mapIndexed { idx, tv -> DataBridge.tvChannelToLiveChannel(tv, idx) }
         withContext(Dispatchers.Main) {
-            _uiState.update { it.copy(liveTvChannels = mapped, tvCountryCode = it.tvCountryCode.ifBlank { "IN" }) }
+            _uiState.update {
+                it.copy(
+                    liveTvChannels = mapped,
+                    tvCountryCode = it.tvCountryCode.ifBlank { prefs.tvCountryIso },
+                    countryIso = prefs.tvCountryIso,
+                )
+            }
         }
 
         val countries = runCatching { repository.getTvCountries() }.getOrDefault(emptyList())
@@ -1393,29 +1402,47 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun minimizeToBackgroundAudio() {
+        val session = _uiState.value.activePlayerSession
+        if (session == null || session.streamUrl.isBlank()) {
+            showToast("Nothing to play in the background")
+            return
+        }
+        if (!_uiState.value.backgroundAudioEnabled) {
+            showToast("Enable Background audio in Me first")
+            return
+        }
+        BackgroundAudio.play(
+            context = getApplication<android.app.Application>(),
+            streamUrl = session.streamUrl,
+            title = session.title,
+            headers = session.headers,
+        )
         _uiState.update { current ->
-            if (!current.backgroundAudioEnabled) {
-                return@update current.copy(toastMessage = "Enable Background Audio in Me first")
-            }
             current.copy(
-                miniPlayerSession = current.activePlayerSession,
+                miniPlayerSession = session,
                 activePlayerSession = null,
+                selectedDetail = null,
                 miniPlayerPlaying = true,
-                toastMessage = "Background audio ready"
+                toastMessage = "Audio keeps playing in the background"
             )
         }
     }
 
     fun toggleMiniPlayerPlay() {
+        BackgroundAudio.toggle()
         _uiState.update { it.copy(miniPlayerPlaying = !it.miniPlayerPlaying) }
     }
 
     fun expandMiniPlayer() {
-        _uiState.update { it.copy(activePlayerSession = it.miniPlayerSession, miniPlayerSession = null) }
+        BackgroundAudio.stop()
+        _uiState.update {
+            it.copy(activePlayerSession = it.miniPlayerSession, miniPlayerSession = null)
+        }
     }
 
     fun closeMiniPlayer() {
-        _uiState.update { it.copy(miniPlayerSession = null) }
+        BackgroundAudio.stop()
+        _uiState.update { it.copy(miniPlayerSession = null, miniPlayerPlaying = false) }
     }
 
     fun setStreamResolverOpen(open: Boolean) {
@@ -1863,6 +1890,15 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
         AppCompatDelegate.setApplicationLocales(locales)
         _uiState.update { it.copy(appLanguage = tag) }
+    }
+
+    fun setCountry(iso: String) {
+        val option = Countries.byIso(iso)
+        prefs.tvCountryIso = option.iso
+        prefs.countryCode = option.dial
+        _uiState.update { it.copy(countryIso = option.iso, tvCountryCode = option.iso) }
+        selectTvCountry(option.iso)
+        showToast("Region set to ${option.name} (+${option.dial})")
     }
 
     fun showToast(msg: String) {
