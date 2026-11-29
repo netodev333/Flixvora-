@@ -183,18 +183,12 @@ fun FlixvoraApp(
                             label = "MainTabTransition"
                         ) { tab ->
                             when (tab) {
-                                MainNavTab.HOME -> HomeScreen(
+                                MainNavTab.HOME -> FlixHomeScreen(
                                     uiState = uiState,
                                     onRefresh = { viewModel.refresh() },
                                     onSearchChange = { viewModel.updateSearchQuery(it) },
                                     onSelectCategory = { viewModel.setCategory(it) },
-                                    onSelectGenre = { viewModel.setGenre(it) },
-                                    onSelectOtt = { viewModel.setOtt(it) },
-                                    onToggleMood = { viewModel.toggleMood(it) },
-                                    onToggleReminder = { rel -> viewModel.toggleComingSoonReminder(rel.id, rel.title) },
-                                    onToggleWatchlist = { viewModel.toggleWatchlist(it) },
                                     onPlayTitle = { item -> viewModel.playTitle(item) },
-                                    onDownloadTitle = { item -> viewModel.enqueueDownload(item) },
                                     onOpenDetail = { viewModel.openDetail(it) }
                                 )
 
