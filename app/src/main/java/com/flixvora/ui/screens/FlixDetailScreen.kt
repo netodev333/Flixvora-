@@ -100,6 +100,7 @@ fun FlixDetailScreen(
     var markSpoiler by remember(title.id) { mutableStateOf(false) }
     var revealedSpoilers by remember(title.id) { mutableStateOf(setOf<String>()) }
     var selectedSeasonIndex by remember(title.id) { mutableStateOf(0) }
+    var showCastSheet by remember { mutableStateOf(false) }
 
     val resumePercent = title.continueProgress
 
@@ -270,11 +271,13 @@ fun FlixDetailScreen(
                 if (title.cast.isNotEmpty()) {
                     Spacer(Modifier.height(FlixDimen.s3))
                     Text(
-                        text = "Cast: " + title.cast.take(4).joinToString(", ") { it.name },
+                        text = "Cast: " + title.cast.take(4).joinToString(", ") { it.name } +
+                            if (title.cast.size > 4) "  ·  View all (${title.cast.size})" else "",
                         color = FlixColor.textTertiary,
                         fontSize = FlixType.caption,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { showCastSheet = true },
                     )
                 }
             }
@@ -451,6 +454,51 @@ fun FlixDetailScreen(
                     }
                 }
                 Spacer(Modifier.height(FlixDimen.s6))
+            }
+        }
+
+        if (showCastSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showCastSheet = false },
+                sheetState = rememberModalBottomSheetState(),
+                containerColor = FlixColor.card,
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = FlixDimen.screenPadding)
+                        .padding(bottom = FlixDimen.s8),
+                    verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                ) {
+                    Text(
+                        "Cast and crew",
+                        color = FlixColor.textPrimary,
+                        fontSize = FlixType.titleSm,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        items(title.cast, key = { it.name + it.role }) { member ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = FlixDimen.s1),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    member.name,
+                                    color = FlixColor.textPrimary,
+                                    fontSize = FlixType.bodySm,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (member.role.isNotBlank()) {
+                                    Text(
+                                        member.role,
+                                        color = FlixColor.textTertiary,
+                                        fontSize = FlixType.caption,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -77,7 +78,7 @@ fun FlixDownloadsScreen(
 
     val downloading = uiState.downloads.filter { it.status != DownloadStatus.COMPLETED }
     val completed = uiState.downloads.filter { it.status == DownloadStatus.COMPLETED }
-    val visible = if (tab == 0) downloading else completed
+    val visible = if (tab == 0) downloading else completed.sortedWith(compareBy({ it.title }, { it.subtitle }))
     val usedMb = uiState.downloads.sumOf { task ->
         if (task.status == DownloadStatus.COMPLETED) task.sizeMb else task.sizeMb * task.progress / 100
     }
@@ -216,26 +217,62 @@ fun FlixDownloadsScreen(
                 }
             }
         } else {
-            items(visible, key = { it.id }) { task ->
+            itemsIndexed(visible, key = { _, task -> task.id }) { index, task ->
                 val isSelected = task.id in selected
-                SwipeableDownloadRow(
-                    task = task,
-                    selected = isSelected,
-                    onClick = {
-                        if (selectionMode) {
-                            selected = if (isSelected) selected - task.id else selected + task.id
-                        } else if (task.status == DownloadStatus.COMPLETED) {
-                            onPlayTask(task.titleId)
-                        } else {
-                            onToggleTaskStatus(task.id)
+                val startsSeries = tab == 1 && (index == 0 || visible[index - 1].titleId != task.titleId)
+                val seriesTasks = if (tab == 1) visible.filter { it.titleId == task.titleId } else emptyList()
+                Column {
+                    if (startsSeries) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = FlixDimen.screenPadding,
+                                    end = FlixDimen.screenPadding,
+                                    top = FlixDimen.s3,
+                                    bottom = FlixDimen.s1,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                task.title,
+                                color = FlixColor.textPrimary,
+                                fontSize = FlixType.bodySm,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                if (seriesTasks.size > 1) {
+                                    "${seriesTasks.size} episodes · ${seriesTasks.sumOf { it.sizeMb }} MB"
+                                } else {
+                                    "${task.sizeMb} MB"
+                                },
+                                color = FlixColor.textTertiary,
+                                fontSize = FlixType.caption,
+                            )
                         }
-                    },
-                    onLongClick = {
-                        selected = if (isSelected) selected - task.id else selected + task.id
-                    },
-                    onToggle = { onToggleTaskStatus(task.id) },
-                    onRemove = { onRemoveTask(task.id) },
-                )
+                    }
+                    SwipeableDownloadRow(
+                        task = task,
+                        selected = isSelected,
+                        onClick = {
+                            if (selectionMode) {
+                                selected = if (isSelected) selected - task.id else selected + task.id
+                            } else if (task.status == DownloadStatus.COMPLETED) {
+                                onPlayTask(task.titleId)
+                            } else {
+                                onToggleTaskStatus(task.id)
+                            }
+                        },
+                        onLongClick = {
+                            selected = if (isSelected) selected - task.id else selected + task.id
+                        },
+                        onToggle = { onToggleTaskStatus(task.id) },
+                        onRemove = { onRemoveTask(task.id) },
+                    )
+                }
             }
             item("batch") {
                 Row(

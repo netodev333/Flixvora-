@@ -12,8 +12,15 @@ import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +36,7 @@ import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.theme.LocalAccentTheme
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun FlixNotificationsScreen(
     items: List<AppNotification>,
@@ -39,6 +47,7 @@ fun FlixNotificationsScreen(
     onOpen: (AppNotification) -> Unit,
 ) {
     val accent = LocalAccentTheme.current
+    var detail by remember { mutableStateOf<AppNotification?>(null) }
 
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
         Row(
@@ -95,7 +104,7 @@ fun FlixNotificationsScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(FlixDimen.radiusMd))
                             .background(if (item.unread) accent.primary.copy(alpha = 0.10f) else FlixColor.card)
-                            .clickable { onOpen(item) }
+                            .clickable { detail = item }
                             .padding(FlixDimen.s3),
                         horizontalArrangement = Arrangement.spacedBy(FlixDimen.s3),
                         verticalAlignment = Alignment.Top,
@@ -158,4 +167,42 @@ fun FlixNotificationsScreen(
             }
         }
     }
+
+    detail?.let { message ->
+        ModalBottomSheet(
+            onDismissRequest = { detail = null },
+            sheetState = rememberModalBottomSheetState(),
+            containerColor = FlixColor.card,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlixDimen.screenPadding)
+                    .padding(bottom = FlixDimen.s8),
+                verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+            ) {
+                Text(
+                    message.title,
+                    color = FlixColor.textPrimary,
+                    fontSize = FlixType.titleSm,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(message.timeLabel, color = FlixColor.textTertiary, fontSize = FlixType.caption)
+                if (message.body.isNotBlank()) {
+                    Text(message.body, color = FlixColor.textSecondary, fontSize = FlixType.bodySm)
+                }
+                val link = message.linkUrl
+                if (!link.isNullOrBlank()) {
+                    Button(
+                        onClick = {
+                            detail = null
+                            onOpen(message)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Open link", fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+    }
 }
+

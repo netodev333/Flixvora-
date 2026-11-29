@@ -231,7 +231,10 @@ fun FlixvoraApp(
                         onRefreshCache = { viewModel.refreshCacheSize() },
                         onCheckUpdates = { viewModel.checkForUpdates(isManual = true) },
                         onNotificationsChange = { viewModel.setNotificationsEnabled(it) },
-                        onLanguageChange = { viewModel.setAppLanguage(it) }
+                        onLanguageChange = { viewModel.setAppLanguage(it) },
+                        onClearHistory = { viewModel.clearHistory() },
+                        onClearDownloads = { viewModel.clearDownloads() },
+                        onClearSearchHistory = { viewModel.clearRecentSearches() }
                     )
 
                     overlay == AppOverlay.SHORTS -> FlixShortsScreen(
@@ -243,7 +246,10 @@ fun FlixvoraApp(
                         onOpenTitle = { id ->
                             uiState.liveCatalog.firstOrNull { it.id == id }?.let { viewModel.openDetail(it) }
                             overlay = AppOverlay.NONE
-                        }
+                        },
+                        commentsByTitle = uiState.commentsByTitle,
+                        onLoadComments = { viewModel.loadCommentsFor(it) },
+                        onSendComment = { titleId, text -> viewModel.addComment(titleId, text, false) }
                     )
 
                     overlay == AppOverlay.SPORTS -> FlixSportsScreen(

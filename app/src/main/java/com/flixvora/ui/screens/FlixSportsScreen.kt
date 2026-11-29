@@ -12,8 +12,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,6 +35,7 @@ import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.theme.LocalAccentTheme
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun FlixSportsScreen(
     matches: List<SportMatch>,
@@ -46,6 +50,7 @@ fun FlixSportsScreen(
 ) {
     val accent = LocalAccentTheme.current
     var showNews by remember { mutableStateOf(false) }
+    var detail by remember { mutableStateOf<SportMatch?>(null) }
 
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
         Row(
@@ -181,7 +186,7 @@ fun FlixSportsScreen(
                                         if (isLive) accent.primary.copy(alpha = 0.5f) else FlixColor.border,
                                         RoundedCornerShape(14.dp),
                                     )
-                                    .clickable { onPlayMatch(match) }
+                                    .clickable { detail = match }
                                     .padding(FlixDimen.s3),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(FlixDimen.s3),
@@ -229,6 +234,54 @@ fun FlixSportsScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    detail?.let { match ->
+        ModalBottomSheet(
+            onDismissRequest = { detail = null },
+            sheetState = rememberModalBottomSheetState(),
+            containerColor = FlixColor.card,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlixDimen.screenPadding)
+                    .padding(bottom = FlixDimen.s8),
+                verticalArrangement = Arrangement.spacedBy(FlixDimen.s3),
+            ) {
+                Text(
+                    match.league.ifBlank { "Live sport" },
+                    color = FlixColor.textSecondary,
+                    fontSize = FlixType.caption,
+                )
+                TeamRow(match)
+                listOfNotNull(
+                    match.timeDesc.takeIf { it.isNotBlank() }?.let { "Kick-off: $it" },
+                    match.status.takeIf { it.isNotBlank() }?.let { "Status: $it" },
+                    match.startTime.takeIf { it.isNotBlank() }?.let { "Starts: $it" },
+                ).forEach { line ->
+                    Text(line, color = FlixColor.textSecondary, fontSize = FlixType.bodySm)
+                }
+                if (match.status.isNotBlank() && !match.status.equals("live", true)) {
+                    Text(
+                        "Scores and line-ups are not published by this feed; only the live stream is available.",
+                        color = FlixColor.textTertiary,
+                        fontSize = FlixType.caption,
+                    )
+                }
+                Button(
+                    onClick = {
+                        detail = null
+                        onPlayMatch(match)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = accent.onPrimary)
+                    Spacer(Modifier.width(FlixDimen.s2))
+                    Text("Watch stream", color = accent.onPrimary, fontWeight = FontWeight.Bold)
                 }
             }
         }

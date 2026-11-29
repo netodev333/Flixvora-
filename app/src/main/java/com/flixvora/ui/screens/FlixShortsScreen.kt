@@ -16,6 +16,14 @@ import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.rememberModalBottomSheetState
+import com.flixvora.data.CommentItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.setValue
@@ -50,6 +58,7 @@ import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.theme.LocalAccentTheme
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun FlixShortsScreen(
     clips: List<ShortClip>,
@@ -58,13 +67,23 @@ fun FlixShortsScreen(
     onRetry: () -> Unit,
     onClose: () -> Unit,
     onOpenTitle: (String) -> Unit,
+    commentsByTitle: Map<String, List<CommentItem>> = emptyMap(),
+    onLoadComments: (String) -> Unit = {},
+    onSendComment: (String, String) -> Unit = { _, _ -> },
 ) {
     val accent = LocalAccentTheme.current
     val context = LocalContext.current
     val liked = remember { mutableStateMapOf<String, Boolean>() }
     var ranked by remember { mutableStateOf(false) }
+    var commentsFor by remember { mutableStateOf<String?>(null) }
+    var commentDraft by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
     val feed = remember(clips, ranked) { if (ranked) clips.sortedByDescending { it.likeCount } else clips }
-    val pagerState = rememberPagerState(pageCount = { feed.size })
+    val shown = remember(feed, query) {
+        if (query.isBlank()) feed
+        else feed.filter { it.title.contains(query, true) || it.author.contains(query, true) }
+    }
+    val pagerState = rememberPagerState(pageCount = { shown.size })
 
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
@@ -77,7 +96,7 @@ fun FlixShortsScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) player.pause()
-            if (event == Lifecycle.Event.ON_RESUME && feed.getOrNull(pagerState.currentPage)?.hasVideo == true) {
+            if (event == Lifecycle.Event.ON_RESUME && shown.getOrNull(pagerState.currentPage)?.hasVideo == true) {
                 player.play()
             }
         }
@@ -88,8 +107,12 @@ fun FlixShortsScreen(
         }
     }
 
-    LaunchedEffect(pagerState.currentPage, feed) {
-        val clip = feed.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
+    LaunchedEffect(shown.size) {
+        if (pagerState.currentPage >= shown.size) pagerState.scrollToPage(0)
+    }
+
+    LaunchedEffect(pagerState.currentPage, shown) {
+        val clip = shown.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
         if (clip.hasVideo) {
             val current = player.currentMediaItem?.mediaId
             if (current != clip.id) {
@@ -105,11 +128,11 @@ fun FlixShortsScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         when {
-            isLoading && feed.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            isLoading && shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = accent.primary)
             }
 
-            feed.isEmpty() -> FlixStateMessage(
+            shown.isEmpty() -> FlixStateMessage(
                 title = "No shorts to play",
                 message = error ?: "The community feed is empty right now.",
                 actionLabel = "Retry",
@@ -137,7 +160,7 @@ fun FlixShortsScreen(
                         )
                     }
 
-                val clip = feed[page]
+                val clip = shown[page]
                 val isCurrent = page == pagerState.currentPage
                 Box(Modifier.fillMaxSize()) {
                     AsyncImage(
@@ -268,6 +291,30 @@ fun FlixShortsScreen(
                             )
                             Text(formatCount(clip.shareCount), color = Color.White, fontSize = FlixType.micro)
                         }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.clickable {
+                                val topic = clip.linkedTitleId
+                                if (topic == null) {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "This clip is not linked to a title, so comments are unavailable",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                } else {
+                                    commentsFor = topic
+                                    onLoadComments(topic)
+                                }
+                            },
+                        ) {
+                            Icon(
+                                Icons.Outlined.ChatBubbleOutline,
+                                contentDescription = "Comments",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp),
+                            )
+                            Text(formatCount(clip.commentCount), color = Color.White, fontSize = FlixType.micro)
+                        }
                     }
                 }
             }
@@ -287,8 +334,93 @@ fun FlixShortsScreen(
                 fontSize = FlixType.titleSm,
                 fontWeight = FontWeight.ExtraBold,
             )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search clips", color = Color.White.copy(alpha = 0.6f), fontSize = FlixType.caption) },
+                singleLine = true,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = FlixDimen.s2)
+                    .heightIn(max = 48.dp),
+                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = FlixType.caption),
+            )
             IconButton(onClick = onClose) {
                 Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
+            }
+        }
+
+        commentsFor?.let { topic ->
+            ModalBottomSheet(
+                onDismissRequest = { commentsFor = null },
+                sheetState = rememberModalBottomSheetState(),
+                containerColor = FlixColor.card,
+            ) {
+                val list = commentsByTitle[topic].orEmpty()
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = FlixDimen.screenPadding)
+                        .padding(bottom = FlixDimen.s8),
+                    verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                ) {
+                    Text(
+                        "Comments (${list.size})",
+                        color = FlixColor.textPrimary,
+                        fontSize = FlixType.titleSm,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (list.isEmpty()) {
+                        Text(
+                            "No comments on this clip's title yet.",
+                            color = FlixColor.textSecondary,
+                            fontSize = FlixType.bodySm,
+                        )
+                    } else {
+                        LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                            items(list, key = { it.id }) { comment ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = FlixDimen.s1)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                                        Text(
+                                            comment.author,
+                                            color = FlixColor.textPrimary,
+                                            fontSize = FlixType.bodySm,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            comment.timestamp,
+                                            color = FlixColor.textTertiary,
+                                            fontSize = FlixType.micro,
+                                        )
+                                    }
+                                    Text(comment.body, color = FlixColor.textSecondary, fontSize = FlixType.bodySm)
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                    ) {
+                        OutlinedTextField(
+                            value = commentDraft,
+                            onValueChange = { commentDraft = it },
+                            placeholder = { Text("Add a comment", color = FlixColor.textTertiary) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = {
+                                val text = commentDraft.trim()
+                                if (text.isNotEmpty()) {
+                                    onSendComment(topic, text)
+                                    commentDraft = ""
+                                }
+                            },
+                            enabled = commentDraft.isNotBlank(),
+                        ) { Text("Send") }
+                    }
+                }
             }
         }
     }

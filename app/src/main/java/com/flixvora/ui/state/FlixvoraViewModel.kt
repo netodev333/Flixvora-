@@ -1474,6 +1474,18 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun loadCommentsFor(titleId: String) {
+        if (titleId.isBlank() || _uiState.value.commentsByTitle.containsKey(titleId)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = runCatching { repository.getComments(titleId) }
+                .getOrDefault(emptyList())
+                .map { it.toUiComment() }
+            withContext(Dispatchers.Main) {
+                _uiState.update { it.copy(commentsByTitle = it.commentsByTitle + (titleId to list)) }
+            }
+        }
+    }
+
     fun buildDeepLinkUrl(titleId: String): String = "https://flixvora.app/?title=$titleId"
 
     // ---------------- Settings / profiles / storage ----------------

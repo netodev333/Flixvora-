@@ -54,3 +54,13 @@
 - Player: audio-only tracks (`Tracks` has no video group) swap the `PlayerView` for poster artwork + music badge, so music subjects play in the normal detail/player flow.
 - Widgets: `SportScheduleWidgetProvider` (fixtures) + `TrendingWidgetProvider` (shorts feed) read the text snapshots that `widget/WidgetSnapshots.kt` writes whenever `loadSports()` / `loadShorts()` succeed. Widgets never hit the network themselves.
 - Verified missing on the public API (probed with the app's own signing, `X-Sign-Version: 2.0`): `room/*`, `hashtag/*`, `edu/course*`, `ugc/ranking`, `feedback/*`, `sport/standings`, `sport/season-detail` → 404 (only `sport/match-list`, `sport/match-range-list`, `sport/match-detail`, `tab/ranking-list`, `tab-operating`, `comment/list`, `live/tv-*-list` answer). MovieBox's `classes.dex` is shell-packed (no endpoint strings recoverable), so live rooms, Wi-Fi transfer, mini-games, hashtag pages, feedback forms and course lists stay unimplemented rather than faked.
+
+## v12.7 (closing the partial screens)
+- Browse filters: `FlixBrowseScreen` has a Tune action opening a sheet with sort (Recommended / Top rated / Newest), genre and year chips. Options are derived from the loaded rows and filtering is client-side because `subject-api/filter-items` returns only option metadata and there is no filtered-list endpoint on the public API. Empty result shows a "Clear filters" state.
+- Shorts: search field filters loaded clips by title/author; comment button opens a sheet over `commentsByTitle`, loading through `loadCommentsFor(titleId)` and posting with the existing `addComment`. Posts without a `subjectId` cannot take comments (the API is title-scoped) and say so.
+- Sports: tapping a match opens a detail sheet (league, teams, kick-off, status, start time) with a Watch action; scores still do not exist in the feed.
+- Detail: cast line opens a "Cast and crew" sheet listing every `CastMember` with role.
+- Downloads: the Completed tab is sorted by title and renders a series header ("N episodes · X MB") per `titleId`.
+- Inbox: tapping a message opens an in-app detail sheet (title, body, time) with an explicit "Open link" action.
+- Settings: "Privacy and data" section shows watch-history and download counts with Clear actions wired to `clearHistory`, `clearDownloads`, `clearRecentSearches`.
+- Still open by choice: floating audio mini-player (`audio/float`) needs service-backed playback, and the login country picker (`loginapi/select_country`) would change the catalogue region — both deferred, not faked.

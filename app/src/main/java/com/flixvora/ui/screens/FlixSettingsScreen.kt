@@ -104,6 +104,9 @@ fun FlixSettingsScreen(
     onCheckUpdates: () -> Unit,
     onNotificationsChange: (Boolean) -> Unit = {},
     onLanguageChange: (String) -> Unit = {},
+    onClearHistory: () -> Unit = {},
+    onClearDownloads: () -> Unit = {},
+    onClearSearchHistory: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val context = LocalContext.current
@@ -345,6 +348,38 @@ fun FlixSettingsScreen(
             }
         }
 
+        item("privacy") {
+            SettingsSection("Privacy and data") {
+                SettingsActionRow(
+                    title = "Watch history",
+                    subtitle = "Stored in this device's Room database",
+                    value = "${uiState.historyRows.size} entries",
+                    actionLabel = "Clear",
+                    onAction = onClearHistory,
+                )
+                SettingsActionRow(
+                    title = "Downloads",
+                    subtitle = "Offline files and queue metadata",
+                    value = "${uiState.downloads.size} tasks",
+                    actionLabel = "Clear",
+                    onAction = onClearDownloads,
+                )
+                SettingsActionRow(
+                    title = "Search history",
+                    subtitle = "Recent queries kept for quick access",
+                    value = "",
+                    actionLabel = "Clear",
+                    onAction = onClearSearchHistory,
+                )
+                Text(
+                    "Flixvora stores these lists only on this device. Nothing here is uploaded; the API only receives the requests needed to play a title.",
+                    color = FlixColor.textTertiary,
+                    fontSize = FlixType.caption,
+                    modifier = Modifier.padding(top = FlixDimen.s2),
+                )
+            }
+        }
+
         item("about") {
             SettingsSection("About") {
                 Row(
@@ -458,6 +493,33 @@ private fun SettingsSwitchRow(
                 uncheckedTrackColor = FlixColor.raised,
             ),
         )
+    }
+}
+
+
+@Composable
+private fun SettingsActionRow(
+    title: String,
+    subtitle: String,
+    value: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = FlixDimen.s1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
+            Text(
+                if (value.isBlank()) subtitle else "$subtitle \u00b7 $value",
+                color = FlixColor.textTertiary,
+                fontSize = FlixType.caption,
+            )
+        }
+        TextButton(onClick = onAction) {
+            Text(actionLabel, color = FlixColor.textSecondary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
