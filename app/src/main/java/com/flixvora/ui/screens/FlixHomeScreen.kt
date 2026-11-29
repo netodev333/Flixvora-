@@ -247,6 +247,7 @@ private fun FlixTopBar(
         IconButton(onClick = onOpenSearch, modifier = Modifier.size(FlixDimen.minTouch)) {
             Icon(Icons.Filled.Search, contentDescription = "Search", tint = FlixColor.textSecondary, modifier = Modifier.size(20.dp))
         }
+        com.flixvora.ui.components.CastRouteButton(Modifier.size(36.dp))
         Spacer(Modifier.weight(1f))
         Box(
             Modifier

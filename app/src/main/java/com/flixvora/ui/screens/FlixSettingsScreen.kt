@@ -1,0 +1,529 @@
+package com.flixvora.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.flixvora.BuildConfig
+import com.flixvora.data.ProfileType
+import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.FlixScreenBar
+import com.flixvora.ui.design.FlixType
+import com.flixvora.ui.state.FlixvoraUiState
+import com.flixvora.ui.theme.FlixvoraAccentTheme
+import com.flixvora.ui.theme.LocalAccentTheme
+import kotlin.math.roundToInt
+
+private val QUALITY_OPTIONS = listOf("Auto", "480p", "720p", "1080p")
+private val DOWNLOAD_QUALITY_OPTIONS = listOf("Low", "Medium", "Highest")
+private val SUBTITLE_LANGUAGES = listOf("English", "Hindi", "Arabic", "Spanish", "French", "Portuguese")
+
+@Composable
+fun FlixSettingsScreen(
+    uiState: FlixvoraUiState,
+    onBack: () -> Unit,
+    onAutoplayChange: (Boolean) -> Unit,
+    onDataSaverChange: (Boolean) -> Unit,
+    onSubtitleSizeChange: (Int) -> Unit,
+    onSubtitleLanguageChange: (String) -> Unit,
+    onStreamQualityChange: (String) -> Unit,
+    onDownloadQualityChange: (String) -> Unit,
+    onWifiOnlyChange: (Boolean) -> Unit,
+    onAutoDeleteChange: (Boolean) -> Unit,
+    onBackgroundAudioChange: () -> Unit,
+    onTvModeChange: () -> Unit,
+    onAccentTheme: (FlixvoraAccentTheme) -> Unit,
+    onProfileSwitch: (ProfileType) -> Unit,
+    onSetPin: (String?, String) -> Unit,
+    onRemovePin: (String) -> Unit,
+    onClearCache: () -> Unit,
+    onRefreshCache: () -> Unit,
+    onCheckUpdates: () -> Unit,
+) {
+    val accent = LocalAccentTheme.current
+    val context = LocalContext.current
+    var pinDialog by remember { mutableStateOf(PinDialogMode.HIDDEN) }
+
+    LaunchedEffect(Unit) { onRefreshCache() }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(FlixColor.bg),
+        contentPadding = PaddingValues(bottom = 96.dp),
+    ) {
+        item("bar") {
+            FlixScreenBar(title = "Settings", subtitle = "Playback, storage and profiles", onBack = onBack)
+        }
+
+        item("playback") {
+            SettingsSection("Playback") {
+                SettingsSwitchRow(
+                    title = "Autoplay next episode",
+                    subtitle = "Start the next episode automatically",
+                    checked = uiState.autoplayNext,
+                    onCheckedChange = onAutoplayChange,
+                )
+                SettingsSwitchRow(
+                    title = "Background audio",
+                    subtitle = "Keep audio playing when you leave the app",
+                    checked = uiState.backgroundAudioEnabled,
+                    onCheckedChange = { onBackgroundAudioChange() },
+                )
+                SettingsSwitchRow(
+                    title = "Data saver",
+                    subtitle = "Prefer lower bitrate streams on mobile data",
+                    checked = uiState.dataSaver,
+                    onCheckedChange = onDataSaverChange,
+                )
+                SettingsSwitchRow(
+                    title = "TV mode",
+                    subtitle = "D-pad friendly layout for Android TV",
+                    checked = uiState.isTvMode,
+                    onCheckedChange = { onTvModeChange() },
+                )
+                SettingsChoiceRow(
+                    title = "Stream quality",
+                    value = uiState.defaultStreamQuality,
+                    options = QUALITY_OPTIONS,
+                    onSelect = onStreamQualityChange,
+                )
+                SettingsChoiceRow(
+                    title = "Subtitle language",
+                    value = uiState.subtitleLanguage,
+                    options = SUBTITLE_LANGUAGES,
+                    onSelect = onSubtitleLanguageChange,
+                )
+                Column(Modifier.fillMaxWidth().padding(vertical = FlixDimen.s2)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Subtitle size",
+                            color = FlixColor.textPrimary,
+                            fontSize = FlixType.bodyMd,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text("${uiState.subtitleSizeSp} sp", color = accent.primary, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
+                    }
+                    Slider(
+                        value = uiState.subtitleSizeSp.toFloat(),
+                        onValueChange = { onSubtitleSizeChange(it.roundToInt()) },
+                        valueRange = 12f..28f,
+                        steps = 15,
+                        colors = SliderDefaults.colors(
+                            thumbColor = accent.primary,
+                            activeTrackColor = accent.primary,
+                            inactiveTrackColor = FlixColor.border,
+                        ),
+                    )
+                }
+            }
+        }
+
+        item("downloads") {
+            SettingsSection("Downloads") {
+                SettingsSwitchRow(
+                    title = "Download on Wi-Fi only",
+                    subtitle = "Mobile data is never used for downloads",
+                    checked = uiState.storageConfig.wifiOnly,
+                    onCheckedChange = onWifiOnlyChange,
+                )
+                SettingsSwitchRow(
+                    title = "Delete after watching",
+                    subtitle = "Removes a downloaded episode once finished",
+                    checked = uiState.storageConfig.autoDeleteWatched,
+                    onCheckedChange = onAutoDeleteChange,
+                )
+                SettingsChoiceRow(
+                    title = "Download quality",
+                    value = uiState.defaultDownloadQuality,
+                    options = DOWNLOAD_QUALITY_OPTIONS,
+                    onSelect = onDownloadQualityChange,
+                )
+            }
+        }
+
+        item("storage") {
+            SettingsSection("Storage") {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = FlixDimen.s2),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Cache", color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
+                        Text(
+                            "${uiState.cacheSizeMb} MB used · ${uiState.downloads.sumOf { it.sizeMb }} MB downloads",
+                            color = FlixColor.textTertiary,
+                            fontSize = FlixType.caption,
+                        )
+                    }
+                    TextButton(onClick = onClearCache) {
+                        Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = FlixColor.error, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(FlixDimen.s1))
+                        Text("Clear", color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        item("profile") {
+            SettingsSection("Profiles and parental lock") {
+                ProfileType.entries.forEach { type ->
+                    val active = uiState.activeProfile == type
+                    val locked = (type == ProfileType.ADULT && !uiState.adultUnlocked) ||
+                        (uiState.activeProfile == ProfileType.KIDS && type != ProfileType.KIDS && uiState.hasParentalPin)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clickable(enabled = !active) { onProfileSwitch(type) }
+                            .padding(vertical = FlixDimen.s1),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                type.label,
+                                color = if (active) accent.primary else FlixColor.textPrimary,
+                                fontSize = FlixType.bodyMd,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                            )
+                            Text(
+                                when {
+                                    active -> "Active profile"
+                                    locked -> "PIN required"
+                                    type == ProfileType.KIDS -> "Only family friendly titles"
+                                    type == ProfileType.ADULT -> "Unlocks 18+ catalogue"
+                                    else -> "Everything in the catalogue"
+                                },
+                                color = FlixColor.textTertiary,
+                                fontSize = FlixType.caption,
+                            )
+                        }
+                        Icon(
+                            imageVector = if (locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                            contentDescription = null,
+                            tint = if (locked) FlixColor.warning else FlixColor.textTertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(FlixDimen.s2))
+                Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                    Button(
+                        onClick = { pinDialog = PinDialogMode.SET },
+                        shape = RoundedCornerShape(FlixDimen.radiusSm),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
+                    ) {
+                        Text(if (uiState.hasParentalPin) "Change PIN" else "Set PIN", fontWeight = FontWeight.Bold)
+                    }
+                    if (uiState.hasParentalPin) {
+                        TextButton(onClick = { pinDialog = PinDialogMode.REMOVE }) {
+                            Text("Remove PIN", color = FlixColor.error, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        item("appearance") {
+            SettingsSection("Appearance") {
+                Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                    FlixvoraAccentTheme.entries.forEach { theme ->
+                        val selected = uiState.accentTheme == theme
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(FlixDimen.pill))
+                                .background(if (selected) theme.primary else FlixColor.raised)
+                                .border(
+                                    1.dp,
+                                    if (selected) theme.primary else FlixColor.border,
+                                    RoundedCornerShape(FlixDimen.pill),
+                                )
+                                .clickable { onAccentTheme(theme) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(10.dp)
+                                    .clip(RoundedCornerShape(FlixDimen.pill))
+                                    .background(if (selected) theme.onPrimary else theme.primary),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                theme.label,
+                                color = if (selected) theme.onPrimary else FlixColor.textSecondary,
+                                fontSize = FlixType.caption,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item("about") {
+            SettingsSection("About") {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = FlixDimen.s1),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Flixvora ${BuildConfig.VERSION_NAME}", color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
+                        Text(
+                            if (uiState.update.isUpdateAvailable) {
+                                "Update available: ${uiState.update.latestVersion}"
+                            } else {
+                                "Build ${BuildConfig.VERSION_CODE} · up to date"
+                            },
+                            color = if (uiState.update.isUpdateAvailable) accent.primary else FlixColor.textTertiary,
+                            fontSize = FlixType.caption,
+                        )
+                    }
+                    TextButton(onClick = onCheckUpdates) {
+                        Text("Check", color = accent.primary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://github.com/netodev333/Flixvora-"),
+                                ),
+                            )
+                        }
+                    },
+                ) {
+                    Text("Source and releases", color = FlixColor.textSecondary, fontSize = FlixType.bodySm)
+                }
+            }
+        }
+    }
+
+    when (pinDialog) {
+        PinDialogMode.HIDDEN -> Unit
+        PinDialogMode.SET -> PinEntryDialog(
+            title = if (uiState.hasParentalPin) "Change PIN" else "Set parental PIN",
+            requiresCurrent = uiState.hasParentalPin,
+            confirmLabel = "Save",
+            onDismiss = { pinDialog = PinDialogMode.HIDDEN },
+            onConfirm = { current, next ->
+                onSetPin(current, next)
+                pinDialog = PinDialogMode.HIDDEN
+            },
+        )
+        PinDialogMode.REMOVE -> PinEntryDialog(
+            title = "Remove parental PIN",
+            requiresCurrent = true,
+            confirmLabel = "Remove",
+            onDismiss = { pinDialog = PinDialogMode.HIDDEN },
+            onConfirm = { current, _ ->
+                onRemovePin(current ?: "")
+                pinDialog = PinDialogMode.HIDDEN
+            },
+        )
+    }
+}
+
+private enum class PinDialogMode { HIDDEN, SET, REMOVE }
+
+@Composable
+private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2)) {
+        Text(
+            title.uppercase(),
+            color = FlixColor.textTertiary,
+            fontSize = FlixType.micro,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = FlixDimen.s1),
+        )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(FlixDimen.radiusMd))
+                .background(FlixColor.card)
+                .padding(FlixDimen.s3),
+        ) { content() }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val accent = LocalAccentTheme.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = FlixDimen.s1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
+            Text(subtitle, color = FlixColor.textTertiary, fontSize = FlixType.caption)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = accent.onPrimary,
+                checkedTrackColor = accent.primary,
+                uncheckedThumbColor = FlixColor.textTertiary,
+                uncheckedTrackColor = FlixColor.raised,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun SettingsChoiceRow(
+    title: String,
+    value: String,
+    options: List<String>,
+    onSelect: (String) -> Unit,
+) {
+    val accent = LocalAccentTheme.current
+    Column(Modifier.fillMaxWidth().padding(vertical = FlixDimen.s2)) {
+        Text(title, color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
+        Spacer(Modifier.height(FlixDimen.s2))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+        ) {
+            options.forEach { option ->
+                val selected = option == value
+                Text(
+                    option,
+                    color = if (selected) accent.onPrimary else FlixColor.textSecondary,
+                    fontSize = FlixType.caption,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(FlixDimen.pill))
+                        .background(if (selected) accent.primary else FlixColor.raised)
+                        .clickable { onSelect(option) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinEntryDialog(
+    title: String,
+    requiresCurrent: Boolean,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String?, String) -> Unit,
+) {
+    val accent = LocalAccentTheme.current
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    val mismatch = next.isNotEmpty() && confirm.isNotEmpty() && next != confirm
+    val canConfirm = (!requiresCurrent || current.length >= 4) &&
+        next.length in 4..6 &&
+        next == confirm
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = FlixColor.card,
+        title = { Text(title, color = FlixColor.textPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                if (requiresCurrent) {
+                    PinField("Current PIN", current) { current = it }
+                    Spacer(Modifier.height(FlixDimen.s2))
+                }
+                PinField("New PIN (4-6 digits)", next) { next = it }
+                Spacer(Modifier.height(FlixDimen.s2))
+                PinField("Confirm new PIN", confirm) { confirm = it }
+                if (mismatch) {
+                    Spacer(Modifier.height(FlixDimen.s1))
+                    Text("PINs do not match", color = FlixColor.error, fontSize = FlixType.caption)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(current.takeIf { it.isNotEmpty() }, next) },
+                enabled = canConfirm,
+            ) {
+                Text(confirmLabel, color = if (canConfirm) accent.primary else FlixColor.textTertiary, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = FlixColor.textSecondary) }
+        },
+    )
+}
+
+@Composable
+private fun PinField(label: String, value: String, onValueChange: (String) -> Unit) {
+    val accent = LocalAccentTheme.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = { input -> if (input.length <= 6 && input.all { it.isDigit() }) onValueChange(input) },
+        label = { Text(label, color = FlixColor.textTertiary, fontSize = FlixType.caption) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+        textStyle = TextStyle(color = FlixColor.textPrimary, fontSize = FlixType.bodyMd),
+        shape = RoundedCornerShape(FlixDimen.radiusSm),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = accent.primary,
+            unfocusedBorderColor = FlixColor.border,
+            cursorColor = accent.primary,
+        ),
+    )
+}

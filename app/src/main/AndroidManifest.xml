@@ -67,6 +67,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="moviebox.ph" android:pathPrefix="/detail" />
+                <data android:scheme="https" android:host="moviebox.ng" android:pathPrefix="/detail" />
+                <data android:scheme="https" android:host="moviebox.ac" android:pathPrefix="/detail" />
+                <data android:scheme="https" android:host="moviebox.biz" android:pathPrefix="/detail" />
+                <data android:scheme="https" android:host="movie-box.tv" android:pathPrefix="/detail" />
+                <data android:scheme="https" android:host="moviebox.club" android:pathPrefix="/detail" />
+                <data android:scheme="https" android:host="themoviebox.org" android:pathPrefix="/detail" />
+                <data android:scheme="https" android:host="flixvora.app" android:pathPrefix="/" />
             </intent-filter>
         </activity>
 

@@ -6,7 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
@@ -38,6 +39,8 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,6 +53,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -66,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,10 +81,13 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import com.flixvora.data.EpisodeItem
 import com.flixvora.data.MediaTitle
@@ -95,14 +103,20 @@ import kotlin.math.abs
 private const val CONTROLS_TIMEOUT_MS = 3000L
 private const val SEEK_STEP_MS = 10_000L
 private const val NEXT_EPISODE_WINDOW_MS = 30_000L
+private const val RESUME_THRESHOLD_MS = 60_000L
+private const val BOOST_SPEED = 2f
+private const val BOOST_WINDOW_MS = 5000L
 private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
 private enum class SheetTab(val label: String) {
     EPISODES("Episodes"),
+    AUDIO("Audio"),
     SUBTITLES("Subtitles"),
     QUALITY("Quality"),
     SPEED("Speed"),
 }
+
+private data class TrackOption(val id: String, val label: String, val group: Tracks.Group, val index: Int)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,6 +126,8 @@ fun FlixPlayerOverlay(
     resumeMs: Long = 0L,
     sources: List<StreamSource> = emptyList(),
     activeSourceId: String = "",
+    autoplayEnabled: Boolean = true,
+    subtitleSizeSp: Int = 16,
     onClose: () -> Unit,
     onEnterPip: () -> Unit,
     onNotify: (String) -> Unit,
@@ -119,6 +135,7 @@ fun FlixPlayerOverlay(
     onProgress: (Long, Long) -> Unit = { _, _ -> },
     onPlayEpisode: (Int, EpisodeItem) -> Unit = { _, _ -> },
     onSelectSource: (StreamSource) -> Unit = {},
+    onAutoplayChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val accent = LocalAccentTheme.current
@@ -134,11 +151,19 @@ fun FlixPlayerOverlay(
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableStateOf(0f) }
     var speed by remember { mutableFloatStateOf(1f) }
+    var boosting by remember { mutableStateOf(false) }
     var subtitlesOn by remember(session.streamUrl) { mutableStateOf(!session.subtitleUrl.isNullOrBlank()) }
-    var autoplayNext by remember { mutableStateOf(true) }
+    var autoplayNext by remember(autoplayEnabled) { mutableStateOf(autoplayEnabled) }
     var showSheet by remember { mutableStateOf(false) }
     var sheetTab by remember { mutableStateOf(SheetTab.EPISODES) }
     var sheetSeason by remember(session.season) { mutableIntStateOf(session.season) }
+    var audioTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
+    var textTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
+    var activeAudio by remember { mutableStateOf("") }
+    var activeText by remember { mutableStateOf("") }
+    var launchPrompt by remember(session.streamUrl) {
+        mutableStateOf(resumeMs >= RESUME_THRESHOLD_MS)
+    }
 
     val player = remember(session.streamUrl) {
         val httpFactory = DefaultHttpDataSource.Factory()
@@ -163,6 +188,7 @@ fun FlixPlayerOverlay(
                             MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(subtitle))
                                 .setMimeType(mime)
                                 .setLanguage("en")
+                                .setLabel("External")
                                 .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                                 .build(),
                         ),
@@ -176,6 +202,36 @@ fun FlixPlayerOverlay(
 
     val nextEpisode = remember(title, session.season, session.episode) {
         nextEpisodeOf(title, session.season, session.episode)
+    }
+
+    fun readTracks(tracks: Tracks) {
+        val audio = mutableListOf<TrackOption>()
+        val text = mutableListOf<TrackOption>()
+        tracks.groups.forEach { group ->
+            if (!group.isSupported) return@forEach
+            for (index in 0 until group.length) {
+                val format = group.getTrackFormat(index)
+                val option = TrackOption(
+                    id = "${group.mediaTrackGroup.id}:$index",
+                    label = format.label
+                        ?: format.language
+                        ?: when (group.type) {
+                            C.TRACK_TYPE_AUDIO -> "Audio ${audio.size + 1}"
+                            else -> "Track ${text.size + 1}"
+                        },
+                    group = group,
+                    index = index,
+                )
+                when (group.type) {
+                    C.TRACK_TYPE_AUDIO -> audio += option
+                    C.TRACK_TYPE_TEXT -> text += option
+                }
+            }
+        }
+        audioTracks = audio
+        textTracks = text
+        activeAudio = audio.firstOrNull { it.group.isTrackSelected(it.index) }?.id.orEmpty()
+        activeText = text.firstOrNull { it.group.isTrackSelected(it.index) }?.id.orEmpty()
     }
 
     DisposableEffect(player) {
@@ -197,6 +253,10 @@ fun FlixPlayerOverlay(
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
             }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                readTracks(tracks)
+            }
         }
         player.addListener(listener)
         onDispose {
@@ -207,7 +267,7 @@ fun FlixPlayerOverlay(
     }
 
     LaunchedEffect(player) {
-        if (resumeMs > 0) player.seekTo(resumeMs)
+        if (resumeMs > 0 && resumeMs < RESUME_THRESHOLD_MS) player.seekTo(resumeMs)
         player.setPlaybackSpeed(speed)
     }
 
@@ -242,6 +302,14 @@ fun FlixPlayerOverlay(
         }
     }
 
+    LaunchedEffect(boosting) {
+        if (boosting) {
+            delay(BOOST_WINDOW_MS)
+            boosting = false
+            player.setPlaybackSpeed(speed)
+        }
+    }
+
     val showControls = controlsVisible || !isPlaying
     val remainingMs = (durationMs - positionMs).coerceAtLeast(0)
     val showNextCard = nextEpisode != null &&
@@ -252,14 +320,29 @@ fun FlixPlayerOverlay(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
-                if (!locked) {
-                    controlsVisible = !controlsVisible
-                    interactionTick++
-                }
+            .pointerInput(locked) {
+                detectTapGestures(
+                    onTap = {
+                        if (!locked) {
+                            controlsVisible = !controlsVisible
+                            interactionTick++
+                        }
+                    },
+                    onDoubleTap = { offset ->
+                        if (locked) return@detectTapGestures
+                        val seekBy = if (offset.x < size.width / 2) -SEEK_STEP_MS else SEEK_STEP_MS
+                        player.seekTo((player.currentPosition + seekBy).coerceAtLeast(0))
+                        controlsVisible = true
+                        interactionTick++
+                    },
+                    onLongPress = {
+                        if (locked) return@detectTapGestures
+                        boosting = true
+                        player.setPlaybackSpeed(BOOST_SPEED)
+                        controlsVisible = true
+                        interactionTick++
+                    },
+                )
             },
     ) {
         AndroidView(
@@ -269,7 +352,21 @@ fun FlixPlayerOverlay(
                     useController = false
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                    subtitleView?.setStyle(
+                        CaptionStyleCompat(
+                            android.graphics.Color.WHITE,
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                            android.graphics.Color.BLACK,
+                            null,
+                        ),
+                    )
+                    subtitleView?.setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, subtitleSizeSp.toFloat())
                 }
+            },
+            update = { view ->
+                view.subtitleView?.setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, subtitleSizeSp.toFloat())
             },
             modifier = Modifier.fillMaxSize(),
         )
@@ -279,6 +376,20 @@ fun FlixPlayerOverlay(
                 color = accent.primary,
                 modifier = Modifier.align(Alignment.Center).size(36.dp),
             )
+        }
+
+        if (boosting) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = FlixDimen.s4)
+                    .clip(RoundedCornerShape(FlixDimen.pill))
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text("2× speed", color = FlixColor.textPrimary, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
+            }
         }
 
         error?.let { message ->
@@ -359,6 +470,7 @@ fun FlixPlayerOverlay(
                             )
                         }
                     }
+                    CastRouteButton(Modifier.size(36.dp))
                     IconButton(onClick = onEnterPip, modifier = Modifier.size(FlixDimen.minTouch)) {
                         Icon(Icons.Filled.Tv, contentDescription = "Picture in picture", tint = FlixColor.textPrimary)
                     }
@@ -455,6 +567,13 @@ fun FlixPlayerOverlay(
                                 interactionTick++
                             }
                         }
+                        if (audioTracks.size > 1) {
+                            PlayerIconButton(Icons.Filled.VolumeUp, "Audio track") {
+                                sheetTab = SheetTab.AUDIO
+                                showSheet = true
+                                interactionTick++
+                            }
+                        }
                         PlayerIconButton(Icons.Filled.Subtitles, "Subtitles") {
                             sheetTab = SheetTab.SUBTITLES
                             showSheet = true
@@ -516,7 +635,10 @@ fun FlixPlayerOverlay(
                 Spacer(Modifier.width(FlixDimen.s2))
                 Switch(
                     checked = autoplayNext,
-                    onCheckedChange = { autoplayNext = it },
+                    onCheckedChange = {
+                        autoplayNext = it
+                        onAutoplayChange(it)
+                    },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = accent.onPrimary,
                         checkedTrackColor = accent.primary,
@@ -559,6 +681,34 @@ fun FlixPlayerOverlay(
         }
     }
 
+    if (launchPrompt) {
+        val from = formatTime(resumeMs)
+        AlertDialog(
+            onDismissRequest = { launchPrompt = false },
+            containerColor = FlixColor.card,
+            title = { Text("Resume playback?", color = FlixColor.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "You stopped at $from. Start from there or from the beginning?",
+                    color = FlixColor.textSecondary,
+                    fontSize = FlixType.bodySm,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    player.seekTo(resumeMs)
+                    launchPrompt = false
+                }) { Text("Resume", color = accent.primary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    player.seekTo(0)
+                    launchPrompt = false
+                }) { Text("Start over", color = FlixColor.textSecondary) }
+            },
+        )
+    }
+
     if (showSheet) {
         ModalBottomSheet(
             onDismissRequest = { showSheet = false },
@@ -572,6 +722,7 @@ fun FlixPlayerOverlay(
                 horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
             ) {
                 SheetTab.entries.forEach { tab ->
+                    if (tab == SheetTab.AUDIO && audioTracks.size <= 1) return@forEach
                     val selected = tab == sheetTab
                     Text(
                         tab.label,
@@ -599,37 +750,75 @@ fun FlixPlayerOverlay(
                         onPlayEpisode(season, episode)
                     },
                 )
+                SheetTab.AUDIO -> TrackList(
+                    tracks = audioTracks,
+                    activeId = activeAudio,
+                    emptyText = "This stream has a single audio track",
+                    onSelect = { option ->
+                        player.trackSelectionParameters = player.trackSelectionParameters
+                            .buildUpon()
+                            .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
+                            .build()
+                        activeAudio = option.id
+                        showSheet = false
+                    },
+                )
                 SheetTab.SUBTITLES -> Column(Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding)) {
-                    if (session.subtitleUrl.isNullOrBlank()) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Subtitles", color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
+                            Text(
+                                when {
+                                    !subtitlesOn -> "Off"
+                                    activeText.isNotEmpty() -> textTracks.firstOrNull { it.id == activeText }?.label ?: "On"
+                                    !session.subtitleUrl.isNullOrBlank() -> "External"
+                                    else -> "On"
+                                },
+                                color = FlixColor.textTertiary,
+                                fontSize = FlixType.caption,
+                            )
+                        }
+                        Switch(
+                            checked = subtitlesOn,
+                            onCheckedChange = { subtitlesOn = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = accent.onPrimary,
+                                checkedTrackColor = accent.primary,
+                                uncheckedThumbColor = FlixColor.textTertiary,
+                                uncheckedTrackColor = FlixColor.raised,
+                            ),
+                        )
+                    }
+                    if (!session.subtitleUrl.isNullOrBlank() && textTracks.none { it.label == "External" }) {
                         Text(
-                            "No subtitle track for this source",
+                            "External subtitle track loaded from this source",
+                            color = FlixColor.textTertiary,
+                            fontSize = FlixType.micro,
+                        )
+                    }
+                    if (textTracks.isEmpty()) {
+                        Text(
+                            "This stream has no embedded subtitle tracks",
                             color = FlixColor.textSecondary,
                             fontSize = FlixType.bodySm,
+                            modifier = Modifier.padding(vertical = FlixDimen.s2),
                         )
                     } else {
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("English", color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
-                                Text(
-                                    session.subtitleUrl,
-                                    color = FlixColor.textTertiary,
-                                    fontSize = FlixType.micro,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Switch(
-                                checked = subtitlesOn,
-                                onCheckedChange = { subtitlesOn = it },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = accent.onPrimary,
-                                    checkedTrackColor = accent.primary,
-                                    uncheckedThumbColor = FlixColor.textTertiary,
-                                    uncheckedTrackColor = FlixColor.raised,
-                                ),
+                        textTracks.forEach { option ->
+                            TrackRow(
+                                label = option.label,
+                                selected = option.id == activeText,
+                                onClick = {
+                                    player.trackSelectionParameters = player.trackSelectionParameters
+                                        .buildUpon()
+                                        .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
+                                        .build()
+                                    activeText = option.id
+                                    subtitlesOn = true
+                                },
                             )
                         }
                     }
@@ -667,7 +856,7 @@ fun FlixPlayerOverlay(
                                     )
                                 }
                                 if (selected) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = accent.primary)
+                                    Icon(Icons.Filled.Check, contentDescription = null, tint = accent.primary)
                                 }
                             }
                         }
@@ -703,6 +892,49 @@ fun FlixPlayerOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TrackList(
+    tracks: List<TrackOption>,
+    activeId: String,
+    emptyText: String,
+    onSelect: (TrackOption) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding)) {
+        if (tracks.isEmpty()) {
+            Text(emptyText, color = FlixColor.textSecondary, fontSize = FlixType.bodySm)
+            Spacer(Modifier.height(FlixDimen.s6))
+        } else {
+            tracks.forEach { option ->
+                TrackRow(label = option.label, selected = option.id == activeId) { onSelect(option) }
+            }
+            Spacer(Modifier.height(FlixDimen.s4))
+        }
+    }
+}
+
+@Composable
+private fun TrackRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    val accent = LocalAccentTheme.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(FlixDimen.radiusSm))
+            .clickable(onClick = onClick)
+            .padding(horizontal = FlixDimen.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            color = if (selected) accent.primary else FlixColor.textPrimary,
+            fontSize = FlixType.bodyMd,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = accent.primary, modifier = Modifier.size(18.dp))
     }
 }
 

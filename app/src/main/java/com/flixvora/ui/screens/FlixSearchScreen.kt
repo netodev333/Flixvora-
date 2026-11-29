@@ -1,7 +1,10 @@
 package com.flixvora.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +51,8 @@ import com.flixvora.ui.theme.LocalAccentTheme
 fun FlixSearchScreen(
     uiState: FlixvoraUiState,
     onQueryChange: (String) -> Unit,
+    onSearchSubmit: (String) -> Unit = {},
+    onClearRecent: () -> Unit = {},
     onOpenTitle: (String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -80,7 +86,10 @@ fun FlixSearchScreen(
             textStyle = TextStyle(color = FlixColor.textPrimary, fontSize = FlixType.bodyMd),
             shape = RoundedCornerShape(FlixDimen.radiusSm),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+            keyboardActions = KeyboardActions(onSearch = {
+                keyboard?.hide()
+                onSearchSubmit(query)
+            }),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = accent.primary,
                 unfocusedBorderColor = FlixColor.border,
@@ -96,6 +105,48 @@ fun FlixSearchScreen(
             }
 
             query.isBlank() -> {
+                if (uiState.recentSearches.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Recent searches",
+                            color = FlixColor.textPrimary,
+                            fontSize = FlixType.bodyMd,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "Clear",
+                            color = FlixColor.textTertiary,
+                            fontSize = FlixType.caption,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable(onClick = onClearRecent),
+                        )
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = FlixDimen.screenPadding),
+                        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                    ) {
+                        uiState.recentSearches.forEach { term ->
+                            Text(
+                                term,
+                                color = FlixColor.textSecondary,
+                                fontSize = FlixType.caption,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(FlixDimen.pill))
+                                    .background(FlixColor.raised)
+                                    .clickable { onQueryChange(term) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(FlixDimen.s3))
+                }
                 Text(
                     "Popular right now",
                     color = FlixColor.textPrimary,

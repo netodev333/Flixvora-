@@ -121,7 +121,7 @@ data class LiveChannel(
     val epgSlots: List<EpgSlot>
 )
 
-enum class DownloadStatus { DOWNLOADING, PAUSED, COMPLETED }
+enum class DownloadStatus { DOWNLOADING, PAUSED, COMPLETED, FAILED }
 
 data class DownloadChunk(
     val chunkIndex: Int,
@@ -142,7 +142,8 @@ data class DownloadTask(
     val progress: Int,
     val quality: String,
     val status: DownloadStatus,
-    val chunks: List<DownloadChunk>
+    val chunks: List<DownloadChunk>,
+    val failureReason: String? = null
 )
 
 data class StreamSource(
@@ -170,11 +171,11 @@ data class CommentItem(
 data class SmartStorageConfig(
     val wifiOnly: Boolean = true,
     val autoDeleteWatched: Boolean = false,
-    val watchMinutesTotal: Int = 384,
-    val mediaBufferMb: Int = 112,
-    val thumbCacheMb: Int = 148,
-    val feedCacheMb: Int = 64,
-    val dbCacheMb: Int = 28
+    val watchMinutesTotal: Int = 0,
+    val mediaBufferMb: Int = 0,
+    val thumbCacheMb: Int = 0,
+    val feedCacheMb: Int = 0,
+    val dbCacheMb: Int = 0
 ) {
     val totalTempCacheMb: Int
         get() = mediaBufferMb + thumbCacheMb + feedCacheMb + dbCacheMb

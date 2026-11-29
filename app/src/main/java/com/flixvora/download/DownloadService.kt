@@ -1,5 +1,9 @@
 package com.flixvora.download
 
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import com.flixvora.data.preferences.PreferencesManager
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -151,6 +155,21 @@ class DownloadService : Service() {
             }
         }
 
+        fun resolveLocalFile(context: Context, title: String): java.io.File? {
+            val name = title.replace(Regex("[^a-zA-Z0-9.-]"), "_") + ".mp4"
+            val candidates = listOfNotNull(
+                runCatching {
+                    java.io.File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                        "Flixvora/$name",
+                    )
+                }.getOrNull(),
+                context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)?.let { java.io.File(it, "Flixvora/$name") },
+                java.io.File(context.filesDir, "Flixvora/$name"),
+            )
+            return candidates.firstOrNull { it.exists() && it.length() > 0 }
+        }
+
         private fun send(context: Context, id: Long, action: String) {
             val intent = Intent(context, DownloadService::class.java).apply {
                 this.action = action
@@ -297,6 +316,14 @@ class DownloadService : Service() {
         worker = scope.launch { runPump() }
     }
 
+    private val prefs by lazy { PreferencesManager(this) }
+
+    private fun isMetered(): Boolean {
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) } ?: return true
+        return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
     private suspend fun runPump() {
         while (scope.isActive) {
             val next = taskList.firstOrNull { it.status == DownloadStatus.QUEUED }
@@ -306,6 +333,13 @@ class DownloadService : Service() {
                         stopEverything()
                     }
                 }
+                return
+            }
+            if (prefs.storageWifiOnly && isMetered()) {
+                next.status = DownloadStatus.PAUSED
+                next.error = "Waiting for Wi-Fi"
+                publish(force = true)
+                persist()
                 return
             }
             next.status = DownloadStatus.RUNNING

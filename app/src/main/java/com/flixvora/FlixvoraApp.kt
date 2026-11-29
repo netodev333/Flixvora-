@@ -35,7 +35,7 @@ import com.flixvora.ui.theme.FlixvoraTheme
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.ui.theme.TextSecondary
 
-private enum class AppOverlay { NONE, SEARCH, HISTORY, REWARDS }
+private enum class AppOverlay { NONE, SEARCH, HISTORY, REWARDS, SETTINGS }
 
 @Composable
 fun FlixvoraApp(
@@ -148,6 +148,8 @@ fun FlixvoraApp(
                     overlay == AppOverlay.SEARCH -> FlixSearchScreen(
                         uiState = uiState,
                         onQueryChange = { viewModel.updateSearchQuery(it) },
+                        onSearchSubmit = { viewModel.recordSearch(it) },
+                        onClearRecent = { viewModel.clearRecentSearches() },
                         onOpenTitle = { id ->
                             uiState.liveCatalog.firstOrNull { it.id == id }?.let { viewModel.openDetail(it) }
                             overlay = AppOverlay.NONE
@@ -172,6 +174,28 @@ fun FlixvoraApp(
                             viewModel.selectTab(MainNavTab.HOME)
                         },
                         onBack = { overlay = AppOverlay.NONE }
+                    )
+
+                    overlay == AppOverlay.SETTINGS -> FlixSettingsScreen(
+                        uiState = uiState,
+                        onBack = { overlay = AppOverlay.NONE },
+                        onAutoplayChange = { viewModel.setAutoplayNext(it) },
+                        onDataSaverChange = { viewModel.setDataSaver(it) },
+                        onSubtitleSizeChange = { viewModel.setSubtitleSize(it) },
+                        onSubtitleLanguageChange = { viewModel.setSubtitleLanguage(it) },
+                        onStreamQualityChange = { viewModel.setStreamQuality(it) },
+                        onDownloadQualityChange = { viewModel.setDownloadQuality(it) },
+                        onWifiOnlyChange = { viewModel.updateStorageWifiOnly(it) },
+                        onAutoDeleteChange = { viewModel.updateAutoDeleteWatched(it) },
+                        onBackgroundAudioChange = { viewModel.toggleBackgroundAudio() },
+                        onTvModeChange = { viewModel.toggleTvMode() },
+                        onAccentTheme = { viewModel.setAccentTheme(it) },
+                        onProfileSwitch = { viewModel.switchProfile(it) },
+                        onSetPin = { current, next -> viewModel.setParentalPin(current, next) },
+                        onRemovePin = { viewModel.removeParentalPin(it) },
+                        onClearCache = { viewModel.clearAllCache() },
+                        onRefreshCache = { viewModel.refreshCacheSize() },
+                        onCheckUpdates = { viewModel.checkForUpdates(isManual = true) }
                     )
 
                     overlay == AppOverlay.REWARDS -> FlixRewardsScreen(
@@ -251,13 +275,10 @@ fun FlixvoraApp(
 
                                 MainNavTab.DOWNLOADS -> FlixDownloadsScreen(
                                     uiState = uiState,
-                                    onToggleNetwork = { viewModel.toggleNetworkSimulation() },
                                     onToggleTaskStatus = { viewModel.toggleDownloadStatus(it) },
                                     onRemoveTask = { viewModel.removeDownload(it) },
                                     onClearAll = { viewModel.clearDownloads() },
-                                    onPlayTask = { titleId ->
-                                        uiState.liveCatalog.firstOrNull { it.id == titleId }?.let { viewModel.playTitle(it) }
-                                    },
+                                    onPlayTask = { viewModel.playDownloaded(it) },
                                     onBrowse = { viewModel.selectTab(MainNavTab.HOME) }
                                 )
 
@@ -275,7 +296,8 @@ fun FlixvoraApp(
                                     onOpenDownloads = { viewModel.selectTab(MainNavTab.DOWNLOADS) },
                                     onOpenHistory = { overlay = AppOverlay.HISTORY },
                                     onOpenRewards = { overlay = AppOverlay.REWARDS },
-                                    onOpenSearch = { overlay = AppOverlay.SEARCH }
+                                    onOpenSearch = { overlay = AppOverlay.SEARCH },
+                                    onOpenSettings = { overlay = AppOverlay.SETTINGS }
                                 )
                             }
                         }
@@ -294,6 +316,8 @@ fun FlixvoraApp(
                     ?.let { (session.durationSeconds * 1000L) * it.percent / 100 } ?: 0L,
                 sources = uiState.streamSources,
                 activeSourceId = uiState.activeSourceId,
+                autoplayEnabled = uiState.autoplayNext,
+                subtitleSizeSp = uiState.subtitleSizeSp,
                 onClose = { viewModel.closePlayer() },
                 onEnterPip = onEnterPictureInPicture,
                 onNotify = { viewModel.showToast(it) },
@@ -304,7 +328,8 @@ fun FlixvoraApp(
                         viewModel.playEpisode(item, season, episode)
                     }
                 },
-                onSelectSource = { viewModel.selectStreamSource(it) }
+                onSelectSource = { viewModel.selectStreamSource(it) },
+                onAutoplayChange = { viewModel.setAutoplayNext(it) }
             )
         }
 

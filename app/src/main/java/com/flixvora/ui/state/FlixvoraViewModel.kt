@@ -1,6 +1,10 @@
 package com.flixvora.ui.state
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -53,6 +57,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 data class HistoryProgress(val percent: Int, val label: String? = null)
@@ -80,9 +85,17 @@ data class FlixvoraUiState(
     val searchQuery: String = "",
     val activeProfile: ProfileType = ProfileType.MAIN,
     val adultUnlocked: Boolean = false,
-    val parentalPin: String = "1234",
+    val hasParentalPin: Boolean = false,
     val showPinDialogFor: ProfileType? = null,
     val accentTheme: FlixvoraAccentTheme = FlixvoraAccentTheme.EMERALD_NEON,
+    val autoplayNext: Boolean = true,
+    val dataSaver: Boolean = false,
+    val subtitleSizeSp: Int = 16,
+    val subtitleLanguage: String = "English",
+    val defaultStreamQuality: String = "1080p",
+    val defaultDownloadQuality: String = "Highest",
+    val cacheSizeMb: Int = 0,
+    val recentSearches: List<String> = emptyList(),
     val isTvMode: Boolean = false,
     val backgroundAudioEnabled: Boolean = true,
     val traktConnected: Boolean = false,
@@ -166,12 +179,28 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(
         FlixvoraUiState(
             adultUnlocked = prefs.adultContentEnabled,
+            hasParentalPin = prefs.parentalPinHash != null,
+            autoplayNext = prefs.autoplayNext,
+            dataSaver = prefs.dataSaver,
+            subtitleSizeSp = prefs.subtitleSizeSp,
+            subtitleLanguage = prefs.subtitleLanguage,
+            defaultStreamQuality = prefs.defaultStreamQuality,
+            defaultDownloadQuality = prefs.defaultDownloadQuality,
+            accentTheme = FlixvoraAccentTheme.entries.firstOrNull { it.id == prefs.accentThemeId }
+                ?: FlixvoraAccentTheme.EMERALD_NEON,
+            activeProfile = ProfileType.entries.firstOrNull { it.id == prefs.lastProfileId } ?: ProfileType.MAIN,
+            recentSearches = prefs.recentSearches,
+            storageConfig = SmartStorageConfig(
+                wifiOnly = prefs.storageWifiOnly,
+                autoDeleteWatched = prefs.storageAutoDeleteWatched,
+            ),
             isLoading = true
         )
     )
     val uiState: StateFlow<FlixvoraUiState> = _uiState.asStateFlow()
 
     init {
+        observeConnectivity()
         observeWatchlist()
         observeHistory()
         observeDownloads()
@@ -200,7 +229,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     // AniFam has one catalogue; its rows already come from
                     // getAnimeRails(), so asking every MovieBox tab would add
                     // the same sections four times.
-                    val tabIds = if (repository.isAniFam) emptyList() else listOf(2, 5, 8, 18)
+                    val tabIds = if (repository.isAniFam) emptyList() else listOf(2, 5, 8, 18, 13, 28, 23, 3, 4)
                     val tabDeferred = tabIds.map { id ->
                         id to async {
                             try {
@@ -249,6 +278,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                                     5 -> "Top Series"
                                     8 -> "Top Anime"
                                     18 -> "Asian Dramas"
+                                    13 -> "Short dramas"
+                                    28 -> "Nollywood"
+                                    23 -> "Kids"
+                                    3 -> "Education"
+                                    4 -> "Music"
                                     else -> "Tab $tabId"
                                 }
                                 addRail("tab_$tabId", label, fallback.map { DataBridge.movieSubjectToMediaTitle(it) })
@@ -426,6 +460,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         val status = when (task.status) {
             RealDownloadStatus.PAUSED -> DownloadStatus.PAUSED
             RealDownloadStatus.COMPLETED -> DownloadStatus.COMPLETED
+            RealDownloadStatus.FAILED -> DownloadStatus.FAILED
             else -> DownloadStatus.DOWNLOADING
         }
         val progress = task.progress
@@ -454,7 +489,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             progress = if (status == DownloadStatus.COMPLETED) 100 else progress,
             quality = "Auto",
             status = status,
-            chunks = chunks
+            chunks = chunks,
+            failureReason = task.error?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -722,7 +758,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     fun toggleDownloadStatus(id: String) {
         val numeric = id.removePrefix("dl_").toLongOrNull() ?: return
         val current = _uiState.value.downloads.firstOrNull { it.id == id }
-        if (current?.status == DownloadStatus.PAUSED) {
+        if (current?.status == DownloadStatus.PAUSED || current?.status == DownloadStatus.FAILED) {
             DownloadService.resume(getApplication<Application>(), numeric)
         } else {
             DownloadService.pause(getApplication<Application>(), numeric)
@@ -742,14 +778,44 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         showToast("Cleared all downloads")
     }
 
-    fun toggleNetworkSimulation() {
-        _uiState.update { current ->
-            val next = !current.networkOnline
-            current.copy(
-                networkOnline = next,
-                toastMessage = if (next) "Network reconnected" else "Simulated offline network drop"
-            )
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    private fun observeConnectivity() {
+        val manager = getApplication<Application>()
+            .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        connectivityManager = manager
+
+        fun hasInternet(): Boolean {
+            val active = manager.activeNetwork ?: return false
+            val caps = manager.getNetworkCapabilities(active) ?: return false
+            return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         }
+
+        _uiState.update { it.copy(networkOnline = hasInternet()) }
+
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                _uiState.update { it.copy(networkOnline = true) }
+            }
+
+            override fun onLost(network: Network) {
+                _uiState.update { it.copy(networkOnline = hasInternet()) }
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                _uiState.update { it.copy(networkOnline = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) }
+            }
+        }
+        runCatching { manager.registerDefaultNetworkCallback(callback) }
+        networkCallback = callback
+    }
+
+    override fun onCleared() {
+        val manager = connectivityManager
+        val callback = networkCallback
+        if (manager != null && callback != null) runCatching { manager.unregisterNetworkCallback(callback) }
+        super.onCleared()
     }
 
     // ---------------- Playback ----------------
@@ -893,6 +959,34 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
+    }
+
+    fun playDownloaded(titleOrId: String) {
+        val task = _uiState.value.downloads.firstOrNull {
+            it.id == titleOrId || it.titleId == titleOrId || it.title == titleOrId
+        }
+        val file = task?.let { DownloadService.resolveLocalFile(getApplication(), it.title) }
+        if (task == null || file == null) {
+            val catalogItem = _uiState.value.liveCatalog.firstOrNull { it.id == titleOrId }
+            if (catalogItem != null) {
+                playTitle(catalogItem)
+            } else {
+                showToast("Downloaded file not found on this device")
+            }
+            return
+        }
+        val session = PlayerSession(
+            title = task.title,
+            subtitle = "Offline · ${task.quality}",
+            backdropUrl = task.posterUrl,
+            durationSeconds = 0,
+            tmdbId = 900202,
+            audioTracks = emptyList(),
+            isLive = false,
+            streamUrl = file.toURI().toString(),
+            subjectId = task.titleId,
+        )
+        startPlayback(session)
     }
 
     fun startPlayback(session: PlayerSession) {
@@ -1056,6 +1150,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun updateStorageWifiOnly(wifiOnly: Boolean) {
+        prefs.storageWifiOnly = wifiOnly
         _uiState.update {
             it.copy(
                 storageConfig = it.storageConfig.copy(wifiOnly = wifiOnly),
@@ -1065,6 +1160,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun updateAutoDeleteWatched(autoDelete: Boolean) {
+        prefs.storageAutoDeleteWatched = autoDelete
         _uiState.update {
             it.copy(
                 storageConfig = it.storageConfig.copy(autoDeleteWatched = autoDelete),
@@ -1074,26 +1170,164 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun requestProfileSwitch(target: ProfileType) {
-        if (target == ProfileType.ADULT && !_uiState.value.adultUnlocked) {
+        val state = _uiState.value
+        val leavingKids = state.activeProfile == ProfileType.KIDS && target != ProfileType.KIDS
+        val needsPin = (target == ProfileType.ADULT && !state.adultUnlocked) ||
+            (leavingKids && state.hasParentalPin)
+        if (needsPin && state.hasParentalPin && target.id !in prefs.unlockedProfiles) {
             _uiState.update { it.copy(showPinDialogFor = target) }
-            return
+        } else {
+            applyProfile(target)
+            showToast("Switched to ${target.label}")
         }
-        _uiState.update { it.copy(activeProfile = target, toastMessage = "Switched to ${target.label}") }
     }
 
     fun verifyPinAndUnlock(pin: String): Boolean {
-        return if (pin == _uiState.value.parentalPin) {
+        val target = _uiState.value.showPinDialogFor ?: return false
+        if (!pinMatches(pin)) return false
+        val unlocked = prefs.unlockedProfiles.apply { add(target.id) }
+        prefs.unlockedProfiles = unlocked
+        return if (target == ProfileType.ADULT) {
             prefs.adultContentEnabled = true
             _uiState.update {
                 it.copy(
-                    adultUnlocked = true,
                     activeProfile = ProfileType.ADULT,
+                    adultUnlocked = true,
                     showPinDialogFor = null,
                     toastMessage = "Adult profile unlocked"
                 )
             }
             true
-        } else false
+        } else {
+            applyProfile(target, unlocked = true)
+            true
+        }
+    }
+
+    private fun pinMatches(pin: String): Boolean {
+        val stored = prefs.parentalPinHash ?: return false
+        return stored == hashPin(pin)
+    }
+
+    private fun hashPin(pin: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest("flixvora::$pin".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    /** Sets or replaces the parental PIN. When a PIN already exists the old one must match. */
+    fun setParentalPin(currentPin: String?, newPin: String): Boolean {
+        if (newPin.length !in 4..6 || !newPin.all { it.isDigit() }) {
+            showToast("PIN must be 4-6 digits")
+            return false
+        }
+        val existing = prefs.parentalPinHash
+        if (existing != null && (currentPin == null || !pinMatches(currentPin))) {
+            showToast("Current PIN is incorrect")
+            return false
+        }
+        prefs.parentalPinHash = hashPin(newPin)
+        _uiState.update { it.copy(hasParentalPin = true) }
+        showToast("Parental PIN saved")
+        return true
+    }
+
+    fun removeParentalPin(currentPin: String): Boolean {
+        if (!pinMatches(currentPin)) {
+            showToast("PIN is incorrect")
+            return false
+        }
+        prefs.parentalPinHash = null
+        prefs.unlockedProfiles = mutableSetOf()
+        _uiState.update { it.copy(hasParentalPin = false) }
+        showToast("Parental PIN removed")
+        return true
+    }
+
+    private fun applyProfile(target: ProfileType, unlocked: Boolean = false) {
+        prefs.lastProfileId = target.id
+        if (target != ProfileType.ADULT) prefs.adultContentEnabled = _uiState.value.adultUnlocked
+        _uiState.update {
+            it.copy(
+                activeProfile = target,
+                adultUnlocked = if (target == ProfileType.ADULT) true else it.adultUnlocked,
+                showPinDialogFor = null,
+                selectedDetail = null,
+                searchQuery = "",
+                searchResults = emptyList()
+            )
+        }
+    }
+
+    fun switchProfile(target: ProfileType) {
+        if (target == _uiState.value.activeProfile) return
+        requestProfileSwitch(target)
+    }
+
+    // ---------------- Settings ----------------
+
+    fun recordSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return
+        val updated = (listOf(trimmed) + prefs.recentSearches.filterNot { it.equals(trimmed, ignoreCase = true) }).take(8)
+        prefs.recentSearches = updated
+        _uiState.update { it.copy(recentSearches = updated) }
+    }
+
+    fun clearRecentSearches() {
+        prefs.recentSearches = emptyList()
+        _uiState.update { it.copy(recentSearches = emptyList()) }
+    }
+
+    fun setAutoplayNext(enabled: Boolean) {
+        prefs.autoplayNext = enabled
+        _uiState.update { it.copy(autoplayNext = enabled) }
+    }
+
+    fun setDataSaver(enabled: Boolean) {
+        prefs.dataSaver = enabled
+        _uiState.update { it.copy(dataSaver = enabled) }
+    }
+
+    fun setSubtitleSize(sp: Int) {
+        prefs.subtitleSizeSp = sp
+        _uiState.update { it.copy(subtitleSizeSp = sp.coerceIn(12, 28)) }
+    }
+
+    fun setSubtitleLanguage(language: String) {
+        prefs.subtitleLanguage = language
+        _uiState.update { it.copy(subtitleLanguage = language) }
+    }
+
+    fun setStreamQuality(quality: String) {
+        prefs.defaultStreamQuality = quality
+        _uiState.update { it.copy(defaultStreamQuality = quality) }
+    }
+
+    fun setDownloadQuality(quality: String) {
+        prefs.defaultDownloadQuality = quality
+        _uiState.update { it.copy(defaultDownloadQuality = quality) }
+    }
+
+    fun refreshCacheSize() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val bytes = listOfNotNull(app.cacheDir, app.externalCacheDir)
+                .sumOf { dir -> dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } }
+            val mb = (bytes / (1024L * 1024L)).toInt()
+            withContext(Dispatchers.Main) { _uiState.update { it.copy(cacheSizeMb = mb) } }
+        }
+    }
+
+    fun clearAllCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            listOfNotNull(app.cacheDir, app.externalCacheDir).forEach { dir ->
+                dir.listFiles()?.forEach { child -> runCatching { child.deleteRecursively() } }
+            }
+            withContext(Dispatchers.Main) {
+                _uiState.update { it.copy(cacheSizeMb = 0, toastMessage = "Cache cleared") }
+            }
+        }
     }
 
     fun dismissPinDialog() {
@@ -1101,6 +1335,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setAccentTheme(theme: FlixvoraAccentTheme) {
+        prefs.accentThemeId = theme.id
         _uiState.update { it.copy(accentTheme = theme, toastMessage = "Theme applied: ${theme.label}") }
     }
 

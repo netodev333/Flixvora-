@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -74,6 +75,7 @@ fun FlixMeScreen(
     onOpenHistory: () -> Unit = {},
     onOpenRewards: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val hours = uiState.storageConfig.watchMinutesTotal / 60f
@@ -277,6 +279,12 @@ fun FlixMeScreen(
                     label = "Rewards",
                     value = "${uiState.storageConfig.watchMinutesTotal * 10} pts",
                     onClick = onOpenRewards,
+                )
+                FlixMenuRow(
+                    icon = Icons.Filled.Settings,
+                    label = "Settings",
+                    value = "",
+                    onClick = onOpenSettings,
                 )
                 FlixMenuRow(
                     icon = Icons.Filled.Search,

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,7 +70,6 @@ fun FlixDownloadsScreen(
     onClearAll: () -> Unit,
     onPlayTask: (String) -> Unit,
     onBrowse: () -> Unit,
-    onToggleNetwork: () -> Unit,
 ) {
     val accent = LocalAccentTheme.current
     var tab by remember { mutableStateOf(0) }
@@ -130,9 +130,7 @@ fun FlixDownloadsScreen(
                         modifier = Modifier.weight(1f),
                     )
                     if (!uiState.networkOnline) {
-                        IconButton(onClick = onToggleNetwork) {
-                            Icon(Icons.Filled.WifiOff, contentDescription = "Offline", tint = FlixColor.warning)
-                        }
+                        Icon(Icons.Filled.WifiOff, contentDescription = "Offline", tint = FlixColor.warning, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -390,6 +388,13 @@ private fun DownloadCard(
                     color = FlixColor.warning,
                     fontSize = FlixType.caption,
                 )
+                DownloadStatus.FAILED -> Text(
+                    task.failureReason?.let { "Failed: $it · tap to retry" } ?: "Failed · tap to retry",
+                    color = FlixColor.error,
+                    fontSize = FlixType.caption,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 DownloadStatus.DOWNLOADING -> Row(verticalAlignment = Alignment.CenterVertically) {
                     LinearProgressIndicator(
                         progress = { task.progress / 100f },
@@ -417,11 +422,13 @@ private fun DownloadCard(
                     DownloadStatus.DOWNLOADING -> Icons.Filled.Pause
                     DownloadStatus.PAUSED -> Icons.Filled.PlayArrow
                     DownloadStatus.COMPLETED -> Icons.Filled.PlayArrow
+                    DownloadStatus.FAILED -> Icons.Filled.Refresh
                 },
                 contentDescription = when (task.status) {
                     DownloadStatus.DOWNLOADING -> "Pause"
                     DownloadStatus.PAUSED -> "Resume"
                     DownloadStatus.COMPLETED -> "Play"
+                    DownloadStatus.FAILED -> "Retry"
                 },
                 tint = accent.primary,
                 modifier = Modifier.size(22.dp),
