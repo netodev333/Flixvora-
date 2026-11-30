@@ -67,6 +67,13 @@ class MovieRepository(
         dao.getHistoryById(id)
     }
 
+    /** Most recently watched episode of a series, used to resume from the detail Play button. */
+    suspend fun lastWatchedEpisode(subjectId: String): Pair<Int, Int>? = withContext(Dispatchers.IO) {
+        dao.lastEpisodeFor(subjectId)?.let { row ->
+            if (row.season > 0 && row.episode > 0) row.season to row.episode else null
+        }
+    }
+
     // AniFam API & Helper
     private val aniFamApi: AniFamApi
         get() = AniFamRetrofitClient.getApi(prefs)
@@ -780,16 +787,15 @@ class MovieRepository(
                     val mainUrl = directSource.url
                     val cookies = directSource.media_headers?.entries?.joinToString("; ") { "${it.key}=${it.value}" } ?: ""
 
-                    if (directSource.qualities.isNotEmpty()) {
-                        directSource.qualities.forEach { q ->
-                            val height = q.height ?: 1080
-                            val qLabel = "${height}p"
-                            streams.add(StreamItem(quality = qLabel, url = mainUrl, cookie = cookies))
-                        }
-                    } else {
-                        streams.add(StreamItem(quality = "1080p", url = mainUrl, cookie = cookies))
-                        streams.add(StreamItem(quality = "720p", url = mainUrl, cookie = cookies))
-                    }
+                    // One entry per distinct URL: the API repeats the same manifest for every
+                    // advertised height, so emitting one row per height produced duplicate
+                    // "sources" that all failed together.
+                    val label = directSource.qualities
+                        .mapNotNull { it.height }
+                        .maxOrNull()
+                        ?.let { "${it}p" }
+                        ?: "Auto"
+                    streams.add(StreamItem(quality = label, url = mainUrl, cookie = cookies))
 
                     directSource.subtitles.forEach { sub ->
                         if (!sub.url.isNullOrEmpty()) {
@@ -1290,8 +1296,15 @@ class MovieRepository(
             all.values.toList()
         }
 
-    suspend fun getTvChannelStream(channelId: String): String? =
-        safeExt { it.getTvChannel(channelId).data?.streams?.firstOrNull { s -> s.url.isNotBlank() }?.url }
+    suspend fun getTvChannelStream(channelId: String): String? = getTvChannelStreams(channelId).firstOrNull()
+
+    /** Every mirror the catalogue lists for a channel, so a dead first entry can fall back. */
+    suspend fun getTvChannelStreams(channelId: String): List<String> =
+        safeExt {
+            it.getTvChannel(channelId).data?.streams
+                ?.mapNotNull { s -> s.url?.takeIf { url -> url.isNotBlank() } }
+                ?.distinct()
+        } ?: emptyList()
 
     /**
      * Public iptv-org playlist used when the catalogue's live-TV endpoints are
@@ -1471,10 +1484,20 @@ class MovieRepository(
      * values are used as-is; anything else is treated as a path the local proxy
      * can sign, and the first playable manifest in the answer wins.
      */
-    suspend fun resolveSportStream(playPath: String): String? = withContext(Dispatchers.IO) {
+    suspend fun resolveSportStream(playPath: String): String? = resolveSportStreams(playPath).firstOrNull()
+
+    /**
+     * Every playable candidate for a match page, most likely first.
+     *
+     * The page is HTML/JSON with no schema, so all absolute media URLs are collected instead of
+     * the first one: mirrors are common, and a single dead CDN entry used to look like "no stream".
+     */
+    suspend fun resolveSportStreams(playPath: String): List<String> = withContext(Dispatchers.IO) {
         val path = playPath.trim()
-        if (path.isEmpty()) return@withContext null
-        if (path.startsWith("http://", true) || path.startsWith("https://", true)) return@withContext path
+        if (path.isEmpty()) return@withContext emptyList()
+        if (path.startsWith("http://", true) || path.startsWith("https://", true)) {
+            return@withContext listOf(path)
+        }
         val relative = path.removePrefix("/").removePrefix("api-proxy/")
         val url = "http://127.0.0.1:3000/api-proxy/$relative"
         val body = runCatching {
@@ -1489,11 +1512,22 @@ class MovieRepository(
                 .newCall(request)
                 .execute()
                 .use { if (it.isSuccessful) it.body?.string() else null }
-        }.getOrNull() ?: return@withContext null
+        }.getOrNull()
+        if (body.isNullOrBlank()) {
+            lastPlayError = "sport page unreachable"
+            return@withContext emptyList()
+        }
         val unescaped = body.replace("\\/", "/")
-        Regex("https?://[^\\s\"']+?\\.(m3u8|mp4|flv)[^\\s\"']*")
-            .find(unescaped)
-            ?.value
+        val urls = Regex("https?://[^\\s\"']+?\\.(m3u8|mp4|flv)(\\?[^\\s\"']*)?")
+            .findAll(unescaped)
+            .map { it.value }
+            .distinct()
+            .toList()
+        if (urls.isEmpty()) {
+            lastPlayError = "sport page carried no media URL"
+            return@withContext emptyList()
+        }
+        urls.sortedByDescending { if (it.contains(".m3u8", true)) 1 else 0 }
     }
 
     fun clearCaches() {

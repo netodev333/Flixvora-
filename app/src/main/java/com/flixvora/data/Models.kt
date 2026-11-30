@@ -1,5 +1,7 @@
 package com.flixvora.data
 
+import com.flixvora.data.model.SubtitleItem
+
 enum class MediaCategory(val label: String) {
     MOVIE("Movies"),
     SERIES("TV Shows"),
@@ -226,7 +228,10 @@ data class PlayerSession(
     val introEndSeconds: Int = 85,
     /** Resolved, playable media URL (HLS/DASH/MP4). Empty means unresolved. */
     val streamUrl: String = "",
+    /** Primary track, kept for callers that only need one. */
     val subtitleUrl: String? = null,
+    /** Every subtitle track the catalogue published, in API order. */
+    val subtitleTracks: List<SubtitleItem> = emptyList(),
     /** Extra HTTP headers required by the CDN (Cookie, Referer, Origin...). */
     val headers: Map<String, String> = emptyMap(),
     val subjectId: String = "",
@@ -250,5 +255,12 @@ data class AppUpdateState(
     val releaseUrl: String? = null,
     val apkUrl: String? = null,
     val notes: String? = null,
-    val message: String? = null
+    val message: String? = null,
+    /** SHA-256 of the published APK, from the manifest. Null when the source does not publish one. */
+    val sha256: String? = null,
+    val sizeBytes: Long = 0L,
+    val latestVersionCode: Int = 0,
+    val forceUpdate: Boolean = false,
+    val isDownloading: Boolean = false,
+    val downloadProgress: Int = 0
 )

@@ -55,6 +55,7 @@ fun FlixBrowseScreen(
     items: List<MediaTitle>,
     isLoading: Boolean,
     hasMore: Boolean,
+    error: String? = null,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
@@ -132,6 +133,14 @@ fun FlixBrowseScreen(
             items.isEmpty() && isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = accent.primary)
             }
+
+            items.isEmpty() && error != null -> FlixStateMessage(
+                title = "Could not load this section",
+                message = error,
+                actionLabel = "Retry",
+                onAction = onRetry,
+                modifier = Modifier.padding(top = FlixDimen.s12),
+            )
 
             items.isEmpty() -> FlixStateMessage(
                 title = "Nothing here yet",

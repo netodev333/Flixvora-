@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -28,6 +29,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +61,31 @@ fun FlixHistoryScreen(
 ) {
     val accent = LocalAccentTheme.current
     val rows = uiState.historyRows
+    var confirmClear by remember { mutableStateOf(false) }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear watch history?", color = FlixColor.textPrimary) },
+            text = {
+                Text(
+                    "This removes every resume point and Continue Watching entry. Downloads are not affected.",
+                    color = FlixColor.textSecondary,
+                    fontSize = FlixType.bodySm
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    onClearAll()
+                }) { Text("Clear", color = FlixColor.error, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("Cancel", color = FlixColor.textSecondary) }
+            },
+            containerColor = FlixColor.card
+        )
+    }
 
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
         FlixScreenBar(
@@ -64,7 +94,7 @@ fun FlixHistoryScreen(
             onBack = onBack,
             actions = {
                 if (rows.isNotEmpty()) {
-                    TextButton(onClick = onClearAll) {
+                    TextButton(onClick = { confirmClear = true }) {
                         Text("Clear all", color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                     }
                 }

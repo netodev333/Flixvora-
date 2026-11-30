@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -24,6 +25,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +58,7 @@ fun FlixSearchScreen(
     onClearRecent: () -> Unit = {},
     onOpenTitle: (String) -> Unit,
     onBack: () -> Unit,
+    onLoadMore: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -192,6 +196,30 @@ fun FlixSearchScreen(
                     )
                 }
                 ResultsGrid(results, onOpenTitle)
+                if (uiState.searchHasMore) {
+                    Button(
+                        onClick = onLoadMore,
+                        enabled = !uiState.searchLoadingMore,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3),
+                        shape = RoundedCornerShape(FlixDimen.radiusSm),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = FlixColor.card,
+                            contentColor = FlixColor.textPrimary
+                        )
+                    ) {
+                        if (uiState.searchLoadingMore) {
+                            CircularProgressIndicator(color = accent.primary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            if (uiState.searchLoadingMore) "Loading more…" else "Load more results",
+                            fontSize = FlixType.bodySm,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         }
     }

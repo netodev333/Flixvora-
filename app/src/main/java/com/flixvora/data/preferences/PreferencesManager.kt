@@ -32,6 +32,9 @@ class PreferencesManager(context: Context) {
         const val KEY_LAST_PROFILE = "last_profile"
         const val KEY_PROFILE_UNLOCKS = "profile_unlocks"
         const val KEY_RECENT_SEARCHES = "recent_searches"
+        const val KEY_TV_STREAMS = "tv_stream_urls"
+        const val KEY_API_HOST = "api_host_override"
+        const val KEY_MEDIA_HOST = "media_host_override"
         const val KEY_STORAGE_WIFI_ONLY = "storage_wifi_only"
         const val KEY_STORAGE_AUTO_DELETE = "storage_auto_delete"
         const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
@@ -88,9 +91,6 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString(KEY_LOCAL_COUNTRY, "India") ?: "India"
         set(value) = prefs.edit().putString(KEY_LOCAL_COUNTRY, value).apply()
         
-    var activeCategories: String?
-        get() = getActiveCategories()
-        set(value) = setActiveCategories(value)
 
     var countryCode: String
         get() = prefs.getString(KEY_COUNTRY_CODE, "91") ?: "91"
@@ -197,6 +197,29 @@ class PreferencesManager(context: Context) {
     var appLanguage: String
         get() = prefs.getString(KEY_APP_LANGUAGE, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_APP_LANGUAGE, value).apply()
+
+    /** Empty means "use the built-in host". */
+    var apiHostOverride: String
+        get() = prefs.getString(KEY_API_HOST, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_API_HOST, value.trim()).apply()
+
+    var mediaHostOverride: String
+        get() = prefs.getString(KEY_MEDIA_HOST, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_MEDIA_HOST, value.trim()).apply()
+
+    /** channelId -> resolved stream URL, so tuning survives a process restart. */
+    var tvStreamUrls: Map<String, String>
+        get() = prefs.getString(KEY_TV_STREAMS, "")
+            .orEmpty()
+            .split("\n")
+            .mapNotNull { line ->
+                val cut = line.indexOf('=')
+                if (cut <= 0) null else line.substring(0, cut) to line.substring(cut + 1)
+            }
+            .toMap()
+        set(value) = prefs.edit()
+            .putString(KEY_TV_STREAMS, value.entries.take(120).joinToString("\n") { "${it.key}=${it.value}" })
+            .apply()
 
     var recentSearches: List<String>
         get() = prefs.getString(KEY_RECENT_SEARCHES, "")?.split("|")?.filter { it.isNotBlank() } ?: emptyList()

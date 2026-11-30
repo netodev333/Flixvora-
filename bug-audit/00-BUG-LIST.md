@@ -1,4 +1,9 @@
-# Master bug list — Flixvora 13.2 (code 81)
+# Master bug list — Flixvora 13.3 (code 82)
+
+> **Status:** every finding below is fixed in 13.3 unless marked otherwise. Each fix is listed
+> with the file it changed in `bug-audit/08-13.3-fix-log.md`. Open items: FLX-013 (audio-first music surface, a
+> feature), FLX-014 (upstream EPG payload has no schedule) and FLX-049 (release manifest still
+> points at the sandbox host).
 
 Every item below comes from reading the current source tree (`/workspace/project/Flixvora-`)
 and, where stated, from the runtime evidence you sent (Connection check screenshot on a real

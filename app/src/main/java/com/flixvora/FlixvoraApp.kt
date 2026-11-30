@@ -184,6 +184,7 @@ fun FlixvoraApp(
                         onQueryChange = { viewModel.updateSearchQuery(it) },
                         onSearchSubmit = { viewModel.recordSearch(it) },
                         onClearRecent = { viewModel.clearRecentSearches() },
+                        onLoadMore = { viewModel.loadMoreSearch() },
                         onOpenTitle = { id ->
                             uiState.liveCatalog.firstOrNull { it.id == id }?.let { viewModel.openDetail(it) }
                             overlay = AppOverlay.NONE
@@ -330,6 +331,7 @@ fun FlixvoraApp(
                         items = uiState.browseItems,
                         isLoading = uiState.browseLoading,
                         hasMore = uiState.browseHasMore,
+                        error = uiState.browseError,
                         onBack = { viewModel.closeBrowse() },
                         onRetry = { uiState.browseTabId?.let { viewModel.openBrowse(it, uiState.browseTitle) } },
                         onLoadMore = { viewModel.loadMoreBrowse() },
@@ -450,7 +452,10 @@ fun FlixvoraApp(
                                     error = uiState.liveTvError,
                                     onRetry = { viewModel.refreshLiveTv() },
                                     onSelectChannel = { viewModel.loadChannelGuide(it.id) },
-                                    guideLoading = uiState.guideLoadingFor != null
+                                    guideLoadingIds = uiState.guideLoadingIds,
+                                    hasMoreChannels = uiState.liveHasMore,
+                                    loadingMoreChannels = uiState.liveLoadingMore,
+                                    onLoadMoreChannels = { viewModel.loadMoreLiveTv() }
                                 )
 
                                 MainNavTab.WATCHLIST -> FlixWatchlistScreen(
@@ -513,22 +518,19 @@ fun FlixvoraApp(
             FlixPlayerOverlay(
                 session = session,
                 title = uiState.liveCatalog.firstOrNull { it.id == session.subjectId },
-                resumeMs = uiState.progressByTitle[session.subjectId]
-                    ?.takeIf { session.durationSeconds > 0 }
-                    ?.let { (session.durationSeconds * 1000L) * it.percent / 100 } ?: 0L,
+                resumeMs = viewModel.resumeMsFor(session),
                 sources = uiState.streamSources,
                 activeSourceId = uiState.activeSourceId,
                 autoplayEnabled = uiState.autoplayNext,
                 subtitleSizeSp = uiState.subtitleSizeSp,
+                preferredSubtitleLanguage = uiState.subtitleLanguage,
                 onClose = { viewModel.closePlayer() },
                 onEnterPip = onEnterPictureInPicture,
                 onNotify = { viewModel.showToast(it) },
                 onPlayerError = { viewModel.playNextStreamSource() },
                 onProgress = { position, duration -> viewModel.saveProgress(session, position, duration) },
                 onPlayEpisode = { season, episode ->
-                    uiState.liveCatalog.firstOrNull { it.id == session.subjectId }?.let { item ->
-                        viewModel.playEpisode(item, season, episode)
-                    }
+                    viewModel.playNextEpisode(session, season, episode)
                 },
                 onMinimizeToAudio = { viewModel.minimizeToBackgroundAudio() },
                 onSelectSource = { viewModel.selectStreamSource(it) },
@@ -554,7 +556,10 @@ fun FlixvoraApp(
         // Parental PIN Lock Dialog
         if (uiState.showPinDialogFor != null) {
             PinLockDialog(
-                onVerify = { pin -> viewModel.verifyPinAndUnlock(pin) },
+                onVerify = { pin ->
+                    if (uiState.pendingRestrictedPlay != null) viewModel.verifyPinForPlayback(pin)
+                    else viewModel.verifyPinAndUnlock(pin)
+                },
                 onDismiss = { viewModel.dismissPinDialog() }
             )
         }

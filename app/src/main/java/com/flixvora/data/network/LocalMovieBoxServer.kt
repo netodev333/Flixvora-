@@ -119,8 +119,8 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
     private val okHttpClient = OkHttpClient.Builder()
 
         .connectionPool(okhttp3.ConnectionPool(10, 5, java.util.concurrent.TimeUnit.MINUTES))
-        .connectTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
 
         .build()
@@ -1739,7 +1739,7 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
                             "subjectId" to finalSubjectId,
 
-                            "host" to "api6.aoneroom.com"
+                            "host" to UpstreamConfig.apiHost
 
                         )
 
@@ -1765,7 +1765,7 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                             try {
                                 val legacyParams = mutableMapOf(
                                     "subjectId" to finalSubjectId,
-                                    "host" to "api6.aoneroom.com"
+                                    "host" to UpstreamConfig.apiHost
                                 )
                                 if (resSe != null) legacyParams["se"] = resSe
                                 if (resEp != null) legacyParams["ep"] = resEp

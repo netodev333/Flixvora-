@@ -34,6 +34,9 @@ import com.flixvora.data.model.TvCountry
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.delay
 import com.flixvora.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -52,7 +55,10 @@ fun LiveTvScreen(
     error: String? = null,
     onRetry: () -> Unit = {},
     onSelectChannel: (LiveChannel) -> Unit = {},
-    guideLoading: Boolean = false,
+    guideLoadingIds: Set<String> = emptySet(),
+    hasMoreChannels: Boolean = false,
+    loadingMoreChannels: Boolean = false,
+    onLoadMoreChannels: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val liveList = channels
@@ -94,10 +100,20 @@ fun LiveTvScreen(
         return
     }
 
-    var selectedChannel by remember(liveList) { mutableStateOf(liveList.first()) }
-    val clock = remember { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) }
+    // Keyed by id, not by the list instance: a refresh used to snap the user back to channel 1.
+    var selectedId by remember { mutableStateOf(liveList.first().id) }
+    val selectedChannel = liveList.firstOrNull { it.id == selectedId } ?: liveList.first()
+    var clock by remember { mutableStateOf(currentClock()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            clock = currentClock()
+        }
+    }
 
     LaunchedEffect(selectedChannel.id) {
+        selectedId = selectedChannel.id
         onSelectChannel(selectedChannel)
     }
 
@@ -183,6 +199,20 @@ fun LiveTvScreen(
                             )
                         )
                 )
+                if (selectedChannel.previewUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = selectedChannel.previewUrl,
+                        contentDescription = selectedChannel.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(FlixDimen.s4)
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                            .background(FlixColor.raised)
+                            .padding(6.dp)
+                    )
+                }
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -252,7 +282,7 @@ fun LiveTvScreen(
                     Text("EPG · ${selectedChannel.name}", color = Color.White, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                     Text("Now $clock", color = FlixColor.textTertiary, fontSize = FlixType.micro)
                 }
-                if (selectedChannel.epgSlots.isEmpty() && guideLoading) {
+                if (selectedChannel.epgSlots.isEmpty() && selectedChannel.id in guideLoadingIds) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(color = accent.primary, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
@@ -301,7 +331,7 @@ fun LiveTvScreen(
                     .background(if (active) accent.primary.copy(alpha = 0.12f) else FlixColor.card)
                     .border(1.dp, if (active) accent.primary else FlixColor.border, RoundedCornerShape(FlixDimen.radiusMd))
                     .clickable {
-                        selectedChannel = ch
+                        selectedId = ch.id
                         onSelectChannel(ch)
                     }
                     .padding(FlixDimen.s3),
@@ -309,7 +339,20 @@ fun LiveTvScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.LiveTv, contentDescription = null, tint = if (active) accent.primary else TextSecondary)
+                    if (ch.previewUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = ch.previewUrl,
+                            contentDescription = ch.name,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(FlixColor.raised)
+                                .padding(3.dp)
+                        )
+                    } else {
+                        Icon(Icons.Default.LiveTv, contentDescription = null, tint = if (active) accent.primary else TextSecondary)
+                    }
                     Spacer(Modifier.width(FlixDimen.s3))
                     Column {
                         Text(
@@ -334,5 +377,34 @@ fun LiveTvScreen(
                 }
             }
         }
+
+        if (hasMoreChannels) {
+            item {
+                Button(
+                    onClick = onLoadMoreChannels,
+                    enabled = !loadingMoreChannels,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = FlixColor.card,
+                        contentColor = Color.White,
+                        disabledContainerColor = FlixColor.card,
+                        disabledContentColor = TextSecondary
+                    ),
+                    shape = RoundedCornerShape(FlixDimen.radiusSm),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (loadingMoreChannels) {
+                        CircularProgressIndicator(color = accent.primary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        if (loadingMoreChannels) "Loading more channels…" else "Load more channels",
+                        fontSize = FlixType.bodySm,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
     }
 }
+
+private fun currentClock(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())

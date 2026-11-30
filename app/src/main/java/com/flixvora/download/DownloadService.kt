@@ -155,6 +155,29 @@ class DownloadService : Service() {
             }
         }
 
+        /**
+         * Deletes finished files for a title whose name starts with [title], used by the
+         * "auto-delete watched downloads" setting.
+         */
+        fun deleteDownloadedFilesFor(context: Context, title: String) {
+            val prefix = title.replace(Regex("[^a-zA-Z0-9.-]"), "_")
+            val dirs = listOfNotNull(
+                runCatching {
+                    java.io.File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                        "Flixvora"
+                    )
+                }.getOrNull(),
+                context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)?.let { java.io.File(it, "Flixvora") },
+                java.io.File(context.filesDir, "Flixvora")
+            )
+            dirs.forEach { dir ->
+                dir.listFiles()?.forEach { file ->
+                    if (file.isFile && file.name.startsWith(prefix)) file.delete()
+                }
+            }
+        }
+
         fun resolveLocalFile(context: Context, title: String): java.io.File? {
             val name = title.replace(Regex("[^a-zA-Z0-9.-]"), "_") + ".mp4"
             val candidates = listOfNotNull(

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +42,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +89,31 @@ fun FlixDownloadsScreen(
     }
     val usedFraction = (usedMb.toFloat() / STORAGE_BUDGET_MB).coerceIn(0f, 1f)
     val selectionMode = selected.isNotEmpty()
+    var confirmClearAll by remember { mutableStateOf(false) }
+
+    if (confirmClearAll) {
+        AlertDialog(
+            onDismissRequest = { confirmClearAll = false },
+            title = { Text("Delete all downloads?", color = FlixColor.textPrimary) },
+            text = {
+                Text(
+                    "Every downloaded file is deleted from this device. This cannot be undone.",
+                    color = FlixColor.textSecondary,
+                    fontSize = FlixType.bodySm
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearAll = false
+                    onClearAll()
+                }) { Text("Delete", color = FlixColor.error, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearAll = false }) { Text("Cancel", color = FlixColor.textSecondary) }
+            },
+            containerColor = FlixColor.card
+        )
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(FlixColor.bg),
@@ -288,7 +318,7 @@ fun FlixDownloadsScreen(
                         modifier = Modifier.weight(1f),
                     )
                     if (!selectionMode) {
-                        TextButton(onClick = onClearAll) {
+                        TextButton(onClick = { confirmClearAll = true }) {
                             Text("Delete all", color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                         }
                     }

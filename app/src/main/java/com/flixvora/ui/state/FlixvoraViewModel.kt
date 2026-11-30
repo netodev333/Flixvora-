@@ -65,6 +65,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -102,6 +104,8 @@ data class FlixvoraUiState(
     val adultUnlocked: Boolean = false,
     val hasParentalPin: Boolean = false,
     val showPinDialogFor: ProfileType? = null,
+    /** Title waiting on the parental PIN before it can play. */
+    val pendingRestrictedPlay: MediaTitle? = null,
     val accentTheme: FlixvoraAccentTheme = FlixvoraAccentTheme.EMERALD_NEON,
     val autoplayNext: Boolean = true,
     val dataSaver: Boolean = false,
@@ -160,14 +164,22 @@ data class FlixvoraUiState(
     val browseLoading: Boolean = false,
     val browsePage: Int = 1,
     val browseHasMore: Boolean = false,
+    val browseError: String? = null,
     val liveComingSoon: List<ComingSoonRelease> = emptyList(),
     val commentsByTitle: Map<String, List<CommentItem>> = emptyMap(),
+    val detailCommentsLoading: Boolean = false,
     val staffByTitle: Map<String, List<com.flixvora.data.model.CastMember>> = emptyMap(),
     val staffLoadingFor: String? = null,
     val matchDetails: Map<String, Map<String, String>> = emptyMap(),
     val seasonInfoByTitle: Map<String, List<Pair<String, String>>> = emptyMap(),
     val channelGuides: Map<String, List<EpgSlot>> = emptyMap(),
-    val guideLoadingFor: String? = null,
+    /** Wall-clock time each guide was fetched, so stale schedules can be refreshed. */
+    val channelGuideFetchedAt: Map<String, Long> = emptyMap(),
+    val guideLoadingIds: Set<String> = emptySet(),
+    /** Next catalogue page for the "load more channels" control. */
+    val liveNextPage: Int = 2,
+    val liveHasMore: Boolean = true,
+    val liveLoadingMore: Boolean = false,
     val liveTvError: String? = null,
     val diagnostics: List<DiagnosticRow> = emptyList(),
     val diagnosticsRunning: Boolean = false,
@@ -186,6 +198,9 @@ data class FlixvoraUiState(
     val historyRows: List<HistoryRow> = emptyList(),
     val searchResults: List<MediaTitle> = emptyList(),
     val searchInProgress: Boolean = false,
+    val searchPage: Int = 1,
+    val searchHasMore: Boolean = false,
+    val searchLoadingMore: Boolean = false,
     val isLoading: Boolean = false,
     val loadError: String? = null,
     val update: AppUpdateState = AppUpdateState(currentVersion = BuildConfig.VERSION_NAME),
@@ -231,6 +246,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         .build()
 
     private var searchJob: Job? = null
+    private var updateJob: Job? = null
+    private val lastSavedProgress = mutableMapOf<String, Long>()
     private val categoryCache = mutableMapOf<String, List<MediaTitle>>()
 
     /** Sources ExoPlayer already rejected in the current session. */
@@ -297,12 +314,18 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     // getAnimeRails(), so asking every MovieBox tab would add
                     // the same sections four times.
                     val tabIds = if (repository.isAniFam) emptyList() else listOf(2, 5, 8, 18, 13, 28, 23, 3, 4)
+                    // Nine signed tab calls at once used to trip upstream throttling and made the
+                    // whole payload wait for the slowest one. Four in flight keeps the home screen
+                    // filling in progressively instead.
+                    val gate = Semaphore(4)
                     val tabDeferred = tabIds.map { id ->
                         id to async {
-                            try {
-                                withTimeoutOrNull(12_000) { repository.getTabOperatingModules(id) } ?: emptyList()
-                            } catch (_: Exception) {
-                                emptyList()
+                            gate.withPermit {
+                                try {
+                                    withTimeoutOrNull(12_000) { repository.getTabOperatingModules(id) } ?: emptyList()
+                                } catch (_: Exception) {
+                                    emptyList()
+                                }
                             }
                         }
                     }
@@ -325,17 +348,44 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
                     fun addRail(id: String, title: String, items: List<MediaTitle>) {
                         if (items.isEmpty()) return
-                        val key = id.ifBlank { title.lowercase() }
-                        if (!seenRailKeys.add(key)) return
+                        // An explicit id that repeats is a real duplicate; a title-only rail that
+                        // repeats is a different section and must not be dropped.
+                        val key = if (id.isNotBlank()) id else "title_${title.lowercase()}"
+                        if (id.isNotBlank() && !seenRailKeys.add(key)) return
+                        if (id.isBlank()) {
+                            var unique = key
+                            var suffix = 2
+                            while (!seenRailKeys.add(unique)) unique = "${key}_${suffix++}"
+                            rails.add(CatalogRail(unique, title.ifBlank { "More to explore" }, items.distinctBy { it.id }))
+                            return
+                        }
                         rails.add(CatalogRail(key, title.ifBlank { "More to explore" }, items.distinctBy { it.id }))
                     }
 
+                    suspend fun publishPartial(trending: List<MediaTitle>) {
+                        val snapshot = rails.toList()
+                        val catalog = snapshot.flatMap { it.items }.distinctBy { it.id }
+                        withContext(Dispatchers.Main) {
+                            _uiState.update { current ->
+                                current.copy(
+                                    rails = snapshot,
+                                    liveCatalog = if (catalog.isNotEmpty()) catalog else current.liveCatalog,
+                                    isLoading = current.isLoading && snapshot.isEmpty()
+                                )
+                            }
+                        }
+                    }
+
                     val trendingSubjects = trendingDeferred.await()
-                    val trendingTitles = trendingSubjects.map { DataBridge.movieSubjectToMediaTitle(it) }
+                    val trendingTitles = visibleForProfile(
+                        trendingSubjects.map { DataBridge.movieSubjectToMediaTitle(it) }
+                    )
                     addRail("trending", "Trending Now", trendingTitles)
+                    publishPartial(trendingTitles)
 
                     val tabSections = tabDeferred.map { (id, deferred) -> id to deferred.await() }
                     for ((tabId, sections) in tabSections) {
+                        val before = rails.size
                         if (sections.isEmpty()) {
                             val fallback = runCatching { repository.getCategoryList(tabId, 1, 50) }
                                 .getOrDefault(emptyList())
@@ -359,10 +409,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                                 addRail(
                                     "tab_${tabId}_${index}",
                                     section.title,
-                                    section.items.map { DataBridge.movieSubjectToMediaTitle(it) }
+                                    visibleForProfile(section.items.map { DataBridge.movieSubjectToMediaTitle(it) })
                                 )
                             }
                         }
+                        if (rails.size != before) publishPartial(trendingTitles)
                     }
 
                     val animeSections = animeDeferred.await()
@@ -370,9 +421,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                         addRail(
                             "anifam_$index",
                             section.title,
-                            section.items.map { DataBridge.movieSubjectToMediaTitle(it) }
+                            visibleForProfile(section.items.map { DataBridge.movieSubjectToMediaTitle(it) })
                         )
                     }
+                    publishPartial(trendingTitles)
 
                     HomePayload(rails = rails, trending = trendingTitles)
                 }
@@ -629,6 +681,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         liveTvChannels = if (mapped.isNotEmpty()) mapped else it.liveTvChannels,
+                        liveNextPage = 2,
+                        liveHasMore = mapped.isNotEmpty(),
                         tvCountryLoading = false,
                         liveTvError = if (mapped.isEmpty()) {
                             "No channels reachable. Check the connection, then retry."
@@ -644,11 +698,49 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** Fetches the published schedule for one channel, when the region has one. */
-    fun loadChannelGuide(channelId: String) {
+    /**
+     * Appends the next catalogue page of channels.
+     *
+     * The initial load caps at six pages so the tab opens fast; this is the only way to reach
+     * the rest of a large country lineup.
+     */
+    fun loadMoreLiveTv() {
         val state = _uiState.value
-        if (channelId.isBlank() || state.guideLoadingFor == channelId || state.channelGuides.containsKey(channelId)) return
-        _uiState.update { it.copy(guideLoadingFor = channelId) }
+        if (state.liveLoadingMore || !state.liveHasMore || state.tvCountryLoading) return
+        val country = state.tvCountryCode.ifBlank { prefs.tvCountryIso }.ifBlank { "US" }
+        _uiState.update { it.copy(liveLoadingMore = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val page = _uiState.value.liveNextPage
+            val channels = runCatching { repository.getTvChannels(country, page, 30) }
+                .getOrDefault(emptyList())
+            val known = _uiState.value.liveTvChannels.map { it.id }.toSet()
+            val mapped = channels
+                .filter { it.channelId !in known }
+                .mapIndexed { idx, tv -> DataBridge.tvChannelToLiveChannel(tv, known.size + idx) }
+            channels.forEach { channel ->
+                channel.playUrl?.takeIf { it.isNotBlank() }?.let { channelStreamUrls[channel.channelId] = it }
+            }
+            withContext(Dispatchers.Main) {
+                _uiState.update {
+                    it.copy(
+                        liveTvChannels = it.liveTvChannels + mapped,
+                        liveNextPage = page + 1,
+                        liveHasMore = channels.size >= 30,
+                        liveLoadingMore = false
+                    )
+                }
+            }
+        }
+    }
+
+    /** Fetches the published schedule for one channel, when the region has one. */
+    fun loadChannelGuide(channelId: String, force: Boolean = false) {
+        val state = _uiState.value
+        if (channelId.isBlank() || channelId in state.guideLoadingIds) return
+        val fetchedAt = state.channelGuideFetchedAt[channelId] ?: 0L
+        val fresh = System.currentTimeMillis() - fetchedAt < GUIDE_TTL_MS
+        if (!force && fresh && state.channelGuides.containsKey(channelId)) return
+        _uiState.update { it.copy(guideLoadingIds = it.guideLoadingIds + channelId) }
         viewModelScope.launch(Dispatchers.IO) {
             val entries = runCatching { repository.getChannelGuide(channelId) }.getOrDefault(emptyList())
             val now = System.currentTimeMillis()
@@ -678,7 +770,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                             )
                         },
                         channelGuides = state2.channelGuides + (channelId to slots),
-                        guideLoadingFor = null
+                        channelGuideFetchedAt = state2.channelGuideFetchedAt + (channelId to now),
+                        guideLoadingIds = state2.guideLoadingIds - channelId
                     )
                 }
             }
@@ -802,7 +895,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             return
         }
         categoryCache[category]?.let { cached ->
-            _uiState.update { it.copy(categoryItems = cached, categoryLoading = false) }
+            _uiState.update { it.copy(categoryItems = visibleForProfile(cached), categoryLoading = false) }
             return
         }
         val tabId = categoryTabId(category)
@@ -822,7 +915,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     if (it.selectedCategory != category) it
                     else it.copy(
-                        categoryItems = titles,
+                        categoryItems = visibleForProfile(titles),
                         categoryLoading = false,
                         categoryError = if (titles.isEmpty()) "No $category titles came back from the catalogue" else null
                     )
@@ -877,19 +970,54 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(searchQuery = query) }
         searchJob?.cancel()
         if (query.trim().length < 2) {
-            _uiState.update { it.copy(searchResults = emptyList(), searchInProgress = false) }
+            _uiState.update {
+                it.copy(searchResults = emptyList(), searchInProgress = false, searchPage = 1, searchHasMore = false)
+            }
             return
         }
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             delay(350)
             _uiState.update { it.copy(searchInProgress = true) }
             val subjects = runCatching { repository.search(query.trim()) }.getOrDefault(emptyList())
-            val titles = subjects.map { DataBridge.movieSubjectToMediaTitle(it) }
+            val titles = visibleForProfile(subjects.map { DataBridge.movieSubjectToMediaTitle(it) })
             withContext(Dispatchers.Main) {
                 _uiState.update { current ->
                     current.copy(
                         searchResults = titles,
                         searchInProgress = false,
+                        searchPage = 1,
+                        searchHasMore = titles.isNotEmpty(),
+                        liveCatalog = (current.liveCatalog + titles).distinctBy { it.id }
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Appends the next search page.
+     *
+     * Exhaustion is decided by "nothing new came back", not by either backend returning empty:
+     * the two catalogues paginate independently and the proxy fans a page out to sub-pages.
+     */
+    fun loadMoreSearch() {
+        val state = _uiState.value
+        val query = state.searchQuery.trim()
+        if (query.length < 2 || state.searchLoadingMore || !state.searchHasMore || state.searchInProgress) return
+        _uiState.update { it.copy(searchLoadingMore = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val page = _uiState.value.searchPage + 1
+            val subjects = runCatching { repository.search(query, page) }.getOrDefault(emptyList())
+            val titles = visibleForProfile(subjects.map { DataBridge.movieSubjectToMediaTitle(it) })
+            withContext(Dispatchers.Main) {
+                _uiState.update { current ->
+                    if (current.searchQuery.trim() != query) return@update current
+                    val merged = (current.searchResults + titles).distinctBy { it.id }
+                    current.copy(
+                        searchResults = merged,
+                        searchPage = page,
+                        searchHasMore = merged.size > current.searchResults.size,
+                        searchLoadingMore = false,
                         liveCatalog = (current.liveCatalog + titles).distinctBy { it.id }
                     )
                 }
@@ -901,7 +1029,13 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     fun openDetail(item: MediaTitle) {
         _uiState.update {
-            it.copy(selectedDetail = item, detailRecommendations = emptyList(), detailQualities = emptyList())
+            it.copy(
+                selectedDetail = item,
+                detailRecommendations = emptyList(),
+                detailQualities = emptyList(),
+                // The previous title's comments must not linger while the new load runs.
+                detailCommentsLoading = true
+            )
         }
         viewModelScope.launch(Dispatchers.IO) {
             val detail = runCatching { repository.getDetail(item.id) }.getOrNull()
@@ -913,12 +1047,13 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             val qualities = resolveStreams(updated, 0, 0).first.map { it.quality }.distinct()
             withContext(Dispatchers.Main) {
                 _uiState.update { current ->
-                    if (current.selectedDetail?.id != item.id) current
+                    if (current.selectedDetail?.id != item.id) current.copy(detailCommentsLoading = false)
                     else current.copy(
                         selectedDetail = updated,
                         detailRecommendations = recs,
                         detailQualities = qualities,
-                        commentsByTitle = current.commentsByTitle + (item.id to comments)
+                        commentsByTitle = capCache(current.commentsByTitle + (item.id to comments)),
+                        detailCommentsLoading = false
                     )
                 }
             }
@@ -1045,7 +1180,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     private fun enqueueDownloadInternal(item: MediaTitle, season: Int, episode: Int, label: String) {
         showToast("Preparing download: ${item.title}")
         viewModelScope.launch(Dispatchers.IO) {
-            val streams = resolveStreams(item, season, episode).first
+            val downloadQuality = if (prefs.dataSaver) "480p" else prefs.defaultDownloadQuality
+            val streams = resolveStreams(item, season, episode, downloadQuality).first
             val stream = streams.firstOrNull()
             if (stream == null) {
                 withContext(Dispatchers.Main) { showToast("No downloadable stream found for ${item.title}") }
@@ -1186,11 +1322,17 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 )
             }
             withContext(Dispatchers.Main) {
-                _uiState.update {
-                    it.copy(
-                        shorts = clips,
+                _uiState.update { current ->
+                    val allowed = if (current.activeProfile == ProfileType.KIDS) {
+                        val restricted = current.liveCatalog.filter { it.isRestricted }.map { it.id }.toSet()
+                        clips.filterNot { it.subjectId in restricted }
+                    } else {
+                        clips
+                    }
+                    current.copy(
+                        shorts = allowed,
                         shortsLoading = false,
-                        shortsError = if (clips.isEmpty()) "No clips published right now" else null
+                        shortsError = if (allowed.isEmpty()) "No clips published right now" else null
                     )
                 }
             }
@@ -1385,6 +1527,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 browseItems = emptyList(),
                 browsePage = 1,
                 browseHasMore = false,
+                browseError = null,
                 browseLoading = true
             )
         }
@@ -1401,20 +1544,25 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     private fun loadBrowsePage(tabId: Int, page: Int, title: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val items = runCatching { repository.getCategoryList(tabId, page, 50) }
-                .getOrDefault(emptyList())
-                .map { DataBridge.movieSubjectToMediaTitle(it) }
+            val fetched = runCatching { repository.getCategoryList(tabId, page, 50) }
+            val items = fetched.getOrDefault(emptyList())
+                .let { visibleForProfile(it.map { subject -> DataBridge.movieSubjectToMediaTitle(subject) }) }
             withContext(Dispatchers.Main) {
                 _uiState.update { state ->
                     if (state.browseTabId != tabId) return@update state
-                    val merged = (if (page == 1) emptyList() else state.browseItems)
-                        .plus(items)
-                        .distinctBy { it.id }
+                    val previous = if (page == 1) emptyList() else state.browseItems
+                    val merged = (previous + items).distinctBy { it.id }
+                    val added = merged.size - previous.size
                     state.copy(
                         browseItems = merged,
                         browsePage = page,
                         browseLoading = false,
-                        browseHasMore = items.size >= 20,
+                        // Page size is 50; a short page is not the end (the proxy fans out and
+                        // dedupes). Only a page that added nothing new ends the list.
+                        browseHasMore = fetched.isSuccess && added > 0,
+                        browseError = if (fetched.isFailure) {
+                            "Could not load more titles. Check the connection and retry."
+                        } else null,
                         browseTitle = state.browseTitle.ifBlank { title }
                     )
                 }
@@ -1433,22 +1581,59 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     private suspend fun resolveStreams(
         item: MediaTitle,
         season: Int,
-        episode: Int
+        episode: Int,
+        qualityOverride: String? = null
     ): Pair<List<StreamItem>, List<com.flixvora.data.model.SubtitleItem>> {
         val attempts = mutableListOf(season to episode)
         if (item.category != MediaCategory.MOVIE) {
             if (season <= 0) attempts.add(1 to 1)
             if (episode <= 0) attempts.add(0 to 0)
         }
+        // Data saver wins over the explicit choice: it exists to cut bandwidth, so it caps
+        // the target height instead of trusting a 1080p preference.
+        val targetQuality = qualityOverride ?: if (prefs.dataSaver) "480p" else prefs.defaultStreamQuality
         for ((s, e) in attempts.distinct()) {
-            val info = runCatching { repository.getPlayInfo(item.id, s, e) }.getOrNull() ?: continue
+            val info = runCatching {
+                repository.getPlayInfo(item.id, s, e, quality = targetQuality)
+            }.getOrNull() ?: continue
             val playable = info.streamList
                 .filter { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
-                .sortedByDescending { qualityRank(it.quality) }
-            if (playable.isNotEmpty()) return playable to info.subTitleList
+            if (playable.isNotEmpty()) {
+                return orderByQuality(playable, targetQuality) to info.subTitleList
+            }
         }
         return emptyList<StreamItem>() to emptyList()
     }
+
+    /** Preferred height first, then the rest, so a missing tier still falls back instead of failing. */
+    private fun orderByQuality(streams: List<StreamItem>, preferred: String): List<StreamItem> {
+        val target = qualityRank(preferred)
+        if (target <= 0) return streams.sortedByDescending { qualityRank(it.quality) }
+        return streams.sortedWith(
+            compareBy({ kotlin.math.abs(qualityRank(it.quality) - target) }, { -qualityRank(it.quality) })
+        )
+    }
+
+    /**
+     * Applies the active profile to any list before it reaches the UI.
+     *
+     * Only the home feed used to be filtered, so Search, Browse, Rank, rails and Shorts could
+     * surface restricted titles to a Kids profile.
+     */
+    private fun visibleForProfile(items: List<MediaTitle>): List<MediaTitle> {
+        val state = _uiState.value
+        return items.filter { item ->
+            when (state.activeProfile) {
+                ProfileType.KIDS -> !item.isRestricted && item.ageRating !in setOf("R", "TV-MA", "18+")
+                ProfileType.MAIN -> if (state.adultUnlocked) true else !item.isRestricted
+                ProfileType.ADULT -> true
+            }
+        }
+    }
+
+    /** Keeps the per-title caches bounded; they were never evicted before. */
+    private fun <T> capCache(map: Map<String, T>, limit: Int = 24): Map<String, T> =
+        if (map.size <= limit) map else map.entries.drop(map.size - limit).associate { it.key to it.value }
 
     private fun qualityRank(quality: String): Int =
         quality.filter { it.isDigit() }.toIntOrNull() ?: 0
@@ -1497,17 +1682,96 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             )
         }
 
+    /** Subtitle track matching the user's language preference, else the first one published. */
+    private fun preferredSubtitle(tracks: List<com.flixvora.data.model.SubtitleItem>) =
+        tracks.firstOrNull { it.language.equals(prefs.subtitleLanguage, ignoreCase = true) }
+            ?: tracks.firstOrNull()
+
+    /**
+     * Resume position for the session being opened, read from history.
+     *
+     * The old path derived it from `progressByTitle[subjectId]`, which is keyed by subject and
+     * only exists for movies, so series and anything past 97% never resumed.
+     */
+    fun resumeMsFor(session: PlayerSession): Long {
+        if (session.isLive) return 0L
+        val key = if (session.season > 0) {
+            "${session.subjectId}_S${session.season}_E${session.episode}"
+        } else {
+            session.subjectId
+        }
+        val row = _uiState.value.historyRows.firstOrNull { it.id == key }
+            ?: _uiState.value.historyRows.firstOrNull { it.subjectId == session.subjectId }
+            ?: return 0L
+        if (row.percent >= 97) return 0L
+        return row.watchedMs
+    }
+
+    /**
+     * Next episode triggered from the player. The title is not necessarily in the home feed
+     * (search, rails, rank, deep links), so the session itself supplies the identity.
+     */
+    fun playNextEpisode(session: PlayerSession, season: Int, episode: EpisodeItem) {
+        val known = _uiState.value.let { state ->
+            state.liveCatalog.firstOrNull { it.id == session.subjectId }
+                ?: state.searchResults.firstOrNull { it.id == session.subjectId }
+                ?: state.browseItems.firstOrNull { it.id == session.subjectId }
+                ?: state.categoryItems.firstOrNull { it.id == session.subjectId }
+        }
+        if (known != null) {
+            playEpisode(known, season, episode)
+            return
+        }
+        val fallback = MediaTitle(
+            id = session.subjectId,
+            tmdbId = session.tmdbId,
+            title = session.title,
+            editorialTagline = "",
+            category = MediaCategory.SERIES,
+            year = 0,
+            duration = "",
+            rating = "",
+            ageRating = "",
+            quality = "",
+            genres = emptyList(),
+            ottProvider = "",
+            synopsis = "",
+            posterUrl = session.backdropUrl,
+            backdropUrl = session.backdropUrl
+        )
+        playEpisode(fallback, season, episode)
+    }
+
     fun playTitle(item: MediaTitle) = play(item, 0, 0)
 
     fun playEpisode(item: MediaTitle, season: Int, episode: EpisodeItem) =
         play(item, season, episode.number)
 
     private fun play(item: MediaTitle, season: Int, episode: Int) {
+        // The PIN only guarded profile switching; a restricted title could be played directly.
+        val state = _uiState.value
+        if (item.isRestricted && state.hasParentalPin &&
+            state.activeProfile != ProfileType.ADULT && !state.adultUnlocked
+        ) {
+            _uiState.update {
+                it.copy(pendingRestrictedPlay = item, showPinDialogFor = ProfileType.ADULT)
+            }
+            return
+        }
         failedSourceIds.clear()
         _uiState.update { it.copy(showStreamResolver = false) }
         showToast("Resolving stream: ${item.title}")
         viewModelScope.launch(Dispatchers.IO) {
-            val (streams, subtitles) = resolveStreams(item, season, episode)
+            var startSeason = season
+            var startEpisode = episode
+            // "Play" on a series must continue where the user stopped, not restart at S1E1.
+            if (startSeason <= 0 && startEpisode <= 0 && item.category != MediaCategory.MOVIE) {
+                repository.lastWatchedEpisode(item.id)?.let { (s, e) ->
+                    startSeason = s
+                    startEpisode = e
+                }
+            }
+            val (streams, subtitles) = resolveStreams(item, startSeason, startEpisode)
             val best = streams.firstOrNull()
             if (best == null) {
                 val reason = repository.lastPlayError.ifBlank { "play-info returned no streams" }
@@ -1527,11 +1791,12 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 isLive = false,
                 introEndSeconds = item.introEndSeconds,
                 streamUrl = best.url,
-                subtitleUrl = subtitles.firstOrNull()?.url,
+                subtitleUrl = preferredSubtitle(subtitles)?.url,
+                subtitleTracks = subtitles,
                 headers = sources.firstOrNull()?.headers ?: emptyMap(),
                 subjectId = item.id,
-                season = season,
-                episode = episode
+                season = startSeason,
+                episode = startEpisode
             )
             withContext(Dispatchers.Main) {
                 _uiState.update {
@@ -1557,11 +1822,30 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
         showToast("Opening $label...")
         viewModelScope.launch(Dispatchers.IO) {
-            val url = repository.resolveSportStream(path)
-            if (url.isNullOrBlank()) {
-                withContext(Dispatchers.Main) { showToast("Stream unavailable for $label") }
+            val urls = runCatching { repository.resolveSportStreams(path) }.getOrDefault(emptyList())
+            if (urls.isEmpty()) {
+                val reason = repository.lastPlayError.ifBlank { "no media URL on the match page" }
+                withContext(Dispatchers.Main) { showToast("Stream unavailable for $label · $reason".take(160)) }
                 return@launch
             }
+            val sources = urls.mapIndexed { index, url ->
+                StreamSource(
+                    id = "sport_${index}_${url.hashCode()}",
+                    name = if (index == 0) "Match stream 1" else "Match stream ${index + 1}",
+                    provider = "Sport",
+                    protocol = if (url.contains(".m3u8", true)) "HLS" else "MP4",
+                    quality = "Live",
+                    pingMs = 0,
+                    bitrateMbps = 0f,
+                    isPrimary = index == 0,
+                    url = url,
+                    headers = mapOf(
+                        "User-Agent" to "Mozilla/5.0 (Linux; Android 13)",
+                        "Referer" to "https://www.moviebox.ph/",
+                    )
+                )
+            }
+            val url = urls.first()
             val session = PlayerSession(
                 title = label,
                 subtitle = match.league.ifBlank { "Live sport" },
@@ -1576,7 +1860,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             )
             withContext(Dispatchers.Main) {
                 _uiState.update {
-                    it.copy(activePlayerSession = session, streamSources = emptyList(), activeSourceId = "")
+                    it.copy(
+                        activePlayerSession = session,
+                        streamSources = sources,
+                        activeSourceId = sources.first().id
+                    )
                 }
             }
         }
@@ -1586,13 +1874,32 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         failedSourceIds.clear()
         showToast("Tuning ${channel.name}...")
         viewModelScope.launch(Dispatchers.IO) {
-            val url = channelStreamUrls[channel.id]
-                ?: runCatching { repository.getTvChannelStream(channel.id) }.getOrNull()
-            if (url.isNullOrBlank()) {
+            val cached = channelStreamUrls[channel.id]
+            val mirrors = when {
+                !cached.isNullOrBlank() -> listOf(cached)
+                else -> runCatching { repository.getTvChannelStreams(channel.id) }.getOrDefault(emptyList())
+            }
+            if (mirrors.isEmpty()) {
                 withContext(Dispatchers.Main) { showToast("Live stream unavailable for ${channel.name}") }
                 return@launch
             }
-            channelStreamUrls[channel.id] = url
+            channelStreamUrls[channel.id] = mirrors.first()
+            persistChannelStream(channel.id, mirrors.first())
+            val sources = mirrors.mapIndexed { index, url ->
+                StreamSource(
+                    id = "live_${index}_${url.hashCode()}",
+                    name = if (index == 0) "Live mirror 1" else "Live mirror ${index + 1}",
+                    provider = "Live TV",
+                    protocol = if (url.contains(".m3u8", true)) "HLS" else "MP4",
+                    quality = "Live",
+                    pingMs = 0,
+                    bitrateMbps = 0f,
+                    isPrimary = index == 0,
+                    url = url,
+                    headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 13)")
+                )
+            }
+            val url = mirrors.first()
             val session = PlayerSession(
                 title = channel.name,
                 subtitle = listOf("CH ${channel.number}", channel.currentProgram)
@@ -1609,9 +1916,21 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             )
             withContext(Dispatchers.Main) {
                 _uiState.update {
-                    it.copy(activePlayerSession = session, streamSources = emptyList(), activeSourceId = "")
+                    it.copy(
+                        activePlayerSession = session,
+                        streamSources = sources,
+                        activeSourceId = sources.first().id
+                    )
                 }
             }
+        }
+    }
+
+    private fun persistChannelStream(channelId: String, url: String) {
+        runCatching {
+            val all = prefs.tvStreamUrls.toMutableMap()
+            all[channelId] = url
+            prefs.tvStreamUrls = all
         }
     }
 
@@ -1658,6 +1977,12 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     fun saveProgress(session: PlayerSession, positionMs: Long, durationMs: Long) {
         if (session.subjectId.isBlank() || session.isLive || durationMs <= 0L) return
+        // The player reports every 15 s; writing every report meant a full row rewrite for a
+        // position that had barely moved. Skip writes under 10 s of movement.
+        val key = "${session.subjectId}:${session.season}:${session.episode}"
+        val last = lastSavedProgress[key]
+        if (last != null && kotlin.math.abs(positionMs - last) < 10_000L) return
+        lastSavedProgress[key] = positionMs
         viewModelScope.launch(Dispatchers.IO) {
             val historyId = if (session.season > 0) {
                 "${session.subjectId}_S${session.season}_E${session.episode}"
@@ -1677,6 +2002,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     totalTime = durationMs
                 )
             )
+            // "Auto-delete watched downloads" was a stored toggle with no reader.
+            if (prefs.storageAutoDeleteWatched && positionMs * 100 / durationMs >= 95) {
+                DownloadService.deleteDownloadedFilesFor(getApplication(), session.title)
+            }
         }
     }
 
@@ -1819,7 +2148,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             val staff = runCatching { repository.getStaffInfo(titleId) }.getOrDefault(emptyList())
             withContext(Dispatchers.Main) {
                 _uiState.update {
-                    it.copy(staffByTitle = it.staffByTitle + (titleId to staff), staffLoadingFor = null)
+                    it.copy(staffByTitle = capCache(it.staffByTitle + (titleId to staff)), staffLoadingFor = null)
                 }
             }
         }
@@ -1853,7 +2182,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 .getOrDefault(emptyList())
                 .map { it.toUiComment() }
             withContext(Dispatchers.Main) {
-                _uiState.update { it.copy(commentsByTitle = it.commentsByTitle + (titleId to list)) }
+                _uiState.update { it.copy(commentsByTitle = capCache(it.commentsByTitle + (titleId to list))) }
             }
         }
     }
@@ -2057,7 +2386,16 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun dismissPinDialog() {
-        _uiState.update { it.copy(showPinDialogFor = null) }
+        _uiState.update { it.copy(showPinDialogFor = null, pendingRestrictedPlay = null) }
+    }
+
+    /** PIN check for a single restricted title; does not switch the active profile. */
+    fun verifyPinForPlayback(pin: String): Boolean {
+        if (!pinMatches(pin)) return false
+        val pending = _uiState.value.pendingRestrictedPlay
+        _uiState.update { it.copy(showPinDialogFor = null, pendingRestrictedPlay = null) }
+        if (pending != null) play(pending, 0, 0)
+        return true
     }
 
     fun setAccentTheme(theme: FlixvoraAccentTheme) {
@@ -2103,6 +2441,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     // ---------------- Real GitHub release updates ----------------
 
     private data class ReleaseInfo(
+        val versionCode: Int = 0,
+        val sha256: String? = null,
+        val sizeBytes: Long = 0L,
+        val forceUpdate: Boolean = false,
         val version: String,
         val releaseUrl: String?,
         val apkUrl: String?,
@@ -2129,7 +2471,13 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     if (isManual) showToast("Update check failed")
                     return@withContext
                 }
-                val newer = AppVersion.isNewer(release.version, BuildConfig.VERSION_NAME)
+                // versionCode is the only monotonic field; a re-published 13.2 build with a new
+                // code must still count as newer.
+                val newer = if (release.versionCode > 0) {
+                    release.versionCode > BuildConfig.VERSION_CODE
+                } else {
+                    AppVersion.isNewer(release.version, BuildConfig.VERSION_NAME)
+                }
                 val message = if (newer) {
                     "Update available: v${release.version} (you have v${BuildConfig.VERSION_NAME})"
                 } else {
@@ -2145,7 +2493,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                             releaseUrl = release.releaseUrl,
                             apkUrl = release.apkUrl,
                             notes = release.notes,
-                            message = message
+                            message = message,
+                            sha256 = release.sha256,
+                            sizeBytes = release.sizeBytes,
+                            latestVersionCode = release.versionCode,
+                            forceUpdate = release.forceUpdate
                         )
                     )
                 }
@@ -2182,11 +2534,21 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                         }
                     }
                 }
+                // Our own manifest (dist/flixvora/version.json) publishes a direct downloadUrl,
+                // sha256 and versionCode; none of these were read before, which is why a detected
+                // update ended in "No update download available".
+                val directUrl = obj.optString("downloadUrl").ifBlank {
+                    obj.optString("apkUrl").ifBlank { obj.optString("url") }
+                }.ifBlank { null }
                 return ReleaseInfo(
                     version = tag.removePrefix("v"),
                     releaseUrl = obj.optString("html_url").ifBlank { null },
-                    apkUrl = apkUrl,
-                    notes = obj.optString("body").ifBlank { null }
+                    apkUrl = apkUrl ?: directUrl,
+                    notes = obj.optString("body").ifBlank { obj.optString("changelog").ifBlank { null } },
+                    sha256 = obj.optString("sha256").ifBlank { null },
+                    sizeBytes = obj.optLong("sizeBytes", 0L),
+                    versionCode = obj.optInt("versionCode", 0),
+                    forceUpdate = obj.optBoolean("forceUpdate", false)
                 )
             } catch (_: Exception) {
             }
@@ -2194,17 +2556,149 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         return null
     }
 
+    /**
+     * Downloads the published APK in-app, verifies it, then hands it to the system installer.
+     *
+     * Previously this just opened the URL in a browser, so the app could not verify the file it
+     * had just told the user to install.
+     */
     fun downloadUpdate() {
         val update = _uiState.value.update
-        val target = update.apkUrl ?: update.releaseUrl
+        if (update.isDownloading) return
+        val target = update.apkUrl
         if (target.isNullOrBlank()) {
-            showToast("No update download available")
+            val fallback = update.releaseUrl
+            if (fallback.isNullOrBlank()) {
+                showToast("No update download available")
+            } else {
+                openExternally(fallback)
+            }
+            return
+        }
+        updateJob?.cancel()
+        _uiState.update { it.copy(update = it.update.copy(isDownloading = true, downloadProgress = 0)) }
+        updateJob = viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching { downloadAndVerifyUpdate(target, update) }
+            withContext(Dispatchers.Main) {
+                _uiState.update { it.copy(update = it.update.copy(isDownloading = false)) }
+                result.onSuccess { file -> installApk(file) }
+                    .onFailure { error ->
+                        showToast(error.message ?: "Update download failed")
+                    }
+            }
+        }
+    }
+
+    private suspend fun downloadAndVerifyUpdate(
+        url: String,
+        update: AppUpdateState
+    ): java.io.File = withContext(Dispatchers.IO) {
+        val dir = java.io.File(getApplication<Application>().cacheDir, "updates").apply { mkdirs() }
+        val target = java.io.File(dir, "flixvora-${update.latestVersion ?: "latest"}.apk")
+        if (target.exists()) target.delete()
+        val request = Request.Builder().url(url).header("User-Agent", "Flixvora-Android").build()
+        val response = http.newCall(request).execute()
+        response.use { resp ->
+            if (!resp.isSuccessful) throw IllegalStateException("Update download failed (HTTP ${resp.code})")
+            val body = resp.body ?: throw IllegalStateException("Update download returned no body")
+            val total = body.contentLength().coerceAtLeast(0L)
+            body.byteStream().use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var written = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        output.write(buffer, 0, read)
+                        written += read
+                        if (total > 0) {
+                            val percent = ((written * 100) / total).toInt().coerceIn(0, 100)
+                            withContext(Dispatchers.Main) {
+                                _uiState.update { it.copy(update = it.update.copy(downloadProgress = percent)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (update.sizeBytes > 0 && target.length() != update.sizeBytes) {
+            target.delete()
+            throw IllegalStateException("Update file size mismatch — download again")
+        }
+        update.sha256?.takeIf { it.isNotBlank() }?.let { expected ->
+            val actual = sha256Of(target)
+            if (!actual.equals(expected, ignoreCase = true)) {
+                target.delete()
+                throw IllegalStateException("Update failed integrity check — download again")
+            }
+        }
+        if (!isSameAppApk(target)) {
+            target.delete()
+            throw IllegalStateException("Update rejected: package or signature mismatch")
+        }
+        target
+    }
+
+    private fun sha256Of(file: java.io.File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** Rejects an APK that is not our package or is signed by a different key. */
+    private fun isSameAppApk(file: java.io.File): Boolean {
+        val pm = getApplication<Application>().packageManager
+        val archive = pm.getPackageArchiveInfo(
+            file.absolutePath,
+            android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        ) ?: return false
+        if (archive.packageName != getApplication<Application>().packageName) return false
+        val remote = archive.signingInfo?.apkContentsSigners?.map { it.toByteArray().contentHash() }?.toSet()
+            ?: return false
+        val local = pm.getPackageInfo(
+            getApplication<Application>().packageName,
+            android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        ).signingInfo?.apkContentsSigners?.map { it.toByteArray().contentHash() }?.toSet()
+            ?: return false
+        return remote.intersect(local).isNotEmpty()
+    }
+
+    private fun ByteArray.contentHash(): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(this).joinToString("") { "%02x".format(it) }
+
+    private fun installApk(file: java.io.File) {
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                getApplication(),
+                "${getApplication<Application>().packageName}.provider",
+                file
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            getApplication<Application>().startActivity(intent)
+            showToast("Verified update ready to install")
+        } catch (e: Exception) {
+            openExternally(_uiState.value.update.releaseUrl.orEmpty())
+        }
+    }
+
+    private fun openExternally(url: String) {
+        if (url.isBlank()) {
+            showToast("Could not open the update link")
             return
         }
         try {
             getApplication<Application>().startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(target))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         } catch (_: Exception) {
             showToast("Could not open the update link")
@@ -2252,5 +2746,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     fun clearToast() {
         _uiState.update { it.copy(toastMessage = null) }
+    }
+
+    private companion object {
+        /** A published schedule is reused for this long before it is fetched again. */
+        const val GUIDE_TTL_MS = 10 * 60 * 1000L
     }
 }

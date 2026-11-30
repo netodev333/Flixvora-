@@ -9,7 +9,7 @@ package com.flixvora.data.network
  */
 object StreamUrlPolicy {
 
-    private const val AUTHORIZED_MEDIA_HOST = "sbcdn5.hakunaymatata.com"
+    private val AUTHORIZED_MEDIA_HOST: String get() = UpstreamConfig.mediaHost
     private val DASH_PATH = Regex("^/dash/[A-Za-z0-9_]+/$")
 
     /**
@@ -179,6 +179,15 @@ object StreamUrlPolicy {
     fun isCacheableBody(body: String): Boolean {
         if (body.isEmpty()) return false
         val code = ERROR_CODE.find(body)?.groupValues?.get(1)?.toIntOrNull() ?: return true
-        return code == 0 || code == 200
+        if (code != 0 && code != 200) return false
+        // A "successful" body with no playable stream is exactly the transient answer that
+        // must not be pinned for the whole TTL: it turned a one-off upstream hiccup into a
+        // streamless title until the cache expired.
+        val looksLikePlayInfo = body.contains("streamList") || body.contains("\"streams\"")
+        if (looksLikePlayInfo) {
+            val hasMediaUrl = body.contains(".m3u8") || body.contains(".mp4") || body.contains(".mpd")
+            if (!hasMediaUrl) return false
+        }
+        return true
     }
 }

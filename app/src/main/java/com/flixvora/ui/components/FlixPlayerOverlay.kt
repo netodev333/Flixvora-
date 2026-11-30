@@ -51,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -93,6 +94,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import com.flixvora.data.model.SubtitleItem
 import com.flixvora.data.EpisodeItem
 import com.flixvora.data.MediaTitle
 import com.flixvora.data.PlayerSession
@@ -132,6 +134,7 @@ fun FlixPlayerOverlay(
     activeSourceId: String = "",
     autoplayEnabled: Boolean = true,
     subtitleSizeSp: Int = 16,
+    preferredSubtitleLanguage: String = "",
     onClose: () -> Unit,
     onEnterPip: () -> Unit,
     onNotify: (String) -> Unit,
@@ -158,7 +161,9 @@ fun FlixPlayerOverlay(
     var dragValue by remember { mutableStateOf(0f) }
     var speed by remember { mutableFloatStateOf(1f) }
     var boosting by remember { mutableStateOf(false) }
-    var subtitlesOn by remember(session.streamUrl) { mutableStateOf(!session.subtitleUrl.isNullOrBlank()) }
+    var subtitlesOn by remember(session.streamUrl) {
+        mutableStateOf(session.subtitleTracks.isNotEmpty() || !session.subtitleUrl.isNullOrBlank())
+    }
     var autoplayNext by remember(autoplayEnabled) { mutableStateOf(autoplayEnabled) }
     var showSheet by remember { mutableStateOf(false) }
     var sheetTab by remember { mutableStateOf(SheetTab.EPISODES) }
@@ -167,7 +172,9 @@ fun FlixPlayerOverlay(
     var textTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
     var activeAudio by remember { mutableStateOf("") }
     var activeText by remember { mutableStateOf("") }
-    var launchPrompt by remember(session.streamUrl) {
+    // Resume is applied automatically; the notice below is the only UI, so dismissing it can
+    // never drop the stored position the way the old blocking dialog did.
+    var showResumeNotice by remember(session.streamUrl) {
         mutableStateOf(resumeMs >= RESUME_THRESHOLD_MS)
     }
 
@@ -183,21 +190,35 @@ fun FlixPlayerOverlay(
             .build()
             .apply {
                 val itemBuilder = MediaItem.Builder().setUri(session.streamUrl)
-                session.subtitleUrl?.takeIf { it.isNotBlank() }?.let { subtitle ->
-                    val mime = if (subtitle.endsWith(".vtt", ignoreCase = true)) {
-                        MimeTypes.TEXT_VTT
-                    } else {
-                        MimeTypes.APPLICATION_SUBRIP
+                val tracks = session.subtitleTracks
+                    .filter { it.url.isNotBlank() }
+                    .ifEmpty {
+                        session.subtitleUrl?.takeIf { it.isNotBlank() }
+                            ?.let { listOf(SubtitleItem(language = "English", url = it)) }
+                            .orEmpty()
                     }
+                if (tracks.isNotEmpty()) {
+                    val preferred = subtitleLanguageCode(preferredSubtitleLanguage)
                     itemBuilder.setSubtitleConfigurations(
-                        listOf(
-                            MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(subtitle))
-                                .setMimeType(mime)
-                                .setLanguage("en")
-                                .setLabel("External")
-                                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                                .build(),
-                        ),
+                        tracks.map { track ->
+                            val isPreferred = preferred != null &&
+                                (subtitleLanguageCode(track.language) == preferred ||
+                                    track.language.equals(preferredSubtitleLanguage, ignoreCase = true))
+                            MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(track.url))
+                                .setMimeType(
+                                    if (track.url.endsWith(".vtt", ignoreCase = true)) {
+                                        MimeTypes.TEXT_VTT
+                                    } else {
+                                        MimeTypes.APPLICATION_SUBRIP
+                                    }
+                                )
+                                .setLanguage(subtitleLanguageCode(track.language) ?: "en")
+                                .setLabel(track.language)
+                                .setSelectionFlags(
+                                    if (isPreferred) C.SELECTION_FLAG_DEFAULT else C.SELECTION_FLAG_AUTOSELECT
+                                )
+                                .build()
+                        },
                     )
                 }
                 setMediaItem(itemBuilder.build())
@@ -274,14 +295,24 @@ fun FlixPlayerOverlay(
     }
 
     LaunchedEffect(player) {
-        if (resumeMs > 0 && resumeMs < RESUME_THRESHOLD_MS) player.seekTo(resumeMs)
+        val duration = player.duration
+        if (resumeMs > 0 && (duration <= 0 || resumeMs < duration - 10_000L)) player.seekTo(resumeMs)
         player.setPlaybackSpeed(speed)
     }
 
-    LaunchedEffect(player, subtitlesOn) {
+    LaunchedEffect(showResumeNotice) {
+        if (showResumeNotice) {
+            delay(8000)
+            showResumeNotice = false
+        }
+    }
+
+    LaunchedEffect(player, subtitlesOn, preferredSubtitleLanguage) {
+        val preferred = subtitleLanguageCode(preferredSubtitleLanguage)
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesOn)
+            .apply { if (preferred != null) setPreferredTextLanguage(preferred) }
             .build()
     }
 
@@ -734,32 +765,30 @@ fun FlixPlayerOverlay(
         }
     }
 
-    if (launchPrompt) {
-        val from = formatTime(resumeMs)
-        AlertDialog(
-            onDismissRequest = { launchPrompt = false },
-            containerColor = FlixColor.card,
-            title = { Text("Resume playback?", color = FlixColor.textPrimary, fontWeight = FontWeight.Bold) },
-            text = {
+    if (showResumeNotice) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Surface(
+            color = FlixColor.card.copy(alpha = 0.92f),
+            shape = RoundedCornerShape(FlixDimen.s2),
+            modifier = Modifier.padding(top = FlixDimen.s6, start = FlixDimen.s4, end = FlixDimen.s4),
+        ) {
+            Row(
+                Modifier.padding(horizontal = FlixDimen.s3, vertical = FlixDimen.s1),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+            ) {
                 Text(
-                    "You stopped at $from. Start from there or from the beginning?",
-                    color = FlixColor.textSecondary,
+                    "Resumed at ${formatTime(resumeMs)}",
+                    color = FlixColor.textPrimary,
                     fontSize = FlixType.bodySm,
                 )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    player.seekTo(resumeMs)
-                    launchPrompt = false
-                }) { Text("Resume", color = accent.primary, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
                 TextButton(onClick = {
                     player.seekTo(0)
-                    launchPrompt = false
-                }) { Text("Start over", color = FlixColor.textSecondary) }
-            },
-        )
+                    showResumeNotice = false
+                }) { Text("Start over", color = accent.primary, fontWeight = FontWeight.Bold) }
+            }
+        }
+        }
     }
 
     if (showSheet) {
@@ -1132,4 +1161,30 @@ private fun formatTime(ms: Long): String {
     } else {
         "%d:%02d".format(minutes, seconds)
     }
+}
+
+/** Maps a display language ("English", "Hindi") to an ISO-639 code ExoPlayer understands. */
+private fun subtitleLanguageCode(language: String): String? = when (language.trim().lowercase()) {
+    "" -> null
+    "english", "en", "eng" -> "en"
+    "hindi", "hi", "hin" -> "hi"
+    "tamil", "ta", "tam" -> "ta"
+    "telugu", "te", "tel" -> "te"
+    "malayalam", "ml", "mal" -> "ml"
+    "kannada", "kn", "kan" -> "kn"
+    "bengali", "bn", "ben" -> "bn"
+    "marathi", "mr", "mar" -> "mr"
+    "punjabi", "pa", "pan" -> "pa"
+    "urdu", "ur", "urd" -> "ur"
+    "arabic", "ar", "ara" -> "ar"
+    "spanish", "es", "spa" -> "es"
+    "french", "fr", "fre", "fra" -> "fr"
+    "german", "de", "ger", "deu" -> "de"
+    "japanese", "ja", "jpn" -> "ja"
+    "korean", "ko", "kor" -> "ko"
+    "chinese", "zh", "chi", "zho" -> "zh"
+    "russian", "ru", "rus" -> "ru"
+    "portuguese", "pt", "por" -> "pt"
+    "indonesian", "id", "ind" -> "id"
+    else -> language.trim().lowercase().take(2).ifBlank { null }
 }
