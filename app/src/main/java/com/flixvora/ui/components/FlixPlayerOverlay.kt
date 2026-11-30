@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tune
@@ -144,13 +145,17 @@ fun FlixPlayerOverlay(
     onSelectSource: (StreamSource) -> Unit = {},
     onAutoplayChange: (Boolean) -> Unit = {},
     onMinimizeToAudio: () -> Unit = {},
+    onPlayPreviousTrack: () -> Unit = {},
+    onPlayNextTrack: () -> Unit = {},
+    queuePosition: Int = -1,
+    queueSize: Int = 0,
 ) {
     val context = LocalContext.current
     val accent = LocalAccentTheme.current
 
     var error by remember(session.streamUrl) { mutableStateOf<String?>(null) }
     var buffering by remember(session.streamUrl) { mutableStateOf(true) }
-    var audioOnly by remember(session.streamUrl) { mutableStateOf(false) }
+    var audioOnly by remember(session.streamUrl) { mutableStateOf(session.audioOnly) }
     var isPlaying by remember { mutableStateOf(true) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -283,7 +288,8 @@ fun FlixPlayerOverlay(
 
             override fun onTracksChanged(tracks: Tracks) {
                 readTracks(tracks)
-                audioOnly = tracks.groups.none { it.type == C.TRACK_TYPE_VIDEO }
+                // A music title keeps the audio surface even if the CDN also ships a still video track.
+                audioOnly = session.audioOnly || tracks.groups.none { it.type == C.TRACK_TYPE_VIDEO }
             }
         }
         player.addListener(listener)
@@ -397,35 +403,157 @@ fun FlixPlayerOverlay(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Black.copy(alpha = 0.35f),
+                                        Color.Black.copy(alpha = 0.92f),
+                                    )
+                                )
+                            )
+                    )
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Filled.MusicNote,
-                        contentDescription = "Audio",
-                        tint = accent.primary,
-                        modifier = Modifier.size(44.dp),
-                    )
-                    Text(
-                        text = title?.title ?: "Now playing",
-                        color = FlixColor.textPrimary,
-                        fontSize = FlixType.bodyMd,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.height(FlixDimen.s3))
-                    TextButton(onClick = onMinimizeToAudio) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = FlixDimen.s5),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            Icons.Filled.Headphones,
+                            Icons.Filled.MusicNote,
                             contentDescription = null,
                             tint = accent.primary,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(FlixDimen.s2))
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            "Keep playing in the background",
+                            "AUDIO",
                             color = accent.primary,
-                            fontSize = FlixType.bodySm,
+                            fontSize = FlixType.caption,
                             fontWeight = FontWeight.Bold,
                         )
+                    }
+                    Spacer(Modifier.height(FlixDimen.s3))
+                    Text(
+                        text = title?.title ?: session.title,
+                        color = FlixColor.textPrimary,
+                        fontSize = FlixType.titleSm,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (queueSize > 1 && queuePosition >= 0) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Track ${queuePosition + 1} of $queueSize",
+                            color = FlixColor.textSecondary,
+                            fontSize = FlixType.caption,
+                        )
+                    }
+                    Spacer(Modifier.height(FlixDimen.s4))
+                    Slider(
+                        value = if (dragging) dragValue
+                        else if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
+                        onValueChange = { dragValue = it; dragging = true },
+                        onValueChangeFinished = {
+                            player.seekTo((durationMs * dragValue).toLong())
+                            dragging = false
+                        },
+                        valueRange = 0f..1f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = accent.primary,
+                            activeTrackColor = accent.primary,
+                            inactiveTrackColor = FlixColor.border,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(formatClock(positionMs), color = FlixColor.textSecondary, fontSize = FlixType.micro)
+                        Text(formatClock(durationMs), color = FlixColor.textSecondary, fontSize = FlixType.micro)
+                    }
+                    Spacer(Modifier.height(FlixDimen.s3))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s4),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(
+                            onClick = onPlayPreviousTrack,
+                            enabled = queuePosition > 0,
+                        ) {
+                            Icon(
+                                Icons.Filled.SkipPrevious,
+                                contentDescription = "Previous track",
+                                tint = if (queuePosition > 0) Color.White else FlixColor.textTertiary,
+                                modifier = Modifier.size(30.dp),
+                            )
+                        }
+                        IconButton(onClick = { player.seekTo((player.currentPosition - 15_000L).coerceAtLeast(0)) }) {
+                            Text("-15s", color = Color.White, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
+                        }
+                        IconButton(
+                            onClick = {
+                                if (player.isPlaying) player.pause() else player.play()
+                            },
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(FlixDimen.pill))
+                                .background(accent.primary),
+                        ) {
+                            Icon(
+                                if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = accent.onPrimary,
+                                modifier = Modifier.size(32.dp),
+                            )
+                        }
+                        IconButton(onClick = { player.seekTo(player.currentPosition + 15_000L) }) {
+                            Text("+15s", color = Color.White, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
+                        }
+                        IconButton(
+                            onClick = onPlayNextTrack,
+                            enabled = queuePosition >= 0 && queuePosition < queueSize - 1,
+                        ) {
+                            Icon(
+                                Icons.Filled.SkipNext,
+                                contentDescription = "Next track",
+                                tint = if (queuePosition >= 0 && queuePosition < queueSize - 1) Color.White
+                                else FlixColor.textTertiary,
+                                modifier = Modifier.size(30.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(FlixDimen.s3))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = { speed = if (speed >= 2f) 1f else speed + 0.25f; player.setPlaybackSpeed(speed) }) {
+                            Icon(Icons.Filled.Speed, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                if (speed == 1f) "Speed" else "${speed}x",
+                                color = accent.primary,
+                                fontSize = FlixType.caption,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        TextButton(onClick = onMinimizeToAudio) {
+                            Icon(Icons.Filled.Headphones, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                "Background",
+                                color = accent.primary,
+                                fontSize = FlixType.caption,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
             }
@@ -1187,4 +1315,12 @@ private fun subtitleLanguageCode(language: String): String? = when (language.tri
     "portuguese", "pt", "por" -> "pt"
     "indonesian", "id", "ind" -> "id"
     else -> language.trim().lowercase().take(2).ifBlank { null }
+}
+
+/** mm:ss for the audio surface. */
+private fun formatClock(ms: Long): String {
+    val totalSeconds = (ms / 1000).coerceAtLeast(0)
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return "%d:%02d".format(minutes, seconds)
 }

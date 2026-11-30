@@ -1,9 +1,9 @@
 # Master bug list — Flixvora 13.3 (code 82)
 
-> **Status:** every finding below is fixed in 13.3 unless marked otherwise. Each fix is listed
-> with the file it changed in `bug-audit/08-13.3-fix-log.md`. Open items: FLX-013 (audio-first music surface, a
-> feature), FLX-014 (upstream EPG payload has no schedule) and FLX-049 (release manifest still
-> points at the sandbox host).
+> **Status:** every finding below is fixed in 13.3. Each fix is listed with the file it changed
+> in `bug-audit/08-13.3-fix-log.md`. FLX-013, FLX-018, FLX-019, FLX-020, FLX-044, FLX-049 and
+> FLX-050 were closed in the second pass; FLX-014 now has a guide refresh plus a now/next
+> fallback, but a full grid still depends on the provider publishing a schedule.
 
 Every item below comes from reading the current source tree (`/workspace/project/Flixvora-`)
 and, where stated, from the runtime evidence you sent (Connection check screenshot on a real
@@ -86,7 +86,7 @@ Legend — **P0** dead feature / nothing plays, **P1** unreliable or silently ig
 | FLX-041 | **P1** | There is no in-app APK install: `downloadUpdate()` just opens the URL in the browser. `REQUEST_INSTALL_PACKAGES` and the `FileProvider` are declared but unused. | `FlixvoraViewModel.kt:2204-2211`, `AndroidManifest.xml:16,165-173` | User must install by hand |
 | FLX-042 | P2 | No SHA-256 (or signature) verification of the downloaded APK despite `sha256` in the manifest. | same | Supply-chain risk |
 | FLX-043 | P3 | Version comparison is string-based (`AppVersion.isNewer`), so `13.9` vs `13.10` ordering needs care. | `AppVersion` | Wrong "update available" banner |
-| FLX-044 | P2 | Downloads run strictly one at a time with `Thread.sleep(800)` between tasks. | `DownloadService.kt:520` | Slow batches |
+| FLX-044 | P2 | Downloads run strictly one at a time (the `Thread.sleep(800)` was only the segment retry backoff). Now two workers. | `DownloadService.kt:520` | Slow batches |
 | FLX-045 | P3 | HLS downloads restart the playlist from scratch on resume (only direct MP4 resumes with `Range`). | `DownloadService.kt:375-490` | Wasted data on resume |
 
 ## G. Network / proxy / release config

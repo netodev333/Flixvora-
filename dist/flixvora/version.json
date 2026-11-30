@@ -1,9 +1,9 @@
 {
-  "versionName": "13.2",
-  "versionCode": 81,
+  "versionName": "13.3",
+  "versionCode": 82,
   "forceUpdate": false,
-  "changelog": "v13.2: player no longer re-tries the stream that just failed (source fallback tracked per session), Connection check now probes real playback (movie, series, live) and reports stream counts, plus v13.1 fixes: Home chips load their own feed, Live TV loads/retries, EPG parsing.",
-  "downloadUrl": "https://work-1-bxivtdybxcfvevdx.prod-runtime.all-hands.dev/flixvora/Flixvora.apk",
-  "sha256": "03cc6cb0eff7172a590b9dba000f8efef71e2ba7e2dc021793b0ff9a2dc239a3",
-  "sizeBytes": 6972811
+  "changelog": "v13.3: music tab now opens an audio-first player with a real queue, background audio carries a lock-screen queue, Live TV has channel search, monogram logos and a guide refresh with now/next fallback, downloads run two at a time, and the update manifest publishes a relative APK path.",
+  "downloadUrl": "/flixvora/Flixvora.apk",
+  "sha256": "7a22916e1ba6bc1ca46ca7144eaed21d53cd208cd256e54430719b83cdedcc39",
+  "sizeBytes": 7005579
 }

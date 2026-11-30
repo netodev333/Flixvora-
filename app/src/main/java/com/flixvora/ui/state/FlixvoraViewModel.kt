@@ -18,6 +18,7 @@ import com.flixvora.BuildConfig
 import com.flixvora.data.AppUpdateState
 import com.flixvora.data.AppVersion
 import com.flixvora.data.CatalogRail
+import com.flixvora.data.MusicClassifier
 import com.flixvora.data.AppNotification
 import com.flixvora.data.ShortClip
 import com.flixvora.data.model.TvCountry
@@ -134,6 +135,9 @@ data class FlixvoraUiState(
     val miniPlayerPlaying: Boolean = true,
     val streamSources: List<StreamSource> = emptyList(),
     val activeSourceId: String = "",
+    /** Tracks around the playing music title, so the audio player can skip back and forth. */
+    val musicQueue: List<MediaTitle> = emptyList(),
+    val musicQueueIndex: Int = -1,
     val showStreamResolver: Boolean = false,
     val showWatchPartyFor: MediaTitle? = null,
     val liveCatalog: List<MediaTitle> = emptyList(),
@@ -1742,6 +1746,37 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         playEpisode(fallback, season, episode)
     }
 
+    /**
+     * Music is not a MediaCategory, so it is recognised from the catalogue: the Music tab
+     * (id 4) and its sections, or a music-ish genre. Those titles used to open the video
+     * player, which is why the Music tab felt like a list of broken videos.
+     */
+    private fun isMusicTitle(item: MediaTitle): Boolean {
+        if (MusicClassifier.isMusicGenre(item.genres)) return true
+        val rail = _uiState.value.rails.firstOrNull { r -> r.items.any { it.id == item.id } } ?: return false
+        return MusicClassifier.isMusicRail(rail.id)
+    }
+
+    /** The rail the title was opened from, so next/previous track stays inside that list. */
+    private fun musicQueueFor(item: MediaTitle): List<MediaTitle> {
+        val rails = _uiState.value.rails
+        val rail = rails.firstOrNull { r -> r.items.any { it.id == item.id } }
+        val items = rail?.items.orEmpty().filter { it.id != item.id }
+        return (listOf(item) + items).distinctBy { it.id }
+    }
+
+    fun playNextMusicTrack() {
+        val state = _uiState.value
+        val next = state.musicQueue.getOrNull(state.musicQueueIndex + 1) ?: return
+        play(next, 0, 0)
+    }
+
+    fun playPreviousMusicTrack() {
+        val state = _uiState.value
+        val previous = state.musicQueue.getOrNull(state.musicQueueIndex - 1) ?: return
+        play(previous, 0, 0)
+    }
+
     fun playTitle(item: MediaTitle) = play(item, 0, 0)
 
     fun playEpisode(item: MediaTitle, season: Int, episode: EpisodeItem) =
@@ -1781,6 +1816,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             val sources = toStreamSources(streams, item)
+            val music = isMusicTitle(item)
+            val queue = if (music) musicQueueFor(item) else emptyList()
             val session = PlayerSession(
                 title = item.title,
                 subtitle = "${item.year} · ${best.quality}",
@@ -1796,14 +1833,17 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 headers = sources.firstOrNull()?.headers ?: emptyMap(),
                 subjectId = item.id,
                 season = startSeason,
-                episode = startEpisode
+                episode = startEpisode,
+                audioOnly = music
             )
             withContext(Dispatchers.Main) {
                 _uiState.update {
                     it.copy(
                         activePlayerSession = session,
                         streamSources = sources,
-                        activeSourceId = sources.firstOrNull()?.id ?: ""
+                        activeSourceId = sources.firstOrNull()?.id ?: "",
+                        musicQueue = queue,
+                        musicQueueIndex = queue.indexOfFirst { track -> track.id == item.id }
                     )
                 }
             }
@@ -2050,12 +2090,16 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             showToast("Enable Background audio in Me first")
             return
         }
-        BackgroundAudio.play(
-            context = getApplication<android.app.Application>(),
-            streamUrl = session.streamUrl,
-            title = session.title,
-            headers = session.headers,
-        )
+        val state = _uiState.value
+        val queue = state.musicQueue
+        val index = state.musicQueueIndex
+        // Only the current track's URL is known; resolving the whole rail would be dozens of
+        // calls, so the lock-screen queue gets a bounded window around the playing track.
+        val window = if (queue.size > 1 && index >= 0) {
+            (index - 2..index + 2).filter { it in queue.indices }
+        } else {
+            emptyList()
+        }
         _uiState.update { current ->
             current.copy(
                 miniPlayerSession = session,
@@ -2064,6 +2108,39 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 miniPlayerPlaying = true,
                 toastMessage = "Audio keeps playing in the background"
             )
+        }
+        if (window.isEmpty()) {
+            BackgroundAudio.play(
+                context = getApplication<android.app.Application>(),
+                streamUrl = session.streamUrl,
+                title = session.title,
+                headers = session.headers,
+            )
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val tracks = mutableListOf<BackgroundAudio.Track>()
+            var startIndex = 0
+            for (i in window) {
+                val item = queue[i]
+                val resolved = if (i == index) {
+                    session.streamUrl to session.headers
+                } else {
+                    val (streams, _) = resolveStreams(item, 0, 0)
+                    val best = streams.firstOrNull() ?: continue
+                    best.url to buildHeaders(best.cookie, item)
+                }
+                if (i == index) startIndex = tracks.size
+                tracks += BackgroundAudio.Track(resolved.first, item.title, resolved.second)
+            }
+            if (tracks.isEmpty()) return@launch
+            withContext(Dispatchers.Main) {
+                BackgroundAudio.playQueue(
+                    context = getApplication<android.app.Application>(),
+                    tracks = tracks,
+                    startIndex = startIndex,
+                )
+            }
         }
     }
 
@@ -2543,7 +2620,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 return ReleaseInfo(
                     version = tag.removePrefix("v"),
                     releaseUrl = obj.optString("html_url").ifBlank { null },
-                    apkUrl = apkUrl ?: directUrl,
+                    // The self-hosted manifest may publish "/flixvora/Flixvora.apk" so the
+                    // download follows whatever host served the manifest, instead of a
+                    // hard-coded runtime URL that dies with the sandbox.
+                    apkUrl = com.flixvora.data.network.ManifestUrl.resolve(endpoint, apkUrl ?: directUrl),
                     notes = obj.optString("body").ifBlank { obj.optString("changelog").ifBlank { null } },
                     sha256 = obj.optString("sha256").ifBlank { null },
                     sizeBytes = obj.optLong("sizeBytes", 0L),

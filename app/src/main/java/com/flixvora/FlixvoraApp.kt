@@ -455,7 +455,8 @@ fun FlixvoraApp(
                                     guideLoadingIds = uiState.guideLoadingIds,
                                     hasMoreChannels = uiState.liveHasMore,
                                     loadingMoreChannels = uiState.liveLoadingMore,
-                                    onLoadMoreChannels = { viewModel.loadMoreLiveTv() }
+                                    onLoadMoreChannels = { viewModel.loadMoreLiveTv() },
+                                    onRefreshGuide = { ch -> viewModel.loadChannelGuide(ch.id, force = true) }
                                 )
 
                                 MainNavTab.WATCHLIST -> FlixWatchlistScreen(
@@ -534,7 +535,11 @@ fun FlixvoraApp(
                 },
                 onMinimizeToAudio = { viewModel.minimizeToBackgroundAudio() },
                 onSelectSource = { viewModel.selectStreamSource(it) },
-                onAutoplayChange = { viewModel.setAutoplayNext(it) }
+                onAutoplayChange = { viewModel.setAutoplayNext(it) },
+                onPlayPreviousTrack = { viewModel.playPreviousMusicTrack() },
+                onPlayNextTrack = { viewModel.playNextMusicTrack() },
+                queuePosition = uiState.musicQueueIndex,
+                queueSize = uiState.musicQueue.size
             )
         }
 

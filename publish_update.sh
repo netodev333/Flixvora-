@@ -25,13 +25,20 @@ BADGING=$(aapt2 dump badging dist/flixvora/Flixvora.apk 2>/dev/null || "$ANDROID
 VCODE=$(echo "$BADGING" | head -1 | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
 VNAME=$(echo "$BADGING" | head -1 | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
 
+# A relative downloadUrl keeps the manifest working from any host that serves it
+# (the app resolves it against the manifest URL). Set ABSOLUTE_URL=1 to pin a host.
+DOWNLOAD_PATH="/flixvora/Flixvora.apk"
+if [ "${ABSOLUTE_URL:-0}" = "1" ]; then
+  DOWNLOAD_PATH="$UPDATE_BASE/Flixvora.apk"
+fi
+
 cat > dist/flixvora/version.json <<EOF
 {
   "versionName": "$VNAME",
   "versionCode": $VCODE,
   "forceUpdate": false,
   "changelog": "${CHANGELOG:-Flixvora v$VNAME}",
-  "downloadUrl": "$UPDATE_BASE/Flixvora.apk",
+  "downloadUrl": "$DOWNLOAD_PATH",
   "sha256": "$SHA"
 }
 EOF

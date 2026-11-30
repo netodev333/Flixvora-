@@ -93,6 +93,9 @@ class DownloadService : Service() {
         private const val CHANNEL_ID = "flixvora_download_channel"
         private const val NOTIFICATION_ID = 4001
         private const val STATE_FILE = "download_queue.json"
+        /** Two parallel transfers: enough to keep the link busy, few enough to keep the
+         *  per-task progress bookkeeping and the Wi-Fi-only gate honest. */
+        private const val MAX_CONCURRENT_DOWNLOADS = 2
 
         const val ACTION_START = "com.flixvora.download.START"
         const val ACTION_PAUSE = "com.flixvora.download.PAUSE"
@@ -223,17 +226,16 @@ class DownloadService : Service() {
         .retryOnConnectionFailure(true)
         .build()
 
-    private var worker: Job? = null
+    private val workers = mutableListOf<Job>()
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastPublish = 0L
 
     /**
-     * Id of the task the worker should stop. Pausing/cancelling sets this instead
-     * of cancelling the worker, so the pump stays alive and keeps draining the
-     * rest of the queue instead of halting every other queued episode.
+     * Ids the workers should stop. Pausing/cancelling adds one instead of cancelling a
+     * worker, so the pump stays alive and keeps draining the rest of the queue. A set,
+     * because two downloads can run at once and each abort must hit only its own task.
      */
-    @Volatile
-    private var abortTaskId: Long = -1L
+    private val abortTaskIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
     private class DownloadAborted : Exception("aborted")
 
@@ -303,7 +305,7 @@ class DownloadService : Service() {
         val task = taskList.find { it.id == id } ?: return
         if (task.status == DownloadStatus.RUNNING) {
             task.status = DownloadStatus.PAUSED
-            abortTaskId = id
+            abortTaskIds += id
         } else if (task.status == DownloadStatus.QUEUED) {
             task.status = DownloadStatus.PAUSED
         }
@@ -326,7 +328,7 @@ class DownloadService : Service() {
         val task = taskList.find { it.id == id } ?: return
         if (task.status == DownloadStatus.RUNNING) {
             task.status = DownloadStatus.PAUSED // stop the loop before we delete
-            abortTaskId = id
+            abortTaskIds += id
         }
         deletePartFile(task)
         taskList.removeAll { it.id == id }
@@ -335,8 +337,19 @@ class DownloadService : Service() {
     }
 
     private fun ensureWorker() {
-        if (worker?.isActive == true) return
-        worker = scope.launch { runPump() }
+        synchronized(workers) {
+            workers.removeAll { it.isCompleted }
+            while (workers.size < MAX_CONCURRENT_DOWNLOADS) {
+                workers += scope.launch { runPump() }
+            }
+        }
+    }
+
+    /** Claims one queued task atomically; two pumps must never pick the same row. */
+    private fun claimNextTask(): DownloadTask? = synchronized(taskList) {
+        taskList.firstOrNull { it.status == DownloadStatus.QUEUED }?.also {
+            it.status = DownloadStatus.RUNNING
+        }
     }
 
     private val prefs by lazy { PreferencesManager(this) }
@@ -349,7 +362,7 @@ class DownloadService : Service() {
 
     private suspend fun runPump() {
         while (scope.isActive) {
-            val next = taskList.firstOrNull { it.status == DownloadStatus.QUEUED }
+            val next = claimNextTask()
             if (next == null) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     if (taskList.none { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }) {
@@ -365,7 +378,6 @@ class DownloadService : Service() {
                 persist()
                 return
             }
-            next.status = DownloadStatus.RUNNING
             publish(force = true)
 
             try {
@@ -379,7 +391,7 @@ class DownloadService : Service() {
                 // Pause/cancel already set the correct state; keep the .part file
                 // so resuming never re-downloads what we already have. The pump
                 // keeps running so the rest of the queue still drains.
-                if (abortTaskId == next.id) abortTaskId = -1L
+                abortTaskIds -= next.id
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -424,7 +436,7 @@ class DownloadService : Service() {
                 body.byteStream().use { input ->
                     val buffer = ByteArray(128 * 1024)
                     while (true) {
-                        if (!scope.isActive || task.status != DownloadStatus.RUNNING || abortTaskId == task.id) {
+                        if (!scope.isActive || task.status != DownloadStatus.RUNNING || task.id in abortTaskIds) {
                             throw DownloadAborted()
                         }
                         val read = input.read(buffer)
@@ -494,7 +506,7 @@ class DownloadService : Service() {
             }
 
             for (i in task.segmentIndex until segments.size) {
-                if (!scope.isActive || task.status != DownloadStatus.RUNNING || abortTaskId == task.id) {
+                if (!scope.isActive || task.status != DownloadStatus.RUNNING || task.id in abortTaskIds) {
                     throw DownloadAborted()
                 }
                 val bytes = fetchSegmentBytes(segments[i], headers)

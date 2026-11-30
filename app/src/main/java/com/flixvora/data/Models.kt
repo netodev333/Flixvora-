@@ -236,7 +236,9 @@ data class PlayerSession(
     val headers: Map<String, String> = emptyMap(),
     val subjectId: String = "",
     val season: Int = 0,
-    val episode: Int = 0
+    val episode: Int = 0,
+    /** Music/audio-first title: the player shows artwork and a track transport, not a video surface. */
+    val audioOnly: Boolean = false
 )
 
 /** One real, titled row of the home feed (e.g. "Trending Movies"). */

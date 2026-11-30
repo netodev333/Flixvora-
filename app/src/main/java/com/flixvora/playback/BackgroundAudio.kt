@@ -13,6 +13,9 @@ import com.flixvora.service.PlaybackMediaSessionService
  */
 object BackgroundAudio {
 
+    /** One queued track: already-resolved stream URL plus the title shown on the lock screen. */
+    data class Track(val url: String, val title: String, val headers: Map<String, String>)
+
     private var controller: MediaController? = null
     private var pendingRequest: (() -> Unit)? = null
     var isPlaying: Boolean = false
@@ -25,10 +28,29 @@ object BackgroundAudio {
         headers: Map<String, String>,
         playWhenReady: Boolean = true,
     ) {
-        if (streamUrl.isBlank()) return
-        StreamHeaderRegistry.remember(streamUrl, headers)
+        playQueue(context, listOf(Track(streamUrl, title, headers)), 0, playWhenReady)
+    }
+
+    /**
+     * Hands a whole queue to the media session, so the lock-screen and headset controls can
+     * skip tracks instead of only pausing the one item that was pushed.
+     */
+    fun playQueue(
+        context: Context,
+        tracks: List<Track>,
+        startIndex: Int,
+        playWhenReady: Boolean = true,
+    ) {
+        val playable = tracks.filter { it.url.isNotBlank() }
+        if (playable.isEmpty()) return
+        playable.forEach { StreamHeaderRegistry.remember(it.url, it.headers) }
+        val start = startIndex.coerceIn(0, playable.lastIndex)
         withController(context) { ctrl ->
-            ctrl.setMediaItem(PlaybackMediaSessionService.buildMediaItem(streamUrl, title))
+            ctrl.setMediaItems(
+                playable.map { PlaybackMediaSessionService.buildMediaItem(it.url, it.title) },
+                start,
+                0L,
+            )
             ctrl.prepare()
             ctrl.playWhenReady = playWhenReady
             isPlaying = playWhenReady

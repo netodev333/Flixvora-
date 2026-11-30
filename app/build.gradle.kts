@@ -17,6 +17,20 @@ android {
   if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
   }
+  // A release build without a complete key set used to fail deep inside the
+  // packaging step with an unreadable error. Check the four values up front and
+  // say exactly what is missing; see key.properties.example.
+  val requiredKeyProps = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+  val missingKeyProps = requiredKeyProps.filter { keystoreProperties.getProperty(it).isNullOrBlank() }
+  val hasReleaseKey = missingKeyProps.isEmpty() &&
+    rootProject.file(keystoreProperties.getProperty("storeFile") ?: "").exists()
+  if (!hasReleaseKey) {
+    logger.lifecycle(
+      "Release signing disabled: key.properties is missing or incomplete (" +
+        (missingKeyProps.ifEmpty { listOf("storeFile not found on disk") }.joinToString(", ")) +
+        "). Release APKs will be unsigned."
+    )
+  }
 
   // Third-party API credentials can be rotated without touching code: override
   // them in gradle.properties or with -PtmdbApiKey1=... at build time. The
@@ -60,13 +74,15 @@ android {
   }
 
   signingConfigs {
-    create("release") {
-      val keyStorePath = keystoreProperties.getProperty("storeFile") ?: "release-key.jks"
-      val resolvedFile = File(keyStorePath)
-      storeFile = if (resolvedFile.isAbsolute) resolvedFile else rootProject.file(keyStorePath)
-      storePassword = keystoreProperties.getProperty("storePassword")
-      keyAlias = keystoreProperties.getProperty("keyAlias")
-      keyPassword = keystoreProperties.getProperty("keyPassword")
+    if (hasReleaseKey) {
+      create("release") {
+        val keyStorePath = keystoreProperties.getProperty("storeFile") ?: "release-key.jks"
+        val resolvedFile = File(keyStorePath)
+        storeFile = if (resolvedFile.isAbsolute) resolvedFile else rootProject.file(keyStorePath)
+        storePassword = keystoreProperties.getProperty("storePassword")
+        keyAlias = keystoreProperties.getProperty("keyAlias")
+        keyPassword = keystoreProperties.getProperty("keyPassword")
+      }
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -82,7 +98,7 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("release")
+      signingConfig = signingConfigs.findByName("release")
     }
     debug {
     }
