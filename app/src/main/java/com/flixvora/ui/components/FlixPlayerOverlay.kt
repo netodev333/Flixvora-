@@ -156,6 +156,10 @@ fun FlixPlayerOverlay(
     var error by remember(session.streamUrl) { mutableStateOf<String?>(null) }
     var buffering by remember(session.streamUrl) { mutableStateOf(true) }
     var audioOnly by remember(session.streamUrl) { mutableStateOf(session.audioOnly) }
+    // A "Music" genre tag can belong to a musical film, so the audio surface offers a way
+    // back to the video once the stream proves it carries one.
+    var hasVideoTrack by remember(session.streamUrl) { mutableStateOf(false) }
+    var prefersVideo by remember(session.streamUrl) { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(true) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -288,8 +292,8 @@ fun FlixPlayerOverlay(
 
             override fun onTracksChanged(tracks: Tracks) {
                 readTracks(tracks)
-                // A music title keeps the audio surface even if the CDN also ships a still video track.
-                audioOnly = session.audioOnly || tracks.groups.none { it.type == C.TRACK_TYPE_VIDEO }
+                hasVideoTrack = tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO }
+                audioOnly = !prefersVideo && (session.audioOnly || !hasVideoTrack)
             }
         }
         player.addListener(listener)
@@ -543,6 +547,21 @@ fun FlixPlayerOverlay(
                                 fontSize = FlixType.caption,
                                 fontWeight = FontWeight.Bold,
                             )
+                        }
+                        if (hasVideoTrack) {
+                            TextButton(onClick = {
+                                prefersVideo = true
+                                audioOnly = false
+                            }) {
+                                Icon(Icons.Filled.Tv, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "Watch video",
+                                    color = accent.primary,
+                                    fontSize = FlixType.caption,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                         TextButton(onClick = onMinimizeToAudio) {
                             Icon(Icons.Filled.Headphones, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
