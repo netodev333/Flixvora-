@@ -131,6 +131,9 @@ data class FlixvoraUiState(
     val storageConfig: SmartStorageConfig = SmartStorageConfig(),
     val selectedDetail: MediaTitle? = null,
     val activePlayerSession: PlayerSession? = null,
+    /** The catalogue entry the active session was started from; keeps the episode sheet and
+     *  next-episode autoplay working for titles opened from search, a rail or a deep link. */
+    val playerTitle: MediaTitle? = null,
     val miniPlayerSession: PlayerSession? = null,
     val miniPlayerPlaying: Boolean = true,
     val streamSources: List<StreamSource> = emptyList(),
@@ -1840,6 +1843,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         activePlayerSession = session,
+                        playerTitle = item,
                         streamSources = sources,
                         activeSourceId = sources.firstOrNull()?.id ?: "",
                         musicQueue = queue,
@@ -2050,7 +2054,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun closePlayer() {
-        _uiState.update { it.copy(activePlayerSession = null) }
+        _uiState.update { it.copy(activePlayerSession = null, playerTitle = null) }
     }
 
     /**

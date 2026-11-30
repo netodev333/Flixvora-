@@ -4,6 +4,6 @@
   "forceUpdate": false,
   "changelog": "v13.3: music tab now opens an audio-first player with a real queue, background audio carries a lock-screen queue, Live TV has channel search, monogram logos and a guide refresh with now/next fallback, downloads run two at a time, and the update manifest publishes a relative APK path.",
   "downloadUrl": "/flixvora/Flixvora.apk",
-  "sha256": "88338e2233b8b6c34d129cf884fbbcd70553fae80ac6e7419399b7bd428bbad3",
+  "sha256": "03b3ea6f7f1433d639fd10dcdeda9b2aae91db59e7890479aefec93b49a3a896",
   "sizeBytes": 7005579
 }

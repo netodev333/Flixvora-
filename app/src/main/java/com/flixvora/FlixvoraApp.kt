@@ -518,7 +518,8 @@ fun FlixvoraApp(
         uiState.activePlayerSession?.let { session ->
             FlixPlayerOverlay(
                 session = session,
-                title = uiState.liveCatalog.firstOrNull { it.id == session.subjectId },
+                title = uiState.playerTitle?.takeIf { it.id == session.subjectId }
+                    ?: uiState.liveCatalog.firstOrNull { it.id == session.subjectId },
                 resumeMs = viewModel.resumeMsFor(session),
                 sources = uiState.streamSources,
                 activeSourceId = uiState.activeSourceId,
