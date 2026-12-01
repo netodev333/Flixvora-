@@ -474,56 +474,55 @@ fun FlixDetailScreen(
                         Icon(Icons.Filled.Download, contentDescription = null, tint = FlixColor.textSecondary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(FlixDimen.s3))
                         Text(quality, color = FlixColor.textPrimary, fontSize = FlixType.bodyMd, modifier = Modifier.weight(1f))
-                        Icon(Icons.Filled.Check, contentDescription = null, tint = accent.primary, modifier = Modifier.size(18.dp))
                     }
                 }
                 Spacer(Modifier.height(FlixDimen.s6))
             }
         }
+    }
 
-        if (showCastSheet) {
-            ModalBottomSheet(
-                onDismissRequest = { showCastSheet = false },
-                sheetState = rememberModalBottomSheetState(),
-                containerColor = FlixColor.card,
+    if (showCastSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showCastSheet = false },
+            sheetState = rememberModalBottomSheetState(),
+            containerColor = FlixColor.card,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlixDimen.screenPadding)
+                    .padding(bottom = FlixDimen.s8),
+                verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
             ) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = FlixDimen.screenPadding)
-                        .padding(bottom = FlixDimen.s8),
-                    verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-                ) {
-                    Text(
-                        "Cast and crew",
-                        color = FlixColor.textPrimary,
-                        fontSize = FlixType.titleSm,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                        val castRows: List<Pair<String, String>> = if (staff.isNotEmpty()) {
-                            staff.map { it.name to it.role }
-                        } else {
-                            title.cast.map { it.name to it.role }
-                        }
-                        items(castRows, key = { it.first + it.second }) { (memberName, memberRole) ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = FlixDimen.s1),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                Text(
+                    "Cast and crew",
+                    color = FlixColor.textPrimary,
+                    fontSize = FlixType.titleSm,
+                    fontWeight = FontWeight.Bold,
+                )
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    val castRows: List<Pair<String, String>> = if (staff.isNotEmpty()) {
+                        staff.map { it.name to it.role }
+                    } else {
+                        title.cast.map { it.name to it.role }
+                    }
+                    items(castRows, key = { it.first + it.second }) { (memberName, memberRole) ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = FlixDimen.s1),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                memberName,
+                                color = FlixColor.textPrimary,
+                                fontSize = FlixType.bodySm,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (memberRole.isNotBlank()) {
                                 Text(
-                                    memberName,
-                                    color = FlixColor.textPrimary,
-                                    fontSize = FlixType.bodySm,
-                                    modifier = Modifier.weight(1f),
+                                    memberRole,
+                                    color = FlixColor.textTertiary,
+                                    fontSize = FlixType.caption,
                                 )
-                                if (memberRole.isNotBlank()) {
-                                    Text(
-                                        memberRole,
-                                        color = FlixColor.textTertiary,
-                                        fontSize = FlixType.caption,
-                                    )
-                                }
                             }
                         }
                     }

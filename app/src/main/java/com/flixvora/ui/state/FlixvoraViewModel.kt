@@ -72,6 +72,7 @@ import com.flixvora.ui.theme.FlixvoraAccentTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1263,17 +1264,31 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private val downloadTierCandidates = listOf("1080p", "720p", "480p")
+
     /**
      * Resolves the available qualities for the download sheet on demand.
      *
-     * Opening a title used to fire a play-info request for every tap, even when
-     * the user never downloaded anything; now only the sheet asks.
+     * Opening a title used to fire a play-info request for every tap, even when the user never
+     * downloaded anything; now only the sheet asks, and it probes every tier so the sheet offers
+     * a real choice instead of echoing the settings value.
      */
     fun loadDownloadQualities(item: MediaTitle) {
         if (_uiState.value.selectedDetail?.id != item.id) return
         viewModelScope.launch(Dispatchers.IO) {
-            val qualities = runCatching { resolveStreams(item, 0, 0).first.map { it.quality }.distinct() }
-                .getOrDefault(emptyList())
+            val tiers = if (prefs.dataSaver) listOf("480p") else downloadTierCandidates
+            val resolved = coroutineScope {
+                tiers.map { tier ->
+                    async {
+                        tier to runCatching {
+                            resolveStreams(item, 0, 0, tier).first.isNotEmpty()
+                        }.getOrDefault(false)
+                    }
+                }.awaitAll()
+            }.filter { it.second }.map { it.first }
+            val preferred = DownloadQualityPolicy.apiQuality(prefs.defaultDownloadQuality, prefs.dataSaver)
+            val qualities = (listOf(preferred).filter { it in resolved } + resolved).distinct()
+                .ifEmpty { listOf(preferred) }
             withContext(Dispatchers.Main) {
                 _uiState.update { current ->
                     if (current.selectedDetail?.id != item.id) current

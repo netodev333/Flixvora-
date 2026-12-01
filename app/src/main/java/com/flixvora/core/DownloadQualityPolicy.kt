@@ -41,8 +41,12 @@ object DownloadQualityPolicy {
         }
 
         return when {
-            raw.contains("highest") || raw.contains("best") || raw.contains("auto") -> DEFAULT_TIER
+            // Settings offers "Low" and "Medium" as well; without these two branches both
+            // fell through to DEFAULT_TIER and every download was 1080p.
+            raw == "low" || raw.startsWith("low ") -> "480p"
+            raw == "medium" || raw.startsWith("medium ") -> "720p"
             raw.contains("lowest") || raw.contains("saver") || raw.contains("data") -> "480p"
+            raw.contains("highest") || raw.contains("high") || raw.contains("best") || raw.contains("auto") -> DEFAULT_TIER
             else -> DEFAULT_TIER
         }
     }

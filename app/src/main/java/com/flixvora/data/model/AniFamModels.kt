@@ -59,7 +59,9 @@ data class AniFamAnimeItem(
             description = synopsis ?: "",
             rating = formattedScore,
             year = type ?: "Anime",
-            genres = listOfNotNull(type, status).filter { it.isNotBlank() },
+            // `status` is "airing"/"completed" and `type` is "TV"/"ONA"; neither is a genre.
+            // Putting them here made the home feed grow a bogus "airing" and "completed" rail.
+            genres = emptyList(),
             isTvShow = type?.equals("Movie", ignoreCase = true) != true,
             totalSeasons = 1,
             duration = duration,

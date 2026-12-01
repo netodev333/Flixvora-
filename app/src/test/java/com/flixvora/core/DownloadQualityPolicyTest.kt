@@ -16,6 +16,17 @@ class DownloadQualityPolicyTest {
     }
 
     @Test
+    fun `low and medium settings pick their own tiers instead of the default`() {
+        assertEquals("480p", DownloadQualityPolicy.apiQuality("Low"))
+        assertEquals("720p", DownloadQualityPolicy.apiQuality("Medium"))
+        assertEquals("1080p", DownloadQualityPolicy.apiQuality("High"))
+        assertEquals("720p", DownloadQualityPolicy.apiQuality("Medium", dataSaver = false))
+        // Data saver still wins over an explicit high tier, but never over a lower one.
+        assertEquals("480p", DownloadQualityPolicy.apiQuality("Medium", dataSaver = true))
+        assertEquals("480p", DownloadQualityPolicy.apiQuality("Low", dataSaver = true))
+    }
+
+    @Test
     fun `sheet labels carrying a size keep their tier`() {
         assertEquals("720p", DownloadQualityPolicy.apiQuality("720p · 480 MB"))
         assertEquals("1080p", DownloadQualityPolicy.apiQuality("1080p"))
