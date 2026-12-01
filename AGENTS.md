@@ -193,3 +193,20 @@ $ANDROID_HOME/emulator/emulator -avd flixvora33 -no-window -no-audio -no-boot-an
   `Movies/Flixvora` attempt fails without a storage permission) and the queue is
   `files/download_queue.json` via `run-as`.
 - Pass 15 findings (D-01…D-13, P-01…P-05): `bug-audit/15-downloads-and-player.md`.
+
+## v13.3 pass 16 — download completion fix (device-verified)
+
+- Launch is `com.flixvora.MainActivity` (`com.flixvora.app/com.flixvora.MainActivity`); the old
+  `com.flixvora.app.MainActivity` in notes is wrong and gives "Activity class does not exist".
+- The "downloaded 100%, then Failed" report reproduced as `SocketTimeoutException` inside
+  `fetchText` (media playlist). One timeout used to fail the whole task; playlist reads now retry,
+  segments retry 4×, 4xx short-circuits to a playlist refresh, and `IOException` re-queues the task
+  twice (`MAX_AUTO_RETRIES`) resuming from disk.
+- Container is decided by bytes, not by the playlist guess: `core/MediaSignature.kt`
+  (`MPEG_TS` sync every 188 B, ISO-BMFF box at offset 4, EBML magic). `.part` files carry no
+  extension now, so a wrong guess cannot orphan a finished file.
+- Resume writes a checkpoint (`safeOffset`, every 3 s) and truncates to it, otherwise a kill
+  between a write and its counter duplicated segments into the container.
+- Device test recipe: 1080p MovieBox episode (628 MB) + AniFam 720p (124 MB) complete; kill at
+  135 MB (`am force-stop`) then relaunch finishes at 625 MB. Watch `logcat -s DownloadService`
+  for `Saved … as ts (…)` / `Playlist refreshed` / `Network drop`.
