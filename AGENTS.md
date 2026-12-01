@@ -123,3 +123,57 @@ degrades to an explicit empty state instead of a fake row:
 
 Parsing rule kept from v12.9: untyped payloads go through `JsonDigger`, so an unknown schema
 degrades to "no rows", never a crash. Nothing above invents a price, a score or a title.
+
+## v13.3 pass 2 — build/test commands and where the findings live
+
+- Build: `./gradlew --offline assembleDebug` (JDK 21, offline works, ~1 min cold).
+- Tests: `./gradlew --offline testDebugUnitTest`; results in
+  `app/build/test-results/testDebugUnitTest/*.xml`. 27 classes, 142 tests, all green.
+- JDK: this machine has no `java` on PATH; export `JAVA_HOME` from the REA toolchain
+  (`/workspace/project/rea/tools/jdk/jdk-25*`) and `ANDROID_HOME=/workspace/android-sdk`
+  before running Gradle. There is no `/dev/kvm`; see "pass 6" below for the software-emulator
+  recipe that does work.
+- Pass 3 (casting, server readiness, read-time profile filtering): `bug-audit/10-pass3-findings.md`.
+- Pass 4 (P2 sweep — widget posters, search paging, catalog pool, Wi-Fi-parked downloads,
+  repeated deep links): `bug-audit/11-pass4-p2.md`.
+- Pass 5 (P3 polish — plurals, byte sizes, watch time, continue-watching order):
+  `bug-audit/12-pass5-p3.md`. Known gap: 42 toasts in the ViewModel are still hardcoded English.
+- Findings from the second audit pass: `bug-audit/09-pass2-findings.md` (N-01…N-16, each with
+  the evidence, the fix and the covering test). Pass 1 stays in `bug-audit/00-BUG-LIST.md`.
+- New pure-logic homes (all unit tested, no Android deps): `core/ProfileVisibility` (one rule
+  for every surface), `core/LruResponseCache` + `core/DiskResponseCache`, `core/PinPolicy`,
+  `core/DownloadMath`, `core/UpstreamErrorPolicy`, `core/ServerLifecycle`, `core/CastMediaPolicy`.
+- Rule of thumb for this repo: if a filter or a derived value is needed in more than one place,
+  put it in `core/` and test it there. The profile rule drifted in three copies and leaked
+  restricted titles into a Kids profile.
+
+## v13.3 pass 6 — running the app without KVM
+
+There is no `/dev/kvm`, so a Google-APIs image never finishes booting (`system_server` ANRs, black
+window). What works:
+
+```bash
+export ANDROID_HOME=/workspace/android-sdk
+export JAVA_HOME=/workspace/project/rea/tools/jdk/jdk-25.0.5.1+2
+$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "system-images;android-33;aosp_atd;x86_64"
+echo no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n flixvora33 \
+  -k "system-images;android-33;aosp_atd;x86_64" -d pixel_2
+# then append to ~/.android/avd/flixvora33.avd/config.ini:
+#   hw.lcd.width=720  hw.lcd.height=1280  hw.lcd.density=320
+#   hw.ramSize=2048   hw.cpu.ncore=4      hw.keyboard=yes
+$ANDROID_HOME/emulator/emulator -avd flixvora33 -no-window -no-audio -no-boot-anim \
+  -no-snapshot -accel off -gpu swiftshader_indirect -memory 2048 -cores 4
+```
+
+- AOSP ATD (`aosp_atd`) boots in ~5.5 min; the Google-APIs image does not boot at all here.
+- `screencap` returns black on this GPU path. Read screens with
+  `adb shell uiautomator dump /sdcard/u.xml && adb shell cat /sdcard/u.xml` — the text and
+  `content-desc` nodes are the reliable view, and a node missing from that tree is an a11y bug.
+- Kill the animations first: `settings put global {window,transition,animator}_duration_scale 0`,
+  `wm size 480x800`, `wm density 240`.
+- The app ANRs constantly on TCG. Check `/data/anr/anr_*` before believing it: if the main thread is
+  `Runnable` inside Compose frame work, it is the emulator. If it is parked in I/O or a lock, it is
+  the app.
+- `pm list features` on ATD has no `picture_in_picture` and the image has no launcher, so PiP and
+  widget rendering cannot be tested here. Everything else can.
+- Pass 6 findings (N-32…N-41): `bug-audit/13-device-pass-android13.md`.

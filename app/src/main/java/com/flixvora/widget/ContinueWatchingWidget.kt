@@ -13,10 +13,10 @@ import android.widget.RemoteViews
 import android.widget.Toast
 import com.flixvora.MainActivity
 import com.flixvora.R
+import com.flixvora.core.ImageSizing
 import com.flixvora.data.local.HistoryEntity
 import com.flixvora.data.local.MovieDatabase
 import kotlinx.coroutines.runBlocking
-import java.util.concurrent.ConcurrentHashMap
 
 /** "Continue watching" home-screen widget backed by the Room watch history. */
 class ContinueWatchingWidgetProvider : AppWidgetProvider() {
@@ -34,6 +34,9 @@ class ContinueWatchingWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    // The service-backed adapter is deprecated in favour of RemoteCollectionItems,
+    // which is a static list; these rows come from a live Room query.
+    @Suppress("DEPRECATION")
     private fun buildViews(context: Context): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_continue)
         val serviceIntent = Intent(context, ContinueWatchingWidgetService::class.java)
@@ -97,30 +100,85 @@ class QuickLaunchWidgetProvider : AppWidgetProvider() {
     }
 }
 
+/**
+ * Poster bitmaps for the widget rows.
+ *
+ * Rows are ~120x180dp, but posters used to be decoded at their stored size
+ * (1080x1620 is ~7 MB each) and kept forever in an unbounded map. Now they are
+ * downsampled to the row size and held in a small LRU.
+ */
 internal object WidgetPosters {
-    private val cache = ConcurrentHashMap<String, Bitmap>()
+    private const val MAX_ENTRIES = 24
+    private const val TARGET_WIDTH_PX = 240
+    private const val TARGET_HEIGHT_PX = 360
 
+    private val cache = object : LinkedHashMap<String, Bitmap>(MAX_ENTRIES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean =
+            size > MAX_ENTRIES
+    }
+
+    /** Cache-only read for the row builder: no network on the binder thread. */
+    @Synchronized
+    fun cached(url: String): Bitmap? = if (url.isBlank()) null else cache[url]
+
+    /** Fetches and downsamples one poster. Call off the main thread. */
     fun load(url: String): Bitmap? {
         if (url.isBlank()) return null
-        cache[url]?.let { return it }
+        cached(url)?.let { return it }
         val bitmap = runCatching {
             val request = okhttp3.Request.Builder()
                 .url(url)
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 13)")
                 .build()
             okhttp3.OkHttpClient.Builder()
-                .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
-                .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
                 .newCall(request)
                 .execute()
-                .use { response ->
-                    if (!response.isSuccessful) null
-                    else response.body?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                }
+                .use { response -> if (response.isSuccessful) response.body?.bytes()?.let(::decode) else null }
         }.getOrNull() ?: return null
-        cache[url] = bitmap
+        put(url, bitmap)
         return bitmap
+    }
+
+    private fun decode(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val sample = ImageSizing.sampleSizeFor(
+            sourceWidth = bounds.outWidth,
+            sourceHeight = bounds.outHeight,
+            targetWidth = TARGET_WIDTH_PX,
+            targetHeight = TARGET_HEIGHT_PX
+        )
+        return BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sample }
+        )
+    }
+
+    @Synchronized
+    fun put(url: String, bitmap: Bitmap) {
+        cache[url] = bitmap
+    }
+
+    /** Warms the cache for a batch of urls within a fixed budget. */
+    fun prefetch(urls: List<String>, budgetMs: Long = 3_000L) {
+        val deadline = System.currentTimeMillis() + budgetMs
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
+        try {
+            val tasks = urls.distinct().filter { cached(it) == null }.map { url ->
+                pool.submit { if (System.currentTimeMillis() < deadline) load(url) }
+            }
+            tasks.forEach { task ->
+                val left = deadline - System.currentTimeMillis()
+                if (left > 0) runCatching { task.get(left, java.util.concurrent.TimeUnit.MILLISECONDS) }
+            }
+        } finally {
+            pool.shutdownNow()
+        }
     }
 }
 

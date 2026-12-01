@@ -49,6 +49,7 @@ import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.state.HistoryRow
 import com.flixvora.ui.theme.LocalAccentTheme
 import java.util.concurrent.TimeUnit
+import com.flixvora.core.TextPlural
 
 @Composable
 fun FlixHistoryScreen(
@@ -90,7 +91,7 @@ fun FlixHistoryScreen(
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
         FlixScreenBar(
             title = "Watch history",
-            subtitle = "${rows.size} titles",
+            subtitle = TextPlural.count(rows.size, "title") + " in history",
             onBack = onBack,
             actions = {
                 if (rows.isNotEmpty()) {

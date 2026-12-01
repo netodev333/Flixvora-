@@ -1,5 +1,6 @@
 package com.flixvora.ui.screens
 
+import com.flixvora.core.MetaLine
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -232,7 +233,11 @@ fun TvLeanbackScreen(
                         )
                         Column(modifier = Modifier.padding(10.dp)) {
                             Text(item.title, color = if (isSelected) accent.primary else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("★ ${item.rating} · ${item.quality}", color = TextSecondary, fontSize = 11.sp)
+                            Text(
+                                MetaLine.join(MetaLine.rating(item.rating)?.let { "★ $it" }, item.quality),
+                                color = TextSecondary,
+                                fontSize = 11.sp
+                            )
                         }
                     }
                 }

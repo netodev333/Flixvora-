@@ -359,7 +359,7 @@ fun LiveTvScreen(
                         )
                     } else {
                         Text(
-                            "No programme schedule is published for this channel, so there is no guide grid to draw. Channel metadata and the live stream are real.",
+                            "This channel has no published schedule right now. The stream plays without a guide.",
                             color = TextSecondary,
                             fontSize = FlixType.caption
                         )

@@ -1,5 +1,6 @@
 package com.flixvora.ui.screens
 
+import com.flixvora.core.MetaLine
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -161,11 +162,11 @@ fun FlixRankScreen(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val meta = listOfNotNull(
-                                item.year.takeIf { it > 0 }?.toString(),
-                                item.rating.takeIf { it.isNotBlank() && it != "0" },
-                                item.duration.takeIf { it.isNotBlank() },
-                            ).joinToString(" · ")
+                            val meta = MetaLine.join(
+                                MetaLine.year(item.year),
+                                MetaLine.rating(item.rating),
+                                item.duration,
+                            )
                             if (meta.isNotBlank()) {
                                 Text(
                                     text = meta,

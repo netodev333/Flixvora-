@@ -34,6 +34,7 @@ class PreferencesManager(context: Context) {
         const val KEY_RECENT_SEARCHES = "recent_searches"
         const val KEY_TV_STREAMS = "tv_stream_urls"
         const val KEY_API_HOST = "api_host_override"
+        const val KEY_RESTRICTED_IDS = "restricted_title_ids"
         const val KEY_MEDIA_HOST = "media_host_override"
         const val KEY_STORAGE_WIFI_ONLY = "storage_wifi_only"
         const val KEY_STORAGE_AUTO_DELETE = "storage_auto_delete"
@@ -206,6 +207,15 @@ class PreferencesManager(context: Context) {
     var mediaHostOverride: String
         get() = prefs.getString(KEY_MEDIA_HOST, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_MEDIA_HOST, value.trim()).apply()
+
+    /**
+     * Ids the catalogue has ever flagged as adult. Kept across launches so the
+     * watchlist, history and downloads stay filtered for a Kids profile even
+     * when the title is no longer in the loaded feed.
+     */
+    var restrictedTitleIds: Set<String>
+        get() = prefs.getStringSet(KEY_RESTRICTED_IDS, emptySet()).orEmpty()
+        set(value) = prefs.edit().putStringSet(KEY_RESTRICTED_IDS, value).apply()
 
     /** channelId -> resolved stream URL, so tuning survives a process restart. */
     var tvStreamUrls: Map<String, String>

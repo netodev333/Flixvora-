@@ -2,8 +2,8 @@
   "versionName": "13.3",
   "versionCode": 82,
   "forceUpdate": false,
-  "changelog": "v13.3: music tab now opens an audio-first player with a real queue, background audio carries a lock-screen queue, Live TV has channel search, monogram logos and a guide refresh with now/next fallback, downloads run two at a time, and the update manifest publishes a relative APK path.",
+  "changelog": "v13.3 (rebuilt): live-TV tuning now keeps every catalogue mirror behind the cached URL, so a mirror that dies no longer blocks the channel; sports pages accept extension-less HLS links and send Referer/Origin; final audit of all 50 findings documented in bug-audit/14-final-audit.md.",
   "downloadUrl": "/flixvora/Flixvora.apk",
-  "sha256": "03b3ea6f7f1433d639fd10dcdeda9b2aae91db59e7890479aefec93b49a3a896",
-  "sizeBytes": 7005579
+  "sha256": "597adad84773c93099b7b54a99818c9b2c11edea646512adeca0285e618c9aa9",
+  "sizeBytes": 7088127
 }

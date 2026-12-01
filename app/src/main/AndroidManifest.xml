@@ -63,6 +63,19 @@
                 <data android:scheme="moviebox" />
                 <data android:scheme="flixvora" />
             </intent-filter>
+            <!-- Share links: https://flixvora.app/?title=<id> (see buildDeepLinkUrl).
+                 Verified app link: the fingerprints live in
+                 dist/flixvora/.well-known/assetlinks.json, which tools/assetlinks.sh
+                 regenerates and the site has to serve at /.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="flixvora.app" android:pathPrefix="/" />
+            </intent-filter>
+            <!-- Third-party catalogue hosts. We do not control them, so they can never
+                 pass verification; Android 12+ routes these to the browser unless the
+                 user picks Flixvora. Kept so that choice is still offered. -->
             <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -74,7 +87,6 @@
                 <data android:scheme="https" android:host="movie-box.tv" android:pathPrefix="/detail" />
                 <data android:scheme="https" android:host="moviebox.club" android:pathPrefix="/detail" />
                 <data android:scheme="https" android:host="themoviebox.org" android:pathPrefix="/detail" />
-                <data android:scheme="https" android:host="flixvora.app" android:pathPrefix="/" />
             </intent-filter>
         </activity>
 

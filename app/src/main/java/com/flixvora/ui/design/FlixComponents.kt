@@ -1,5 +1,9 @@
 package com.flixvora.ui.design
 
+import android.content.Context
+import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
+import com.flixvora.core.MetaLine
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,8 +37,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -153,7 +159,7 @@ fun FlixPosterCard(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = listOf(item.year.toString(), item.rating).filter { it.isNotBlank() }.joinToString(" · "),
+            text = MetaLine.join(MetaLine.year(item.year), item.rating),
             color = FlixColor.textTertiary,
             fontSize = FlixType.caption,
             maxLines = 1,
@@ -297,8 +303,10 @@ fun FlixHeroCarousel(
 ) {
     if (items.isEmpty()) return
     val pagerState = rememberPagerState(pageCount = { items.size })
-    LaunchedEffect(items.size) {
-        if (items.size > 1) {
+    val context = LocalContext.current
+    val autoAdvance = remember(context) { heroAutoAdvanceAllowed(context) }
+    LaunchedEffect(items.size, autoAdvance) {
+        if (items.size > 1 && autoAdvance) {
             while (true) {
                 delay(FlixMotion.heroAdvanceMs)
                 val next = (pagerState.currentPage + 1) % items.size
@@ -342,11 +350,11 @@ fun FlixHeroCarousel(
                     )
                     Spacer(Modifier.height(FlixDimen.s1))
                     Text(
-                        text = listOf(
-                            item.year.takeIf { it > 0 }?.toString(),
-                            item.rating.takeIf { it.isNotBlank() },
+                        text = MetaLine.join(
+                            MetaLine.year(item.year),
+                            item.rating,
                             item.genres.firstOrNull(),
-                        ).filterNotNull().joinToString(" · "),
+                        ),
                         color = FlixColor.textSecondary,
                         fontSize = FlixType.bodySm,
                         maxLines = 1,
@@ -445,4 +453,19 @@ fun FlixSkeletonRow(title: String? = null) {
             }
         }
     }
+}
+
+/**
+ * The carousel never reaches an idle frame while it rotates, and it keeps moving for
+ * users who asked the system to remove animations or who are running a screen reader.
+ */
+private fun heroAutoAdvanceAllowed(context: Context): Boolean {
+    val screenReaderOn =
+        (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager)?.isEnabled == true
+    val animatorScale = Settings.Global.getFloat(
+        context.contentResolver,
+        Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f
+    )
+    return !screenReaderOn && animatorScale > 0f
 }

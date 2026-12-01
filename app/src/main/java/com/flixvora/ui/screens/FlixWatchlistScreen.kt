@@ -44,6 +44,7 @@ import com.flixvora.ui.design.FlixPosterCard
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
+import com.flixvora.core.TextPlural
 
 @Composable
 fun FlixWatchlistScreen(
@@ -54,7 +55,7 @@ fun FlixWatchlistScreen(
     onBrowse: () -> Unit,
 ) {
     val accent = LocalAccentTheme.current
-    val saved = uiState.watchlistItems.ifEmpty {
+    val saved = uiState.safeWatchlistItems.ifEmpty {
         uiState.safeCatalog.filter { uiState.watchlist.contains(it.id) }
     }
     var gridView by remember { mutableStateOf(true) }
@@ -74,7 +75,7 @@ fun FlixWatchlistScreen(
                     fontWeight = FontWeight.ExtraBold,
                 )
                 Text(
-                    "${saved.size} titles saved",
+                    TextPlural.count(saved.size, "title") + " saved",
                     color = FlixColor.textTertiary,
                     fontSize = FlixType.caption,
                 )

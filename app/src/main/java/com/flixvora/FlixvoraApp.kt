@@ -19,11 +19,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
@@ -43,6 +46,7 @@ private enum class AppOverlay { NONE, SEARCH, HISTORY, REWARDS, SETTINGS, SHORTS
 fun FlixvoraApp(
     deepLinkTitleId: String? = null,
     deepLinkRoute: String? = null,
+    deepLinkSeq: Int = 0,
     onEnterPictureInPicture: () -> Unit = {},
     viewModel: FlixvoraViewModel = viewModel()
 ) {
@@ -50,7 +54,9 @@ fun FlixvoraApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var lastBackPress by remember { mutableStateOf(0L) }
-    var overlay by remember { mutableStateOf(AppOverlay.NONE) }
+    // Remembered across configuration changes: rotating while Settings or Shorts
+    // was open used to drop the user back on Home.
+    var overlay by rememberSaveable { mutableStateOf(AppOverlay.NONE) }
 
     // System back pops one layer (player, detail, filters, tab) before exiting.
     BackHandler {
@@ -68,13 +74,14 @@ fun FlixvoraApp(
         }
     }
 
-    LaunchedEffect(deepLinkTitleId) {
+    // The sequence makes a repeated link (same widget row tapped twice) fire again.
+    LaunchedEffect(deepLinkTitleId, deepLinkSeq) {
         if (!deepLinkTitleId.isNullOrBlank()) {
             viewModel.openDeepLinkedTitle(deepLinkTitleId)
         }
     }
 
-    LaunchedEffect(deepLinkRoute) {
+    LaunchedEffect(deepLinkRoute, deepLinkSeq) {
         when {
             deepLinkRoute == null -> Unit
             deepLinkRoute == "shorts" -> {
@@ -155,7 +162,13 @@ fun FlixvoraApp(
                                         Text(
                                             stringResource(tab.labelRes()),
                                             fontSize = 10.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            // A wrapped label changed the bar height mid-tap on
+                                            // large font scales; keep every tab one line.
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center
                                         )
                                     },
                                     colors = NavigationBarItemDefaults.colors(
@@ -185,6 +198,7 @@ fun FlixvoraApp(
                         onSearchSubmit = { viewModel.recordSearch(it) },
                         onClearRecent = { viewModel.clearRecentSearches() },
                         onLoadMore = { viewModel.loadMoreSearch() },
+                        onRefresh = { viewModel.refresh() },
                         onOpenTitle = { id ->
                             uiState.liveCatalog.firstOrNull { it.id == id }?.let { viewModel.openDetail(it) }
                             overlay = AppOverlay.NONE
@@ -240,7 +254,7 @@ fun FlixvoraApp(
                     )
 
                     overlay == AppOverlay.SHORTS -> FlixShortsScreen(
-                        clips = uiState.shorts,
+                        clips = uiState.safeShorts,
                         isLoading = uiState.shortsLoading,
                         error = uiState.shortsError,
                         onRetry = { viewModel.loadShorts(force = true) },
@@ -285,7 +299,7 @@ fun FlixvoraApp(
 
                     overlay == AppOverlay.RANK -> FlixRankScreen(
                         categories = uiState.rankCategories,
-                        items = uiState.rankItems,
+                        items = uiState.safeRankItems,
                         selectedType = uiState.rankCategoryType,
                         isLoading = uiState.rankLoading,
                         error = uiState.rankError,
@@ -328,7 +342,7 @@ fun FlixvoraApp(
 
                     uiState.browseTabId != null -> FlixBrowseScreen(
                         title = uiState.browseTitle,
-                        items = uiState.browseItems,
+                        items = uiState.safeBrowseItems,
                         isLoading = uiState.browseLoading,
                         hasMore = uiState.browseHasMore,
                         error = uiState.browseError,
@@ -388,8 +402,9 @@ fun FlixvoraApp(
                             onOpenSeasonInfo = { viewModel.loadSeasonInfo(it) },
                             shareUrl = viewModel.buildDeepLinkUrl(detail.id),
                             onBack = { viewModel.closeDetail() },
-                            recommendations = uiState.detailRecommendations,
+                            recommendations = uiState.safeDetailRecommendations,
                             downloadQualities = uiState.detailQualities,
+                            onRequestDownloadQualities = { viewModel.loadDownloadQualities(detail) },
                             onOpenRecommendation = { viewModel.openDetail(it) },
                             onPlay = { viewModel.playTitle(detail) },
                             onPlayEpisode = { seasonNum, ep -> viewModel.playEpisode(detail, seasonNum, ep) },
@@ -539,8 +554,12 @@ fun FlixvoraApp(
                 onAutoplayChange = { viewModel.setAutoplayNext(it) },
                 onPlayPreviousTrack = { viewModel.playPreviousMusicTrack() },
                 onPlayNextTrack = { viewModel.playNextMusicTrack() },
+                castActive = uiState.castActive,
+                onCastProgress = { position, duration -> viewModel.onCastProgress(position, duration) },
+                onCastSetPlaying = { playing -> viewModel.setCastPlaying(playing) },
+                onStopCast = { viewModel.stopCasting() },
                 queuePosition = uiState.musicQueueIndex,
-                queueSize = uiState.musicQueue.size
+                queueSize = uiState.safeMusicQueue.size
             )
         }
 
@@ -563,8 +582,11 @@ fun FlixvoraApp(
         if (uiState.showPinDialogFor != null) {
             PinLockDialog(
                 onVerify = { pin ->
+                    // Verification is async (PBKDF2); the dialog stays composed while
+                    // uiState.showPinDialogFor is set, so clearing the field is safe.
                     if (uiState.pendingRestrictedPlay != null) viewModel.verifyPinForPlayback(pin)
                     else viewModel.verifyPinAndUnlock(pin)
+                    true
                 },
                 onDismiss = { viewModel.dismissPinDialog() }
             )

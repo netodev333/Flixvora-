@@ -1,5 +1,6 @@
 package com.flixvora.ui.screens
 
+import com.flixvora.core.MetaLine
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,6 +66,8 @@ import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
+import com.flixvora.core.ByteSize
+import com.flixvora.core.TextPlural
 
 private const val STORAGE_BUDGET_MB = 8192
 
@@ -81,10 +84,10 @@ fun FlixDownloadsScreen(
     var tab by remember { mutableStateOf(0) }
     var selected by remember { mutableStateOf(setOf<String>()) }
 
-    val downloading = uiState.downloads.filter { it.status != DownloadStatus.COMPLETED }
-    val completed = uiState.downloads.filter { it.status == DownloadStatus.COMPLETED }
+    val downloading = uiState.safeDownloads.filter { it.status != DownloadStatus.COMPLETED }
+    val completed = uiState.safeDownloads.filter { it.status == DownloadStatus.COMPLETED }
     val visible = if (tab == 0) downloading else completed.sortedWith(compareBy({ it.title }, { it.subtitle }))
-    val usedMb = uiState.downloads.sumOf { task ->
+    val usedMb = uiState.safeDownloads.sumOf { task ->
         if (task.status == DownloadStatus.COMPLETED) task.sizeMb else task.sizeMb * task.progress / 100
     }
     val usedFraction = (usedMb.toFloat() / STORAGE_BUDGET_MB).coerceIn(0f, 1f)
@@ -136,7 +139,7 @@ fun FlixDownloadsScreen(
                     )
                     TextButton(onClick = {
                         selected.forEach { id ->
-                            val task = uiState.downloads.firstOrNull { it.id == id }
+                            val task = uiState.safeDownloads.firstOrNull { it.id == id }
                             if (task?.status != DownloadStatus.PAUSED) onToggleTaskStatus(id)
                         }
                         selected = emptySet()
@@ -275,9 +278,10 @@ fun FlixDownloadsScreen(
                             )
                             Text(
                                 if (seriesTasks.size > 1) {
-                                    "${seriesTasks.size} episodes · ${seriesTasks.sumOf { it.sizeMb }} MB"
+                                    TextPlural.count(seriesTasks.size, "episode") +
+                                        " · " + ByteSize.fromMb(seriesTasks.sumOf { it.sizeMb })
                                 } else {
-                                    "${task.sizeMb} MB"
+                                    ByteSize.fromMb(task.sizeMb)
                                 },
                                 color = FlixColor.textTertiary,
                                 fontSize = FlixType.caption,
@@ -312,7 +316,8 @@ fun FlixDownloadsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "${uiState.downloads.size} tasks · ${uiState.downloads.sumOf { it.sizeMb }} MB reserved",
+                        TextPlural.count(uiState.safeDownloads.size, "task") + " · " +
+                            ByteSize.fromMb(uiState.safeDownloads.sumOf { it.sizeMb }) + " reserved",
                         color = FlixColor.textTertiary,
                         fontSize = FlixType.caption,
                         modifier = Modifier.weight(1f),
@@ -437,7 +442,7 @@ private fun DownloadCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                listOf(task.quality, "${task.sizeMb} MB").filter { it.isNotBlank() }.joinToString(" · "),
+                MetaLine.join(task.quality, ByteSize.fromMbOrNull(task.sizeMb)),
                 color = FlixColor.textTertiary,
                 fontSize = FlixType.caption,
                 maxLines = 1,

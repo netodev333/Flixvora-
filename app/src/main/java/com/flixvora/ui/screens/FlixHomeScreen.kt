@@ -58,6 +58,8 @@ import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
+import com.flixvora.core.TextPlural
+import com.flixvora.core.ContinueWatchingOrder
 
 private val HOME_CATEGORIES = listOf("Trending", "Movies", "TV Shows", "Anime", "Asian")
 
@@ -79,10 +81,16 @@ fun FlixHomeScreen(
     onRetryCategory: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
-    val catalog = if (uiState.searchQuery.isNotBlank()) uiState.searchResults else uiState.safeCatalog
+    val catalog = if (uiState.searchQuery.isNotBlank()) uiState.safeSearchResults else uiState.safeCatalog
     val hero = remember(catalog) { catalog.take(5) }
-    val continueWatching = remember(catalog) {
-        catalog.filter { (it.continueProgress ?: 0) > 0 }.sortedByDescending { it.continueProgress }
+    val continueWatching = remember(catalog, uiState.historyRows) {
+        // Recency, not percent: the title watched an hour ago belongs first.
+        ContinueWatchingOrder.byRecency(
+            items = catalog.filter { (it.continueProgress ?: 0) > 0 },
+            recencyIds = uiState.historyRows.sortedByDescending { it.updatedAt }.map { it.subjectId },
+            idOf = { it.id },
+            progressOf = { it.continueProgress }
+        )
     }
     val trending = remember(catalog) {
         catalog.sortedByDescending { it.rank ?: Int.MAX_VALUE }.take(20)
@@ -234,7 +242,7 @@ fun FlixHomeScreen(
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f),
                                 )
-                                if (uiState.categoryItems.isNotEmpty()) {
+                                if (uiState.safeCategoryItems.isNotEmpty()) {
                                     Text(
                                         text = "See all",
                                         color = accent.primary,
@@ -260,11 +268,11 @@ fun FlixHomeScreen(
                             }
                         }
                         when {
-                            uiState.categoryLoading && uiState.categoryItems.isEmpty() -> item("category_loading") {
+                            uiState.categoryLoading && uiState.safeCategoryItems.isEmpty() -> item("category_loading") {
                                 FlixSkeletonRow(uiState.selectedCategory)
                             }
 
-                            uiState.categoryItems.isEmpty() -> item("category_empty") {
+                            uiState.safeCategoryItems.isEmpty() -> item("category_empty") {
                                 FlixStateMessage(
                                     title = "No ${uiState.selectedCategory} titles",
                                     message = uiState.categoryError
@@ -277,8 +285,8 @@ fun FlixHomeScreen(
 
                             else -> item("category_row") {
                                 FlixMediaRow(
-                                    title = "${uiState.selectedCategory} · ${uiState.categoryItems.size}",
-                                    items = uiState.categoryItems,
+                                    title = "${uiState.selectedCategory} · ${uiState.safeCategoryItems.size}",
+                                    items = uiState.safeCategoryItems,
                                     onItem = onOpenDetail,
                                 )
                             }
@@ -330,7 +338,7 @@ fun FlixHomeScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "${catalog.size} titles in catalogue",
+                                text = TextPlural.count(catalog.size, "title") + " in catalogue",
                                 color = FlixColor.textTertiary,
                                 fontSize = FlixType.caption,
                             )

@@ -7,6 +7,10 @@
     <string name="nav_downloads">डाउनलोड</string>
     <string name="nav_me">मैं</string>
 
+    <string name="widget_sport_title">खेल कार्यक्रम</string>
+    <string name="widget_sport_empty">आज के मैच देखने के लिए खेल खोलें।</string>
+    <string name="widget_trending_title">अभी ट्रेंडिंग</string>
+    <string name="widget_trending_empty">ट्रेंडिंग फ़ीड लोड करने के लिए शॉर्ट्स खोलें।</string>
     <string name="widget_continue_title">देखना जारी रखें</string>
     <string name="widget_continue_empty">कोई टाइटल चलाएँ, वह यहाँ दिखेगा।</string>
     <string name="widget_shorts">शॉर्ट्स</string>

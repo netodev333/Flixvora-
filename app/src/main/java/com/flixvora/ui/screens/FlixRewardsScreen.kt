@@ -36,6 +36,7 @@ import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
 import java.util.Calendar
+import com.flixvora.core.DurationText
 
 private const val POINTS_PER_MINUTE = 10
 private const val DAILY_GOAL_MINUTES = 30
@@ -112,7 +113,7 @@ fun FlixRewardsScreen(
                 Spacer(Modifier.height(FlixDimen.s2))
                 Text(
                     text = if (totalMinutes >= nextLevelMinutes) {
-                        "$totalMinutes min watched so far"
+                        "${DurationText.fromMinutes(totalMinutes.toLong())} watched so far"
                     } else {
                         "${nextLevelMinutes - totalMinutes} min more to the next level"
                     },
@@ -228,7 +229,7 @@ fun FlixRewardsScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            "${row.watchedMs / 60_000L} min watched",
+                            "${DurationText.fromMinutes(row.watchedMs / 60_000L)} watched",
                             color = FlixColor.textTertiary,
                             fontSize = FlixType.micro,
                         )

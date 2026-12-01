@@ -5,6 +5,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -70,23 +72,24 @@ import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.FlixvoraAccentTheme
 import com.flixvora.ui.theme.LocalAccentTheme
 import kotlin.math.roundToInt
+import com.flixvora.core.ByteSize
+import com.flixvora.core.TextPlural
 
 private val QUALITY_OPTIONS = listOf("Auto", "480p", "720p", "1080p")
 private val DOWNLOAD_QUALITY_OPTIONS = listOf("Low", "Medium", "Highest")
 private val SUBTITLE_LANGUAGES = listOf("English", "Hindi", "Arabic", "Spanish", "French", "Portuguese")
 
 /** Display name to BCP-47 tag; an empty tag follows the device language. */
+// Only locales that actually ship a values-* folder belong here: the picker used
+// to offer Arabic, Spanish, French and Portuguese, which silently rendered
+// English because no translations existed.
 private val SUPPORTED_LANGUAGES = listOf(
     "System default" to "",
     "English" to "en",
     "हिन्दी (Hindi)" to "hi",
-    "العربية (Arabic)" to "ar",
-    "Español (Spanish)" to "es",
-    "Français (French)" to "fr",
-    "Português (Portuguese)" to "pt",
 )
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FlixSettingsScreen(
     uiState: FlixvoraUiState,
@@ -225,7 +228,8 @@ fun FlixSettingsScreen(
                     Column(Modifier.weight(1f)) {
                         Text("Cache", color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
                         Text(
-                            "${uiState.cacheSizeMb} MB used · ${uiState.downloads.sumOf { it.sizeMb }} MB downloads",
+                            ByteSize.fromMb(uiState.cacheSizeMb) + " used · " +
+                                ByteSize.fromMb(uiState.safeDownloads.sumOf { it.sizeMb }) + " downloads",
                             color = FlixColor.textTertiary,
                             fontSize = FlixType.caption,
                         )
@@ -300,7 +304,11 @@ fun FlixSettingsScreen(
 
         item("appearance") {
             SettingsSection("Appearance") {
-                Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                // A plain Row clipped the last accents on narrow screens; chips wrap.
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                    verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                ) {
                     FlixvoraAccentTheme.entries.forEach { theme ->
                         val selected = uiState.accentTheme == theme
                         Row(
@@ -345,6 +353,9 @@ fun FlixSettingsScreen(
                 )
                 SettingsChoiceRow(
                     title = "App language",
+                    // The picker lists only locales with a values-* folder, and says so:
+                    // offering Arabic or Portuguese used to render plain English.
+                    subtitle = "Hindi translates the app's own labels. Titles keep their original language.",
                     value = SUPPORTED_LANGUAGES.firstOrNull { it.second == uiState.appLanguage }?.first
                         ?: "System default",
                     options = SUPPORTED_LANGUAGES.map { it.first },
@@ -368,7 +379,7 @@ fun FlixSettingsScreen(
                 SettingsActionRow(
                     title = "Downloads",
                     subtitle = "Offline files and queue metadata",
-                    value = "${uiState.downloads.size} tasks",
+                    value = TextPlural.count(uiState.safeDownloads.size, "task"),
                     actionLabel = "Clear",
                     onAction = onClearDownloads,
                 )
@@ -603,10 +614,14 @@ private fun SettingsChoiceRow(
     value: String,
     options: List<String>,
     onSelect: (String) -> Unit,
+    subtitle: String? = null,
 ) {
     val accent = LocalAccentTheme.current
     Column(Modifier.fillMaxWidth().padding(vertical = FlixDimen.s2)) {
         Text(title, color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
+        if (subtitle != null) {
+            Text(subtitle, color = FlixColor.textSecondary, fontSize = FlixType.caption)
+        }
         Spacer(Modifier.height(FlixDimen.s2))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

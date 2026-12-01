@@ -1,5 +1,6 @@
 package com.flixvora
 
+import com.flixvora.core.DeepLinkParser
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.net.Uri
@@ -15,13 +16,17 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.flixvora.data.network.LocalMovieBoxServer
 
 class MainActivity : AppCompatActivity() {
 
     private var deepLinkTitleId by mutableStateOf<String?>(null)
     private var deepLinkRoute by mutableStateOf<String?>(null)
-    private var localServer: LocalMovieBoxServer? = null
+
+    /**
+     * Bumped for every intent. A repeat tap on the same widget row set the same
+     * id again, Compose saw no state change and the app stayed where it was.
+     */
+    private var deepLinkSeq by mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,13 +39,10 @@ class MainActivity : AppCompatActivity() {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 9101)
         }
 
-        try {
-            com.google.android.gms.cast.framework.CastContext.getSharedInstance(this)
-        } catch (_: Exception) {}
-
-        // Background server for MovieBox API
-        localServer = LocalMovieBoxServer(applicationContext, 3000)
-        localServer?.start()
+        // The catalogue proxy belongs to the Application (see FlixvoraApplication):
+        // owning it here meant every rotation cancelled in-flight requests and
+        // minted a new LAN token.
+        com.flixvora.cast.CastController.attach(this)
 
         // Resume pending downloads
         try {
@@ -51,11 +53,13 @@ class MainActivity : AppCompatActivity() {
         applySystemBars()
         deepLinkTitleId = extractTitleId(intent?.data)
         deepLinkRoute = extractRoute(intent?.data)
+        deepLinkSeq = 1
 
         setContent {
             FlixvoraApp(
                 deepLinkTitleId = deepLinkTitleId,
                 deepLinkRoute = deepLinkRoute,
+                deepLinkSeq = deepLinkSeq,
                 onEnterPictureInPicture = { enterPip() }
             )
         }
@@ -66,26 +70,17 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         extractTitleId(intent.data)?.let { deepLinkTitleId = it }
         extractRoute(intent.data)?.let { deepLinkRoute = it }
+        deepLinkSeq++
     }
 
     /** Widget and shortcut entry points: flixvora://shorts, flixvora://browse?tab=4&label=Music … */
-    private fun extractRoute(uri: Uri?): String? {
-        if (uri == null || !uri.scheme.equals("flixvora", true)) return null
-        val host = uri.host?.lowercase() ?: return null
-        return when (host) {
-            "browse" -> "browse:${uri.getQueryParameter("tab") ?: "4"}:${uri.getQueryParameter("label") ?: "Music"}"
-            "detail" -> null
-            else -> host
-        }
-    }
+    private fun extractRoute(uri: Uri?): String? =
+        DeepLinkParser.route(uri?.scheme, uri?.host) { key -> uri?.getQueryParameter(key) }
 
-    private fun extractTitleId(uri: Uri?): String? {
-        if (uri == null) return null
-        return uri.getQueryParameter("title") 
-            ?: uri.getQueryParameter("id") 
-            ?: uri.getQueryParameter("subjectId") 
-            ?: uri.lastPathSegment
-    }
+    private fun extractTitleId(uri: Uri?): String? =
+        DeepLinkParser.titleId(uri?.host, uri?.pathSegments.orEmpty()) { key ->
+            uri?.getQueryParameter(key)
+        }
 
     private fun enterPip() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -131,8 +126,4 @@ class MainActivity : AppCompatActivity() {
         applySystemBars()
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        localServer?.stop()
-    }
 }

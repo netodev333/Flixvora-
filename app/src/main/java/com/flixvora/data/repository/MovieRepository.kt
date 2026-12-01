@@ -1,5 +1,6 @@
 package com.flixvora.data.repository
 
+import com.flixvora.core.SportStreamCandidates
 import com.flixvora.data.local.FavoriteEntity
 import com.flixvora.data.local.HistoryEntity
 import com.flixvora.data.local.MovieDao
@@ -287,7 +288,8 @@ class MovieRepository(
     suspend fun getAnimeRails(): List<CategorySection> = withContext(Dispatchers.IO) {
         val cached = memoryAnimeRails
         if (cached.isNotEmpty()) return@withContext cached.filterAdultSections()
-        val home = runCatching { retryWithBackoff { aniFamApi.getHome() } }.getOrNull()
+        val homeResult = runCatching { retryWithBackoff { aniFamApi.getHome() } }
+        val home = homeResult.getOrNull()
         val rails = mutableListOf<CategorySection>()
         if (home != null) {
             if (home.trending.isNotEmpty()) {
@@ -322,7 +324,17 @@ class MovieRepository(
             memoryAnimeRails.clear()
             memoryAnimeRails.addAll(rails)
         }
-        rails.filterAdultSections()
+        val visible = rails.filterAdultSections()
+        android.util.Log.i(
+            "MovieRepository",
+            "anime rails: homeOk=${homeResult.isSuccess} built=${rails.size} visible=${visible.size} items=${visible.sumOf { it.items.size }}"
+        )
+        if (visible.isEmpty()) {
+            // Nothing came back and both endpoints failed with a reason the caller never used
+            // to see: the home screen reported "no titles" instead of the real cause.
+            homeResult.exceptionOrNull()?.let { throw it }
+        }
+        visible
     }
 
     /** Real AniFam rows for when /app/home is unavailable or empty. */
@@ -562,25 +574,31 @@ class MovieRepository(
     /**
      * Fetches ALL episodes for an AniFam anime by walking through every page.
      * The API may return paginated results (last_page > 1); this collects them all.
+     *
+     * The live API ignores `page` for some titles (288 episodes answered identically for
+     * pages 1..3), so a full page is only treated as "more to come" while the response
+     * actually advertises a last page, or while paging still yields unseen episodes.
      */
     private suspend fun fetchAllAniFamEpisodes(numId: Int): List<com.flixvora.data.model.AniFamEpisodeItem> {
         val allEpisodes = mutableListOf<com.flixvora.data.model.AniFamEpisodeItem>()
+        val seenIds = HashSet<Int>()
         try {
             var page = 1
             while (true) {
                 val response = aniFamApi.getEpisodes(numId, page)
-                allEpisodes.addAll(response.data)
-                // If the API signals pagination via last_page/current_page, use that.
-                // Otherwise fall back: if the page had data and we got a full page (~100),
-                // try fetching the next page until we get an empty response.
-                val hasNext = when {
-                    response.last_page != null -> page < (response.last_page ?: 1)
-                    response.data.size >= 100 -> true  // assume paginated at 100
-                    else -> false
+                var added = 0
+                response.data.forEach { ep ->
+                    if (seenIds.add(ep.id)) {
+                        allEpisodes.add(ep)
+                        added++
+                    }
                 }
+                val lastPage = response.last_page
+                // AniFam ignores `page` and repeats the same 288-item payload, so a page that
+                // adds nothing new is the end even when `last_page` claims otherwise.
+                val hasNext = added > 0 && (lastPage?.let { page < it } ?: (response.data.isNotEmpty() && page < 50))
                 if (!hasNext) break
                 page++
-                if (page > 50) break  // safety cap: never fetch more than 50 pages
             }
         } catch (e: Exception) {
             android.util.Log.w("MovieRepository", "fetchAllAniFamEpisodes failed for $numId: ${e.message}")
@@ -664,6 +682,9 @@ class MovieRepository(
                 saveDetailToDisk(subjectId, movieSubject)
                 movieSubject
             } catch (e: Exception) {
+                // Returning null silently made a broken detail call look like a title
+                // that simply has no episodes (F-17).
+                android.util.Log.w("MovieRepository", "AniFam detail failed for $subjectId: ${e.javaClass.simpleName}: ${e.message}")
                 null
             }
         } else {
@@ -1504,6 +1525,8 @@ class MovieRepository(
             val request = okhttp3.Request.Builder()
                 .url(url)
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 13)")
+                .header("Referer", "https://www.moviebox.ph/")
+                .header("Origin", "https://www.moviebox.ph")
                 .build()
             okhttp3.OkHttpClient.Builder()
                 .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
@@ -1517,17 +1540,12 @@ class MovieRepository(
             lastPlayError = "sport page unreachable"
             return@withContext emptyList()
         }
-        val unescaped = body.replace("\\/", "/")
-        val urls = Regex("https?://[^\\s\"']+?\\.(m3u8|mp4|flv)(\\?[^\\s\"']*)?")
-            .findAll(unescaped)
-            .map { it.value }
-            .distinct()
-            .toList()
+        val urls = SportStreamCandidates.candidates(body)
         if (urls.isEmpty()) {
             lastPlayError = "sport page carried no media URL"
             return@withContext emptyList()
         }
-        urls.sortedByDescending { if (it.contains(".m3u8", true)) 1 else 0 }
+        urls
     }
 
     fun clearCaches() {

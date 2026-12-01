@@ -15,6 +15,10 @@ Nothing in this folder fixes anything. It only records what is broken, where, an
 | `05-network-and-proxy.md` | On-device proxy, signing, caching, hardcoded hosts |
 | `06-runtime-environment.md` | What was and was not testable here (emulator + region limits) |
 | `07-device-test-plan.md` | Exact taps to run on your phone so each item can be confirmed |
+| `09-pass2-findings.md` | Second pass (13.3): 16 findings, each with the fix and the test that covers it |
+| `12-pass5-p3.md` | Fifth pass (13.3): P3 copy/format — "1 titles", "4096 MB", "600 min watched", and Continue Watching ordered by percent instead of recency |
+| `11-pass4-p2.md` | Fourth pass (13.3): the P2 band — widget poster memory, a search paging deadlock, an unbounded catalog pool, downloads stuck on "Waiting for Wi-Fi", repeated deep links ignored |
+| `10-pass3-findings.md` | Third pass (13.3): the P1 items pass 2 called fixed but only half-fixed — casting, cold-start proxy race, read-time profile filtering — plus what is still unverified at runtime |
 
 ## Scope
 

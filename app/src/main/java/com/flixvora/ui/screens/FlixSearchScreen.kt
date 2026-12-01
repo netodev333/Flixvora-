@@ -46,9 +46,11 @@ import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixPosterCard
 import com.flixvora.ui.design.FlixScreenBar
+import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
+import com.flixvora.core.TextPlural
 
 @Composable
 fun FlixSearchScreen(
@@ -59,17 +61,18 @@ fun FlixSearchScreen(
     onOpenTitle: (String) -> Unit,
     onBack: () -> Unit,
     onLoadMore: () -> Unit = {},
+    onRefresh: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val keyboard = LocalSoftwareKeyboardController.current
     val query = uiState.searchQuery
-    val results = uiState.searchResults
+    val results = uiState.safeSearchResults
     val trending = uiState.safeCatalog
         .sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
         .take(12)
 
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
-        FlixScreenBar(title = "Search", subtitle = "${uiState.safeCatalog.size} titles in catalogue", onBack = onBack)
+        FlixScreenBar(title = "Search", subtitle = TextPlural.count(uiState.safeCatalog.size, "title") + " in catalogue", onBack = onBack)
 
         OutlinedTextField(
             value = query,
@@ -159,10 +162,19 @@ fun FlixSearchScreen(
                     modifier = Modifier.padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2),
                 )
                 if (trending.isEmpty()) {
-                    Text(
-                        "Catalogue is still loading",
-                        color = FlixColor.textSecondary,
-                        fontSize = FlixType.bodySm,
+                    // Search used to print "still loading" forever; the same empty catalogue
+                    // is reported by Home with its real reason and a retry.
+                    FlixStateMessage(
+                        title = when {
+                            uiState.loadError != null -> "Could not load the catalogue"
+                            uiState.isLoading -> "Loading the catalogue"
+                            else -> "Nothing here yet"
+                        },
+                        message = uiState.loadError
+                            ?: if (uiState.isLoading) "Popular titles appear as soon as the catalogue answers."
+                            else "The catalogue is empty. Pull to refresh or check your connection.",
+                        actionLabel = if (uiState.isLoading) null else "Retry",
+                        onAction = onRefresh,
                         modifier = Modifier.padding(horizontal = FlixDimen.screenPadding),
                     )
                 } else {

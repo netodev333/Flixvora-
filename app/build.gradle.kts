@@ -166,6 +166,15 @@ dependencies {
   implementation("com.google.android.gms:play-services-cast-framework:21.4.0")
   implementation("androidx.mediarouter:mediarouter:1.7.0")
 
+  constraints {
+    // cast-framework 21.4.0 pins play-services-base 18.0.1 / basement 18.0.0. Those builds
+    // construct a FLAG_MUTABLE PendingIntent in GoogleApiAvailability and kill the process on
+    // targetSdk 34+ devices without working Play Services (bug-audit F-10).
+    implementation("com.google.android.gms:play-services-base:18.11.1") {
+      because("18.0.1 builds a mutable PendingIntent and crashes the app on targetSdk 34")
+    }
+  }
+
   testImplementation("junit:junit:4.13.2")
   testImplementation(libs.converter.moshi)
   testImplementation(libs.okhttp)

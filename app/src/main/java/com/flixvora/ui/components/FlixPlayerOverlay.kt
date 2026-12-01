@@ -1,5 +1,9 @@
 package com.flixvora.ui.components
 
+import android.content.Context
+import android.view.accessibility.AccessibilityManager
+
+import com.flixvora.core.PlayerControls
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -78,6 +82,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -147,6 +154,12 @@ fun FlixPlayerOverlay(
     onMinimizeToAudio: () -> Unit = {},
     onPlayPreviousTrack: () -> Unit = {},
     onPlayNextTrack: () -> Unit = {},
+    /** True while a Cast receiver is connected; the phone must stay silent then. */
+    castActive: Boolean = false,
+    /** Reports the phone's position so a later cast starts where the viewer is. */
+    onCastProgress: (Long, Long) -> Unit = { _, _ -> },
+    onCastSetPlaying: (Boolean) -> Unit = {},
+    onStopCast: () -> Unit = {},
     queuePosition: Int = -1,
     queueSize: Int = 0,
 ) {
@@ -164,6 +177,11 @@ fun FlixPlayerOverlay(
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var controlsVisible by remember { mutableStateOf(true) }
+    // A screen reader cannot reach controls that auto-hide after three seconds.
+    val accessibilityOn = remember(context) {
+        (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager)
+            ?.isEnabled == true
+    }
     var locked by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableIntStateOf(0) }
     var dragging by remember { mutableStateOf(false) }
@@ -175,6 +193,9 @@ fun FlixPlayerOverlay(
     }
     var autoplayNext by remember(autoplayEnabled) { mutableStateOf(autoplayEnabled) }
     var showSheet by remember { mutableStateOf(false) }
+    // The receiver's own play state is not reported back, so the button tracks
+    // what this screen last asked for instead of pretending to know.
+    var castPaused by remember { mutableStateOf(false) }
     var sheetTab by remember { mutableStateOf(SheetTab.EPISODES) }
     var sheetSeason by remember(session.season) { mutableIntStateOf(session.season) }
     var audioTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
@@ -232,7 +253,8 @@ fun FlixPlayerOverlay(
                 }
                 setMediaItem(itemBuilder.build())
                 prepare()
-                playWhenReady = true
+                // The receiver is playing; starting the phone too gave double audio.
+                playWhenReady = !castActive
             }
     }
 
@@ -274,7 +296,13 @@ fun FlixPlayerOverlay(
         val listener = object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
                 if (!onPlayerError()) {
-                    error = e.message ?: "Playback failed"
+                    error = when (e.errorCode) {
+                        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                            "This stream is unavailable right now. Retry, or pick another channel or source."
+                        else -> e.message ?: "Playback failed"
+                    }
                     buffering = false
                 }
             }
@@ -310,6 +338,23 @@ fun FlixPlayerOverlay(
         player.setPlaybackSpeed(speed)
     }
 
+    LaunchedEffect(player, castActive) {
+        if (castActive) {
+            player.pause()
+        } else if (!player.isPlaying && error == null) {
+            player.play()
+        }
+    }
+
+    // Keeps the cast start position in step with the phone, so picking a device
+    // mid-film resumes on the TV instead of restarting from zero.
+    LaunchedEffect(player) {
+        while (true) {
+            onCastProgress(player.currentPosition.coerceAtLeast(0L), player.duration.coerceAtLeast(0L))
+            delay(2000)
+        }
+    }
+
     LaunchedEffect(showResumeNotice) {
         if (showResumeNotice) {
             delay(8000)
@@ -343,8 +388,8 @@ fun FlixPlayerOverlay(
         }
     }
 
-    LaunchedEffect(controlsVisible, interactionTick, isPlaying) {
-        if (controlsVisible && isPlaying) {
+    LaunchedEffect(controlsVisible, interactionTick, isPlaying, accessibilityOn) {
+        if (controlsVisible && PlayerControls.autoHide(isPlaying, accessibilityOn)) {
             delay(CONTROLS_TIMEOUT_MS)
             controlsVisible = false
         }
@@ -358,7 +403,7 @@ fun FlixPlayerOverlay(
         }
     }
 
-    val showControls = controlsVisible || !isPlaying
+    val showControls = PlayerControls.visible(controlsVisible, isPlaying, accessibilityOn)
     val remainingMs = (durationMs - positionMs).coerceAtLeast(0)
     val showNextCard = nextEpisode != null &&
         durationMs > 0 &&
@@ -368,30 +413,16 @@ fun FlixPlayerOverlay(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(locked) {
-                detectTapGestures(
-                    onTap = {
-                        if (!locked) {
-                            controlsVisible = !controlsVisible
-                            interactionTick++
-                        }
-                    },
-                    onDoubleTap = { offset ->
-                        if (locked) return@detectTapGestures
-                        val seekBy = if (offset.x < size.width / 2) -SEEK_STEP_MS else SEEK_STEP_MS
-                        player.seekTo((player.currentPosition + seekBy).coerceAtLeast(0))
+            .semantics {
+                if (!showControls) {
+                    contentDescription = "Playing ${session.title}. Double tap to show controls"
+                    onClick(label = "Show player controls") {
                         controlsVisible = true
                         interactionTick++
-                    },
-                    onLongPress = {
-                        if (locked) return@detectTapGestures
-                        boosting = true
-                        player.setPlaybackSpeed(BOOST_SPEED)
-                        controlsVisible = true
-                        interactionTick++
-                    },
-                )
-            },
+                        true
+                    }
+                }
+            }
     ) {
         if (audioOnly) {
             Box(
@@ -498,7 +529,10 @@ fun FlixPlayerOverlay(
                                 modifier = Modifier.size(30.dp),
                             )
                         }
-                        IconButton(onClick = { player.seekTo((player.currentPosition - 15_000L).coerceAtLeast(0)) }) {
+                        IconButton(
+                            onClick = { player.seekTo((player.currentPosition - 15_000L).coerceAtLeast(0)) },
+                            modifier = Modifier.semantics { contentDescription = "Rewind 15 seconds" },
+                        ) {
                             Text("-15s", color = Color.White, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
                         }
                         IconButton(
@@ -517,7 +551,10 @@ fun FlixPlayerOverlay(
                                 modifier = Modifier.size(32.dp),
                             )
                         }
-                        IconButton(onClick = { player.seekTo(player.currentPosition + 15_000L) }) {
+                        IconButton(
+                            onClick = { player.seekTo(player.currentPosition + 15_000L) },
+                            modifier = Modifier.semantics { contentDescription = "Forward 15 seconds" },
+                        ) {
                             Text("+15s", color = Color.White, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
                         }
                         IconButton(
@@ -600,6 +637,37 @@ fun FlixPlayerOverlay(
                 view.subtitleView?.setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, subtitleSizeSp.toFloat())
             },
             modifier = Modifier.fillMaxSize(),
+        )
+
+        // The PlayerView interop view is hit before its parent, so a gesture handler on the
+        // parent Box never sees the tap. This layer sits above the video and below the controls.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(locked) {
+                    detectTapGestures(
+                        onTap = {
+                            if (!locked) {
+                                controlsVisible = !controlsVisible
+                                interactionTick++
+                            }
+                        },
+                        onDoubleTap = { offset ->
+                            if (locked) return@detectTapGestures
+                            val seekBy = if (offset.x < size.width / 2) -SEEK_STEP_MS else SEEK_STEP_MS
+                            player.seekTo((player.currentPosition + seekBy).coerceAtLeast(0))
+                            controlsVisible = true
+                            interactionTick++
+                        },
+                        onLongPress = {
+                            if (locked) return@detectTapGestures
+                            boosting = true
+                            player.setPlaybackSpeed(BOOST_SPEED)
+                            controlsVisible = true
+                            interactionTick++
+                        },
+                    )
+                },
         )
 
         if (buffering && error == null) {
@@ -707,12 +775,54 @@ fun FlixPlayerOverlay(
                     }
                 }
 
-                Row(
+                if (castActive) {
+                    Column(
+                        Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            "Playing on TV",
+                            color = FlixColor.textPrimary,
+                            fontSize = FlixType.bodyMd,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(FlixDimen.s3))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(FlixDimen.s6),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircleControl(size = 64.dp, filled = true, onClick = {
+                                castPaused = !castPaused
+                                onCastSetPlaying(!castPaused)
+                            }) {
+                                Icon(
+                                    imageVector = if (castPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                    contentDescription = if (castPaused) "Play on TV" else "Pause on TV",
+                                    tint = accent.onPrimary,
+                                    modifier = Modifier.size(30.dp),
+                                )
+                            }
+                            CircleControl(onClick = onStopCast) {
+                                Icon(
+                                    Icons.Filled.Tv,
+                                    contentDescription = "Stop casting",
+                                    tint = FlixColor.textPrimary,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(FlixDimen.s3))
+                        Text(
+                            "Use the TV remote to seek. Stop casting to play on this phone.",
+                            color = FlixColor.textSecondary,
+                            fontSize = FlixType.caption,
+                        )
+                    }
+                } else Row(
                     Modifier.align(Alignment.Center),
                     horizontalArrangement = Arrangement.spacedBy(FlixDimen.s6),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CircleControl(onClick = {
+                    CircleControl(label = "Rewind 10 seconds", onClick = {
                         player.seekTo((player.currentPosition - SEEK_STEP_MS).coerceAtLeast(0))
                         interactionTick++
                     }) {
@@ -729,7 +839,7 @@ fun FlixPlayerOverlay(
                             modifier = Modifier.size(30.dp),
                         )
                     }
-                    CircleControl(onClick = {
+                    CircleControl(label = "Forward 10 seconds", onClick = {
                         player.seekTo(player.currentPosition + SEEK_STEP_MS)
                         interactionTick++
                     }) {
@@ -1283,6 +1393,7 @@ private fun nextEpisodeOf(title: MediaTitle?, seasonNumber: Int, episodeNumber: 
 private fun CircleControl(
     size: androidx.compose.ui.unit.Dp = 52.dp,
     filled: Boolean = false,
+    label: String? = null,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -1293,6 +1404,7 @@ private fun CircleControl(
             .clip(RoundedCornerShape(FlixDimen.pill))
             .background(if (filled) accent.primary else Color.Black.copy(alpha = 0.55f))
             .border(1.dp, if (filled) Color.Transparent else FlixColor.border, RoundedCornerShape(FlixDimen.pill))
+            .then(if (label == null) Modifier else Modifier.semantics { contentDescription = label })
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }

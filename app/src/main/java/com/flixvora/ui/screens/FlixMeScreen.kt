@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Button
@@ -61,6 +60,7 @@ import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.FlixvoraAccentTheme
 import com.flixvora.ui.theme.LocalAccentTheme
+import com.flixvora.core.ByteSize
 
 @Composable
 fun FlixMeScreen(
@@ -149,7 +149,7 @@ fun FlixMeScreen(
             ) {
                 FlixStatCell("Watch time", "%.1f h".format(hours), Modifier.weight(1f))
                 FlixStatCell("Watchlist", "${uiState.watchlist.size}", Modifier.weight(1f))
-                FlixStatCell("Downloads", "${uiState.downloads.size}", Modifier.weight(1f))
+                FlixStatCell("Downloads", "${uiState.safeDownloads.size}", Modifier.weight(1f))
             }
         }
 
@@ -426,13 +426,13 @@ fun FlixMeScreen(
                 FlixMenuRow(
                     icon = Icons.Filled.Download,
                     label = "Downloads",
-                    value = "${uiState.downloads.size}",
+                    value = "${uiState.safeDownloads.size}",
                     onClick = onOpenDownloads,
                 )
                 FlixMenuRow(
                     icon = Icons.Filled.Delete,
                     label = "Clear downloads",
-                    value = "${uiState.downloads.sumOf { it.sizeMb }} MB",
+                    value = ByteSize.fromMb(uiState.safeDownloads.sumOf { it.sizeMb }),
                     onClick = onClearDownloads,
                 )
                 FlixMenuRow(
@@ -473,7 +473,7 @@ fun FlixMeScreen(
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            "${uiState.storageConfig.totalTempCacheMb} MB",
+                            ByteSize.fromMb(uiState.storageConfig.totalTempCacheMb),
                             color = FlixColor.textTertiary,
                             fontSize = FlixType.caption,
                         )

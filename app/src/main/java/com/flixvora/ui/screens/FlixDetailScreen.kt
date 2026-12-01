@@ -1,5 +1,6 @@
 package com.flixvora.ui.screens
 
+import com.flixvora.core.MetaLine
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -71,6 +72,7 @@ import com.flixvora.ui.design.FlixSectionHeader
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.theme.LocalAccentTheme
 import androidx.compose.ui.platform.LocalContext
+import com.flixvora.core.ByteSize
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,6 +87,7 @@ fun FlixDetailScreen(
     shareUrl: String,
     recommendations: List<MediaTitle> = emptyList(),
     downloadQualities: List<String> = emptyList(),
+    onRequestDownloadQualities: () -> Unit = {},
     onOpenRecommendation: (MediaTitle) -> Unit = {},
     onBack: () -> Unit,
     onPlay: () -> Unit,
@@ -181,7 +184,7 @@ fun FlixDetailScreen(
                         text = listOf(
                             title.year.takeIf { it > 0 }?.toString(),
                             title.duration.takeIf { it.isNotBlank() },
-                            title.rating.takeIf { it.isNotBlank() }?.let { "★ $it" },
+                            MetaLine.rating(title.rating)?.let { "★ $it" },
                             title.quality.takeIf { it.isNotBlank() },
                             title.ageRating.takeIf { it.isNotBlank() },
                         ).filterNotNull().joinToString(" · "),
@@ -228,7 +231,12 @@ fun FlixDetailScreen(
                 FlixActionIcon(
                     icon = Icons.Filled.Download,
                     label = "Download",
-                    onClick = { showQualitySheet = true },
+                    onClick = {
+                        showQualitySheet = true
+                        // Qualities are resolved when the sheet opens instead of on
+                        // every detail open.
+                        onRequestDownloadQualities()
+                    },
                 )
                 FlixActionIcon(
                     icon = Icons.Filled.Cast,
@@ -322,11 +330,15 @@ fun FlixDetailScreen(
             }
             item("episodes") {
                 Spacer(Modifier.height(FlixDimen.sectionGap))
+                val seasonTitle = season?.label?.ifBlank { "Episodes" } ?: "Episodes"
                 FlixSectionHeader(
-                    title = season?.label?.ifBlank { "Episodes" } ?: "Episodes",
+                    title = seasonTitle,
+                    // The label already carries the count ("Season 1 · 9 Episodes");
+                    // only fall back to one when it does not.
                     actionLabel = seasonInfo.getOrNull(selectedSeasonIndex)?.second
                         ?.takeIf { it.isNotBlank() }
-                        ?: "${season?.episodes?.size ?: 0} episodes",
+                        ?: "${season?.episodes?.size ?: 0} episodes"
+                            .takeIf { !seasonTitle.contains("episode", ignoreCase = true) },
                 )
                 season?.episodes?.forEach { episode ->
                     FlixEpisodeRow(
@@ -607,7 +619,7 @@ private fun FlixEpisodeRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = listOf(episode.duration, "${episode.sizeMb} MB").filter { it.isNotBlank() }.joinToString(" · "),
+                text = MetaLine.join(episode.duration, ByteSize.fromMbOrNull(episode.sizeMb)),
                 color = FlixColor.textTertiary,
                 fontSize = FlixType.caption,
                 maxLines = 1,

@@ -1,6 +1,7 @@
 package com.flixvora.download
 
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import com.flixvora.data.preferences.PreferencesManager
 
@@ -50,6 +51,7 @@ object DownloadStatus {
 data class DownloadTask(
     val id: Long,
     val title: String,
+    val subjectId: String = "",
     val streamUrl: String,
     val cookies: String,
     val isHls: Boolean,
@@ -103,12 +105,16 @@ class DownloadService : Service() {
         const val ACTION_CANCEL = "com.flixvora.download.CANCEL"
         const val ACTION_STOP = "com.flixvora.download.STOP"
 
+        /** Marker on a task the pump parked because the network is metered. */
+        const val WAITING_FOR_WIFI = "Waiting for Wi-Fi"
+
         const val EXTRA_ID = "id"
         const val EXTRA_TITLE = "title"
         const val EXTRA_URL = "url"
         const val EXTRA_COOKIES = "cookies"
         const val EXTRA_IS_HLS = "is_hls"
         const val EXTRA_POSTER = "poster"
+        const val EXTRA_SUBJECT = "subject_id"
 
         private val _snapshot = MutableStateFlow(DownloadSnapshot(0L, emptyList()))
 
@@ -124,6 +130,7 @@ class DownloadService : Service() {
                 putExtra(EXTRA_COOKIES, task.cookies)
                 putExtra(EXTRA_IS_HLS, task.isHls)
                 putExtra(EXTRA_POSTER, task.posterUrl)
+                putExtra(EXTRA_SUBJECT, task.subjectId)
             }
             startSafely(context, intent)
         }
@@ -138,13 +145,18 @@ class DownloadService : Service() {
          * queue. Safe to call on every launch: it no-ops when nothing is pending.
          */
         fun resumePendingIfAny(context: Context) {
+            // Also starts for completed-only state files: the service is what hydrates the
+            // Downloads list, so without it finished downloads vanish on a cold start.
             val pending = try {
                 val file = File(context.filesDir, STATE_FILE)
                 if (!file.exists()) false
                 else JSONArray(file.readText()).let { arr ->
                     (0 until arr.length()).any { i ->
-                        val st = arr.getJSONObject(i).optInt("status")
-                        st == DownloadStatus.QUEUED || st == DownloadStatus.RUNNING
+                        val row = arr.getJSONObject(i)
+                        val st = row.optInt("status")
+                        st == DownloadStatus.QUEUED || st == DownloadStatus.RUNNING ||
+                            st == DownloadStatus.COMPLETED ||
+                            row.optString("error") == WAITING_FOR_WIFI
                     }
                 }
             } catch (_: Exception) {
@@ -237,6 +249,8 @@ class DownloadService : Service() {
      */
     private val abortTaskIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
     private class DownloadAborted : Exception("aborted")
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -249,6 +263,45 @@ class DownloadService : Service() {
             publish(force = true)
         }
         acquireWakeLock()
+        registerNetworkCallback()
+    }
+
+    /**
+     * A task parked for "Waiting for Wi-Fi" used to stay parked until the user
+     * tapped resume, even after Wi-Fi came back: nothing watched the network.
+     */
+    private fun registerNetworkCallback() {
+        if (networkCallback != null) return
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (!isMetered()) resumeWifiWaiting()
+            }
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) {
+                    resumeWifiWaiting()
+                }
+            }
+        }
+        runCatching {
+            manager.registerDefaultNetworkCallback(callback)
+            networkCallback = callback
+        }
+    }
+
+    private fun resumeWifiWaiting() {
+        val waiting = synchronized(taskList) {
+            taskList.filter { it.status == DownloadStatus.PAUSED && it.error == WAITING_FOR_WIFI }
+                .onEach {
+                    it.status = DownloadStatus.QUEUED
+                    it.error = null
+                }
+        }
+        if (waiting.isEmpty()) return
+        publish(force = true)
+        persist()
+        ensureWorker()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -267,7 +320,8 @@ class DownloadService : Service() {
                             streamUrl = url,
                             cookies = intent.getStringExtra(EXTRA_COOKIES).orEmpty(),
                             isHls = intent.getBooleanExtra(EXTRA_IS_HLS, false),
-                            posterUrl = intent.getStringExtra(EXTRA_POSTER).orEmpty()
+                            posterUrl = intent.getStringExtra(EXTRA_POSTER).orEmpty(),
+                            subjectId = intent.getStringExtra(EXTRA_SUBJECT).orEmpty()
                         )
                     )
                 }
@@ -286,6 +340,12 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        networkCallback?.let { callback ->
+            runCatching {
+                getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
+            }
+        }
+        networkCallback = null
         releaseWakeLock()
         scope.cancel()
         super.onDestroy()
@@ -331,6 +391,9 @@ class DownloadService : Service() {
             abortTaskIds += id
         }
         deletePartFile(task)
+        // A finished download only has the media file left; without this the mp4
+        // stayed on disk after the row was removed.
+        if (task.status == DownloadStatus.COMPLETED) deleteDownloadedFilesFor(this, task.title)
         taskList.removeAll { it.id == id }
         publish(force = true)
         persist()
@@ -365,7 +428,8 @@ class DownloadService : Service() {
             val next = claimNextTask()
             if (next == null) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    if (taskList.none { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }) {
+                    val parked = taskList.any { it.error == WAITING_FOR_WIFI }
+                    if (!parked && taskList.none { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }) {
                         stopEverything()
                     }
                 }
@@ -373,7 +437,7 @@ class DownloadService : Service() {
             }
             if (prefs.storageWifiOnly && isMetered()) {
                 next.status = DownloadStatus.PAUSED
-                next.error = "Waiting for Wi-Fi"
+                next.error = WAITING_FOR_WIFI
                 publish(force = true)
                 persist()
                 return
@@ -385,7 +449,7 @@ class DownloadService : Service() {
                 if (next.status == DownloadStatus.RUNNING) {
                     next.status = DownloadStatus.COMPLETED
                     next.totalBytes = next.downloadedBytes.coerceAtLeast(next.totalBytes)
-                    taskList.removeAll { it.id == next.id }
+                    // Kept in the list: the Downloads screen reads completed rows from here.
                 }
             } catch (e: DownloadAborted) {
                 // Pause/cancel already set the correct state; keep the .part file
@@ -654,12 +718,14 @@ class DownloadService : Service() {
                     put("cookies", t.cookies)
                     put("isHls", t.isHls)
                     put("posterUrl", t.posterUrl)
+                    put("subjectId", t.subjectId)
                     put("downloadedBytes", t.downloadedBytes)
                     put("totalBytes", t.totalBytes)
                     put("status", if (t.status == DownloadStatus.RUNNING) DownloadStatus.QUEUED else t.status)
                     put("mediaUrl", t.mediaUrl)
                     put("segmentIndex", t.segmentIndex)
                     put("totalSegments", t.totalSegments)
+                    put("error", t.error.orEmpty())
                 })
             }
             File(filesDir, STATE_FILE).writeText(arr.toString())
@@ -676,14 +742,14 @@ class DownloadService : Service() {
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.getJSONObject(i)
                 val storedStatus = o.optInt("status")
-                if (storedStatus == DownloadStatus.COMPLETED) return@mapNotNull null
                 // A task that was mid-download when the process died is stored as
                 // QUEUED and resumes automatically; an explicitly paused or failed
-                // task stays paused so it does not start on its own.
-                val restoredStatus = if (storedStatus == DownloadStatus.PAUSED || storedStatus == DownloadStatus.FAILED) {
-                    DownloadStatus.PAUSED
-                } else {
-                    DownloadStatus.QUEUED
+                // task stays paused so it does not start on its own; a completed
+                // task is restored as-is so the Downloads list survives restarts.
+                val restoredStatus = when (storedStatus) {
+                    DownloadStatus.COMPLETED -> DownloadStatus.COMPLETED
+                    DownloadStatus.PAUSED, DownloadStatus.FAILED -> DownloadStatus.PAUSED
+                    else -> DownloadStatus.QUEUED
                 }
                 DownloadTask(
                     id = o.optLong("id"),
@@ -692,13 +758,20 @@ class DownloadService : Service() {
                     cookies = o.optString("cookies"),
                     isHls = o.optBoolean("isHls"),
                     posterUrl = o.optString("posterUrl"),
+                    subjectId = o.optString("subjectId"),
                     downloadedBytes = o.optLong("downloadedBytes"),
                     totalBytes = o.optLong("totalBytes"),
                     status = restoredStatus,
                     mediaUrl = o.optString("mediaUrl"),
                     segmentIndex = o.optInt("segmentIndex"),
                     totalSegments = o.optInt("totalSegments")
-                )
+                ).also { task ->
+                    // Keep the "parked for Wi-Fi" marker: a restored task that lost it
+                    // looked like a user pause and never resumed on its own.
+                    if (restoredStatus == DownloadStatus.PAUSED) {
+                        task.error = o.optString("error").takeIf { it == WAITING_FOR_WIFI }
+                    }
+                }
             }
         } catch (e: Exception) {
             Log.w(TAG, "loadPersisted failed: ${e.message}")
@@ -710,7 +783,9 @@ class DownloadService : Service() {
 
     private fun buildNotification(task: DownloadTask?): Notification {
         val active = task ?: taskList.firstOrNull { it.status == DownloadStatus.RUNNING }
+        val parked = taskList.firstOrNull { it.error == WAITING_FOR_WIFI }
         val text = when {
+            active == null && parked != null -> "Waiting for Wi-Fi · ${parked.title}"
             active == null -> "Preparing downloads…"
             active.totalBytes > 0 -> "${active.progress}% • ${active.title}"
             else -> "Downloading ${active.title}"
