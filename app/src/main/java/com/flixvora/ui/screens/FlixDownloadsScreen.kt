@@ -9,6 +9,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -71,6 +73,7 @@ import com.flixvora.core.TextPlural
 
 private const val STORAGE_BUDGET_MB = 8192
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FlixDownloadsScreen(
     uiState: FlixvoraUiState,
@@ -84,9 +87,22 @@ fun FlixDownloadsScreen(
     var tab by remember { mutableStateOf(0) }
     var selected by remember { mutableStateOf(setOf<String>()) }
 
-    val downloading = uiState.safeDownloads.filter { it.status != DownloadStatus.COMPLETED }
+    // A failure is not "downloading": it used to sit in that tab and be counted by its badge, so
+    // the only red row on screen was filed under a heading that said everything was in progress.
+    val failed = uiState.safeDownloads.filter { it.status == DownloadStatus.FAILED }
+    val downloading = uiState.safeDownloads.filter {
+        it.status != DownloadStatus.COMPLETED && it.status != DownloadStatus.FAILED
+    }
     val completed = uiState.safeDownloads.filter { it.status == DownloadStatus.COMPLETED }
-    val visible = if (tab == 0) downloading else completed.sortedWith(compareBy({ it.title }, { it.subtitle }))
+        .sortedWith(compareBy({ it.title }, { it.subtitle }))
+    val buckets = buildList {
+        add("Downloading" to downloading)
+        if (failed.isNotEmpty()) add("Failed" to failed)
+        add("Completed" to completed)
+    }
+    val activeTab = tab.coerceIn(0, buckets.lastIndex)
+    val activeBucket = buckets[activeTab].first
+    val visible = buckets[activeTab].second
     val usedMb = uiState.safeDownloads.sumOf { task ->
         if (task.status == DownloadStatus.COMPLETED) task.sizeMb else task.sizeMb * task.progress / 100
     }
@@ -172,12 +188,15 @@ fun FlixDownloadsScreen(
 
         if (!selectionMode) {
             item("tabs") {
-                Row(
+                // Three segments (a failure adds one) do not fit a 360dp screen side by side.
+                FlowRow(
                     Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding),
                     horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                    verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
                 ) {
-                    FlixSegment("Downloading (${downloading.size})", tab == 0) { tab = 0 }
-                    FlixSegment("Completed (${completed.size})", tab == 1) { tab = 1 }
+                    buckets.forEachIndexed { index, bucket ->
+                        FlixSegment("${bucket.first} (${bucket.second.size})", activeTab == index) { tab = index }
+                    }
                 }
             }
 
@@ -227,14 +246,22 @@ fun FlixDownloadsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        if (tab == 0) "Nothing downloading" else "No completed downloads",
+                        when (activeBucket) {
+                            "Failed" -> "No failed downloads"
+                            "Completed" -> "No completed downloads"
+                            else -> "Nothing downloading"
+                        },
                         color = FlixColor.textPrimary,
                         fontSize = FlixType.titleSm,
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.height(FlixDimen.s2))
                     Text(
-                        if (tab == 0) "Pick a title and choose Download to queue it." else "Finished downloads land here for offline playback.",
+                        when (activeBucket) {
+                            "Failed" -> "Failed transfers land here; tap one to retry it."
+                            "Completed" -> "Finished downloads land here for offline playback."
+                            else -> "Pick a title and choose Download to queue it."
+                        },
                         color = FlixColor.textSecondary,
                         fontSize = FlixType.bodySm,
                     )
@@ -252,10 +279,13 @@ fun FlixDownloadsScreen(
         } else {
             itemsIndexed(visible, key = { _, task -> task.id }) { index, task ->
                 val isSelected = task.id in selected
-                val startsSeries = tab == 1 && (index == 0 || visible[index - 1].titleId != task.titleId)
-                val seriesTasks = if (tab == 1) visible.filter { it.titleId == task.titleId } else emptyList()
+                val isCompletedTab = activeBucket == "Completed"
+                val startsSeries = isCompletedTab && (index == 0 || visible[index - 1].titleId != task.titleId)
+                val seriesTasks = if (isCompletedTab) visible.filter { it.titleId == task.titleId } else emptyList()
                 Column {
-                    if (startsSeries) {
+                    // One episode-less download already prints its own title in the row, so the
+                    // group header only earns its place when it really groups several episodes.
+                    if (startsSeries && seriesTasks.size > 1) {
                         Row(
                             Modifier
                                 .fillMaxWidth()

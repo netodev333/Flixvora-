@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,6 +64,7 @@ import com.flixvora.ui.theme.FlixvoraAccentTheme
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.core.ByteSize
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FlixMeScreen(
     uiState: FlixvoraUiState,
@@ -342,8 +345,13 @@ fun FlixMeScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(FlixDimen.s2))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
-                    items(FlixvoraAccentTheme.entries) { theme ->
+                // Five swatches at 72dp do not fit a 360dp phone side by side; wrapping keeps
+                // the last theme reachable without a horizontal scroll nobody knows about.
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                    verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                ) {
+                    FlixvoraAccentTheme.entries.forEach { theme ->
                         val active = theme == uiState.accentTheme
                         Column(
                             Modifier

@@ -21,6 +21,7 @@ import com.flixvora.core.BackLayer
 import com.flixvora.core.BackStack
 import com.flixvora.core.DownloadMath
 import com.flixvora.core.DownloadQualityPolicy
+import com.flixvora.core.GenreMatcher
 import com.flixvora.core.LiveMirrorOrder
 import com.flixvora.core.MetaLine
 import com.flixvora.core.PinAttemptLimiter
@@ -53,6 +54,7 @@ import com.flixvora.data.LiveChannel
 import com.flixvora.data.MainNavTab
 import com.flixvora.data.MediaCategory
 import com.flixvora.data.MediaTitle
+import com.flixvora.data.model.MovieSubject
 import com.flixvora.data.PlayerSession
 import com.flixvora.data.ProfileType
 import com.flixvora.data.SmartStorageConfig
@@ -1151,8 +1153,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             delay(350)
             _uiState.update { it.copy(searchInProgress = true) }
-            val subjects = runCatching { repository.search(query.trim()) }.getOrDefault(emptyList())
-            val mapped = subjects.map { DataBridge.movieSubjectToMediaTitle(it) }
+            val cleanQuery = query.trim()
+            val subjects = runCatching { repository.search(cleanQuery) }.getOrDefault(emptyList())
+            val mapped = mergeGenreHits(cleanQuery, subjects, page = null)
             rememberRestricted(mapped)
             val titles = visibleForProfile(mapped)
             withContext(Dispatchers.Main) {
@@ -1173,6 +1176,29 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
+     * Adds the genre side of a search.
+     *
+     * The hint under the box offers *"a genre like Action"*, but both upstream text searches only
+     * match titles, so `action` returned the handful of titles with the word in their name. A
+     * genre query also asks the genre endpoint and keeps the local titles whose genre matches.
+     *
+     * @param page null for the first page, otherwise the page the text search just fetched.
+     */
+    private suspend fun mergeGenreHits(
+        query: String,
+        textHits: List<MovieSubject>,
+        page: Int?
+    ): List<MediaTitle> {
+        val mapped = textHits.map { DataBridge.movieSubjectToMediaTitle(it) }
+        val genre = GenreMatcher.genreOf(query) ?: return mapped
+        val fromGenreEndpoint = runCatching { repository.getGenreTop(genre, page ?: 1) }
+            .getOrDefault(emptyList())
+            .map { DataBridge.movieSubjectToMediaTitle(it) }
+        val fromLocalCatalogue = _uiState.value.liveCatalog.filter { GenreMatcher.matches(it.genres, query) }
+        return (mapped + fromGenreEndpoint + fromLocalCatalogue).distinctBy { it.id }
+    }
+
+    /**
      * Appends the next search page.
      *
      * Exhaustion is decided by "nothing new came back", not by either backend returning empty:
@@ -1186,7 +1212,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             val page = _uiState.value.searchPage + 1
             val subjects = runCatching { repository.search(query, page) }.getOrDefault(emptyList())
-            val mapped = subjects.map { DataBridge.movieSubjectToMediaTitle(it) }
+            val mapped = mergeGenreHits(query, subjects, page = page)
             // Every page records its restricted ids; page 2 used to be skipped, so
             // those titles came back through history/downloads.
             rememberRestricted(mapped)
@@ -1243,7 +1269,17 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
         viewModelScope.launch(Dispatchers.IO) {
             val detail = runCatching { repository.getDetail(item.id) }.getOrNull()
-            val updated = detail?.let { DataBridge.movieSubjectToMediaTitle(it) } ?: item
+            val loaded = detail?.let { DataBridge.movieSubjectToMediaTitle(it) } ?: item
+            // The detail payload usually carries no staff, which left the "Cast: …" row and its
+            // sheet unreachable for every title; the cast endpoint is asked for explicitly.
+            // AniFam ids resolve to an empty staff response, so only MovieBox ids are asked.
+            val staff = if (loaded.cast.isEmpty() && !loaded.id.startsWith("anifam_")) {
+                runCatching { repository.getStaffInfo(loaded.id) }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            val updated = if (staff.isEmpty()) loaded
+            else loaded.copy(cast = staff.map { com.flixvora.data.CastMember(it.name, it.role) })
             val recs = visibleForProfile(
                 runCatching { repository.getDetailRec(item.id) }.getOrDefault(emptyList())
                     .map { DataBridge.movieSubjectToMediaTitle(it) }
@@ -1257,6 +1293,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                         selectedDetail = updated,
                         detailRecommendations = recs,
                         commentsByTitle = capCache(current.commentsByTitle + (item.id to comments)),
+                        staffByTitle = if (staff.isEmpty()) current.staffByTitle
+                        else capCache(current.staffByTitle + (item.id to staff)),
                         detailCommentsLoading = false
                     )
                 }
@@ -1571,6 +1609,28 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * A failed transfer is nearly always a dropped connection rather than a bad URL, so the app
+     * retries each failure once by itself when the device comes back online instead of leaving a
+     * red row the user has to notice and tap. Two attempts per task, then it stays failed.
+     */
+    private val autoRetriesAfterReconnect = mutableMapOf<String, Int>()
+
+    private fun retryFailedDownloadsAfterReconnect() {
+        val failed = _uiState.value.downloads.filter { it.status == DownloadStatus.FAILED }
+        if (failed.isEmpty()) return
+        var retried = 0
+        failed.forEach { task ->
+            val attempts = autoRetriesAfterReconnect[task.id] ?: 0
+            if (attempts >= 2) return@forEach
+            val numeric = task.id.removePrefix("dl_").toLongOrNull() ?: return@forEach
+            autoRetriesAfterReconnect[task.id] = attempts + 1
+            DownloadService.resume(getApplication<Application>(), numeric)
+            retried++
+        }
+        if (retried > 0) showToast("Back online — retrying ${retried} download${if (retried == 1) "" else "s"}")
+    }
+
     fun removeDownload(id: String) {
         val numeric = id.removePrefix("dl_").toLongOrNull() ?: return
         DownloadService.cancel(getApplication<Application>(), numeric)
@@ -1602,7 +1662,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                val wasOffline = !_uiState.value.networkOnline
                 _uiState.update { it.copy(networkOnline = true) }
+                if (wasOffline) retryFailedDownloadsAfterReconnect()
             }
 
             override fun onLost(network: Network) {
@@ -1635,7 +1697,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(shortsLoading = true, shortsError = null) }
         viewModelScope.launch(Dispatchers.IO) {
             val clips = runCatching {
-                repository.getShortsFeed(1).map { post ->
+                repository.getShortsFeedStrict(1).map { post ->
                     ShortClip(
                         id = post.postId.ifBlank { post.title },
                         title = post.title.ifBlank { post.content },
@@ -1650,6 +1712,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
             }.getOrElse { e ->
+                android.util.Log.w("FlixvoraViewModel", "Shorts feed failed: ${e.javaClass.simpleName}: ${e.message}")
                 withContext(Dispatchers.Main) {
                     _uiState.update {
                         it.copy(shortsLoading = false, shortsError = e.message ?: "Could not load the feed")
@@ -1694,9 +1757,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             val result = runCatching {
                 coroutineScope {
-                    val live = async { repository.getSportMatches(1) }
-                    val upcoming = async { repository.getSportMatchesUpcoming(1) }
-                    val news = async { repository.getSportNews(1) }
+                    val live = async { repository.getSportMatchesStrict(1) }
+                    val upcoming = async { repository.getSportMatchesUpcomingStrict(1) }
+                    val news = async { repository.getSportNewsStrict(1) }
                     Triple(live.await(), upcoming.await(), news.await())
                 }
             }
@@ -1727,6 +1790,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
             }.onFailure { e ->
+                android.util.Log.w("FlixvoraViewModel", "Sports feed failed: ${e.javaClass.simpleName}: ${e.message}")
                 withContext(Dispatchers.Main) {
                     _uiState.update {
                         it.copy(sportsLoading = false, sportsError = e.message ?: "Could not load sports")

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +63,30 @@ import com.flixvora.core.TextPlural
 import com.flixvora.core.ContinueWatchingOrder
 
 private val HOME_CATEGORIES = listOf("Trending", "Movies", "TV Shows", "Anime", "Asian")
+
+@Composable
+private fun FlixOfflineBanner() {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(FlixColor.raised)
+            .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Filled.WifiOff,
+            contentDescription = null,
+            tint = FlixColor.warning,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(FlixDimen.s2))
+        Text(
+            "You're offline — showing saved results",
+            color = FlixColor.textSecondary,
+            fontSize = FlixType.caption,
+        )
+    }
+}
 
 @Composable
 fun FlixHomeScreen(
@@ -117,6 +142,9 @@ fun FlixHomeScreen(
             onOpenInbox = onOpenInbox,
         )
 
+        // Cached rails keep rendering offline, so without a marker the feed looks live.
+        if (!uiState.networkOnline) FlixOfflineBanner()
+
         when {
             uiState.isLoading && catalog.isEmpty() -> {
                 Column(Modifier.fillMaxSize()) {
@@ -138,11 +166,12 @@ fun FlixHomeScreen(
 
             catalog.isEmpty() -> {
                 FlixStateMessage(
-                    title = if (uiState.searchQuery.isBlank()) "Nothing here yet" else "No matches",
+                    title = if (uiState.searchQuery.isBlank()) "Nothing here yet"
+                    else "No matches for \"${uiState.searchQuery.trim()}\"",
                     message = if (uiState.searchQuery.isBlank()) {
                         "The catalogue is empty. Pull to refresh or check your connection."
                     } else {
-                        "Try a different title, genre or year."
+                        "Nothing in the catalogue matches that. Try a title, a genre like Action, or a year."
                     },
                     actionLabel = if (uiState.searchQuery.isBlank()) "Refresh" else "Clear search",
                     onAction = {

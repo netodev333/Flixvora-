@@ -965,13 +965,30 @@ class MovieRepository(
         get() = prefs?.let { MovieBoxRetrofitClient.getExtendedApi(it) }
 
     private suspend fun <T> safeExt(block: suspend (ExtendedApi) -> T): T? = withContext(Dispatchers.IO) {
-        val api = extApi ?: return@withContext null
+        val api = extApi ?: run {
+            android.util.Log.w("MovieRepository", "ext call skipped: local proxy is not running")
+            return@withContext null
+        }
         if (isAniFam) return@withContext null
         try {
             block(api)
         } catch (e: Exception) {
+            // Swallowing the reason made a broken request indistinguishable from an empty
+            // catalogue: Shorts and Sports showed "nothing published" for a failed call and
+            // left logcat empty, so nothing could be diagnosed in the field.
+            android.util.Log.w("MovieRepository", "ext call failed: ${e.javaClass.simpleName}: ${e.message}")
             null
         }
+    }
+
+    /**
+     * Same call as [safeExt] but surfaces the failure to the caller, for surfaces that have a
+     * real error state (Shorts, Sports) and must not lie about an empty list.
+     */
+    private suspend fun <T> strictExt(block: suspend (ExtendedApi) -> T): T = withContext(Dispatchers.IO) {
+        val api = extApi ?: throw IllegalStateException("Local proxy is not running")
+        if (isAniFam) throw IllegalStateException("Extended catalogue is not active")
+        block(api)
     }
 
     suspend fun getRankingCategories(): List<RankingCategory> =
@@ -982,19 +999,24 @@ class MovieRepository(
 
     suspend fun getGenreTop(genre: String, page: Int = 1): List<MovieSubject> = withContext(Dispatchers.IO) {
         if (isAniFam) {
-            val slug = runCatching {
-                aniFamApi.getGenres().firstOrNull { it.name.equals(genre, true) }?.slug
-            }.getOrNull() ?: genre
-            runCatching {
-                aniFamApi.browse(genre = slug, sort = "popular", page = page)
-                    .data.map { it.toMovieSubject() }.filterAdultMovies()
-            }.getOrDefault(emptyList())
+            aniFamGenreTop(genre, page)
         } else {
-            safeExt {
+            // The MovieBox genre route answers 403 in most regions, and the home rails fall
+            // back to AniFam there — so a genre query has to fall back with them.
+            val fromExt = safeExt {
                 it.getGenreTop(mapOf("type" to "0", "genre" to genre, "page" to page, "pageSize" to 30))
                     .data?.list?.filterAdultMovies()
             } ?: emptyList()
+            if (fromExt.isNotEmpty()) fromExt else aniFamGenreTop(genre, page)
         }
+    }
+
+    private suspend fun aniFamGenreTop(genre: String, page: Int): List<MovieSubject> {
+        val slug = getAniFamGenres().firstOrNull { it.name.equals(genre, true) }?.slug ?: genre.lowercase()
+        return runCatching {
+            aniFamApi.browse(genre = slug, sort = "popular", page = page)
+                .data.map { it.toMovieSubject() }.filterAdultMovies()
+        }.getOrDefault(emptyList())
     }
 
     suspend fun getFilterOptions(categoryId: Int = 2): List<FilterOption> =
@@ -1064,6 +1086,19 @@ class MovieRepository(
 
     suspend fun getShortsFeed(page: Int = 1): List<PostItem> =
         safeExt { it.getShortsFeed(page, 20).data?.items } ?: emptyList()
+
+    /** Shorts with an honest failure: the caller decides empty vs broken. */
+    suspend fun getShortsFeedStrict(page: Int = 1): List<PostItem> =
+        strictExt { it.getShortsFeed(page, 20).data?.items ?: emptyList() }
+
+    suspend fun getSportMatchesStrict(page: Int = 1): List<SportMatch> =
+        strictExt { it.getSportMatchList(page, 20).data?.list ?: emptyList() }
+
+    suspend fun getSportMatchesUpcomingStrict(page: Int = 1): List<SportMatch> =
+        strictExt { it.getSportMatchRangeList(page, 20).data?.list ?: emptyList() }
+
+    suspend fun getSportNewsStrict(page: Int = 1): List<SportNewsItem> =
+        strictExt { it.getSportNewsTrending(page, 20).data?.items ?: emptyList() }
 
     suspend fun getSportMatches(page: Int = 1): List<SportMatch> =
         safeExt { it.getSportMatchList(page, 20).data?.list } ?: emptyList()
