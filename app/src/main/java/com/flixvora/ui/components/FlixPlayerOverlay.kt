@@ -1,9 +1,16 @@
 package com.flixvora.ui.components
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 
 import com.flixvora.core.PlayerControls
+import com.flixvora.core.PlayerOrientation
+import com.flixvora.core.PlayerOrientationPolicy
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,6 +39,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
@@ -96,12 +105,15 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.flixvora.data.model.SubtitleItem
 import com.flixvora.data.EpisodeItem
 import com.flixvora.data.MediaTitle
@@ -152,6 +164,8 @@ fun FlixPlayerOverlay(
     onSelectSource: (StreamSource) -> Unit = {},
     onAutoplayChange: (Boolean) -> Unit = {},
     onMinimizeToAudio: () -> Unit = {},
+    /** Download the stream currently playing; null hides the action (e.g. offline playback). */
+    onDownload: (() -> Unit)? = null,
     onPlayPreviousTrack: () -> Unit = {},
     onPlayNextTrack: () -> Unit = {},
     /** True while a Cast receiver is connected; the phone must stay silent then. */
@@ -193,6 +207,9 @@ fun FlixPlayerOverlay(
     }
     var autoplayNext by remember(autoplayEnabled) { mutableStateOf(autoplayEnabled) }
     var showSheet by remember { mutableStateOf(false) }
+    var videoWidth by remember(session.streamUrl) { mutableIntStateOf(0) }
+    var videoHeight by remember(session.streamUrl) { mutableIntStateOf(0) }
+    var resizeMode by remember(session.streamUrl) { mutableIntStateOf(PlayerOrientationPolicy.RESIZE_FIT) }
     // The receiver's own play state is not reported back, so the button tracks
     // what this screen last asked for instead of pretending to know.
     var castPaused by remember { mutableStateOf(false) }
@@ -215,8 +232,11 @@ fun FlixPlayerOverlay(
         if (session.headers.isNotEmpty()) {
             httpFactory.setDefaultRequestProperties(session.headers)
         }
+        // DefaultDataSource routes file:/content: URIs to local readers and only uses the HTTP
+        // factory for network URLs; handing a file: URI to the HTTP factory fails playback.
+        val dataFactory = DefaultDataSource.Factory(context, httpFactory)
         ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataFactory))
             .build()
             .apply {
                 val itemBuilder = MediaItem.Builder().setUri(session.streamUrl)
@@ -318,6 +338,11 @@ fun FlixPlayerOverlay(
                 isPlaying = playing
             }
 
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                videoWidth = videoSize.width
+                videoHeight = videoSize.height
+            }
+
             override fun onTracksChanged(tracks: Tracks) {
                 readTracks(tracks)
                 hasVideoTrack = tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO }
@@ -329,6 +354,43 @@ fun FlixPlayerOverlay(
             onProgress(player.currentPosition, player.duration.coerceAtLeast(0))
             player.removeListener(listener)
             player.release()
+        }
+    }
+
+    val activity = remember(context) { context.findPlayerActivity() }
+    val orientation = PlayerOrientationPolicy.orientation(
+        videoWidth = videoWidth,
+        videoHeight = videoHeight,
+        audioOnly = audioOnly,
+    )
+
+    // A television is landscape by definition and cannot be rotated, so the request is skipped
+    // there instead of pinning the whole activity.
+    val rotatable = remember(context) {
+        !context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+    LaunchedEffect(activity, orientation, rotatable) {
+        if (!rotatable) return@LaunchedEffect
+        activity?.requestedOrientation = when (orientation) {
+            PlayerOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            PlayerOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        }
+    }
+
+    // Immersive playback, and the screen must not sleep mid-film (MovieBox player spec:
+    // "16:9 landscape; keep screen on").
+    DisposableEffect(activity) {
+        val window = activity?.window
+        val controller = window?.let { WindowInsetsControllerCompat(it, it.decorView) }
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        controller?.let {
+            it.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            it.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
@@ -634,6 +696,7 @@ fun FlixPlayerOverlay(
                 }
             },
             update = { view ->
+                view.resizeMode = resizeMode
                 view.subtitleView?.setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, subtitleSizeSp.toFloat())
             },
             modifier = Modifier.fillMaxSize(),
@@ -766,6 +829,15 @@ fun FlixPlayerOverlay(
                                 fontSize = FlixType.caption,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (onDownload != null) {
+                        IconButton(onClick = onDownload, modifier = Modifier.size(FlixDimen.minTouch)) {
+                            Icon(
+                                Icons.Filled.Download,
+                                contentDescription = "Download this video",
+                                tint = FlixColor.textPrimary,
                             )
                         }
                     }
@@ -930,6 +1002,13 @@ fun FlixPlayerOverlay(
                         PlayerIconButton(Icons.Filled.Speed, "Playback speed") {
                             sheetTab = SheetTab.SPEED
                             showSheet = true
+                            interactionTick++
+                        }
+                        PlayerIconButton(
+                            Icons.Filled.AspectRatio,
+                            "Aspect ratio: ${PlayerOrientationPolicy.resizeModeLabel(resizeMode)}",
+                        ) {
+                            resizeMode = PlayerOrientationPolicy.nextResizeMode(resizeMode)
                             interactionTick++
                         }
                         IconButton(
@@ -1454,4 +1533,14 @@ private fun formatClock(ms: Long): String {
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return "%d:%02d".format(minutes, seconds)
+}
+
+/** Unwraps the Activity that owns the player window, or null in previews/tests. */
+private fun Context.findPlayerActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return current as? Activity
 }

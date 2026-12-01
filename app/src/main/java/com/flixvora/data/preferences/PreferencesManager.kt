@@ -178,8 +178,13 @@ class PreferencesManager(context: Context) {
         get() = prefs.getStringSet(KEY_PROFILE_UNLOCKS, emptySet())?.toMutableSet() ?: mutableSetOf()
         set(value) = prefs.edit().putStringSet(KEY_PROFILE_UNLOCKS, value).apply()
 
+    /**
+     * Off by default: with `true` every download started on mobile data was claimed and parked
+     * as "Waiting for Wi-Fi" with no progress, which read as "downloads do not work at all".
+     * The gate is still available in Settings for users who want it.
+     */
     var storageWifiOnly: Boolean
-        get() = prefs.getBoolean(KEY_STORAGE_WIFI_ONLY, true)
+        get() = prefs.getBoolean(KEY_STORAGE_WIFI_ONLY, false)
         set(value) = prefs.edit().putBoolean(KEY_STORAGE_WIFI_ONLY, value).apply()
 
     var storageAutoDeleteWatched: Boolean

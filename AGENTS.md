@@ -177,3 +177,19 @@ $ANDROID_HOME/emulator/emulator -avd flixvora33 -no-window -no-audio -no-boot-an
 - `pm list features` on ATD has no `picture_in_picture` and the image has no launcher, so PiP and
   widget rendering cannot be tested here. Everything else can.
 - Pass 6 findings (N-32…N-41): `bug-audit/13-device-pass-android13.md`.
+
+## v13.3 pass 15 — downloads + player (device notes)
+
+- The catalogue does reach this sandbox: the app proxies through `127.0.0.1:3000`, so a real HLS
+  download can be exercised on the emulator. `adb shell "od -An -tx1 -N4 <file>"` is the cheap way
+  to check a downloaded file is real media (`47` = MPEG-TS sync byte).
+- `screencap` is black here, so verify UI through `uiautomator dump /sdcard/x.xml`. Player controls
+  auto-hide after 3 s and the dump takes longer than that: pause first (tap → tap centre) so the
+  bars stay up, then dump.
+- Under TCG the app ANRs whenever the main thread is `Runnable` inside Compose
+  (`GraphicsLayer.setOutline` and friends). Confirm with `/data/anr/anr_*` (`adb root` first) before
+  blaming app code; press *Wait*, not *Close app*, and space the `input tap` calls ~10 s apart.
+- Downloads land in `/sdcard/Android/data/com.flixvora.app/files/Movies/Flixvora` (the public
+  `Movies/Flixvora` attempt fails without a storage permission) and the queue is
+  `files/download_queue.json` via `run-as`.
+- Pass 15 findings (D-01…D-13, P-01…P-05): `bug-audit/15-downloads-and-player.md`.

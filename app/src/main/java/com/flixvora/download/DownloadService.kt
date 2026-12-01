@@ -19,6 +19,10 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.flixvora.R
+import com.flixvora.core.HlsByteRange
+import com.flixvora.core.HlsContainer
+import com.flixvora.core.HlsCrypto
+import com.flixvora.core.HlsPlaylist
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +33,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -56,6 +59,10 @@ data class DownloadTask(
     val cookies: String,
     val isHls: Boolean,
     val posterUrl: String,
+    /** Tier the user asked for, replaced by the served rendition once the playlist is read. */
+    var quality: String = "",
+    /** Set when the user explicitly allowed this one download over a metered network. */
+    var allowMetered: Boolean = false,
     var downloadedBytes: Long = 0L,
     var totalBytes: Long = 0L,
     var status: Int = DownloadStatus.QUEUED,
@@ -114,6 +121,7 @@ class DownloadService : Service() {
         const val EXTRA_COOKIES = "cookies"
         const val EXTRA_IS_HLS = "is_hls"
         const val EXTRA_POSTER = "poster"
+        const val EXTRA_QUALITY = "quality"
         const val EXTRA_SUBJECT = "subject_id"
 
         private val _snapshot = MutableStateFlow(DownloadSnapshot(0L, emptyList()))
@@ -129,6 +137,7 @@ class DownloadService : Service() {
                 putExtra(EXTRA_URL, task.streamUrl)
                 putExtra(EXTRA_COOKIES, task.cookies)
                 putExtra(EXTRA_IS_HLS, task.isHls)
+                putExtra(EXTRA_QUALITY, task.quality)
                 putExtra(EXTRA_POSTER, task.posterUrl)
                 putExtra(EXTRA_SUBJECT, task.subjectId)
             }
@@ -193,19 +202,24 @@ class DownloadService : Service() {
             }
         }
 
+        /** Extensions a finished download can have: HLS keeps its real container. */
+        private val MEDIA_EXTENSIONS = listOf("mp4", "ts", "m4a", "mkv", "webm", "mov", "m4v")
+
         fun resolveLocalFile(context: Context, title: String): java.io.File? {
-            val name = title.replace(Regex("[^a-zA-Z0-9.-]"), "_") + ".mp4"
-            val candidates = listOfNotNull(
+            val base = title.replace(Regex("[^a-zA-Z0-9.-]"), "_")
+            val dirs = listOfNotNull(
                 runCatching {
                     java.io.File(
                         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                        "Flixvora/$name",
+                        "Flixvora",
                     )
                 }.getOrNull(),
-                context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)?.let { java.io.File(it, "Flixvora/$name") },
-                java.io.File(context.filesDir, "Flixvora/$name"),
+                context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)?.let { java.io.File(it, "Flixvora") },
+                java.io.File(context.filesDir, "Flixvora"),
             )
-            return candidates.firstOrNull { it.exists() && it.length() > 0 }
+            return dirs.asSequence()
+                .flatMap { dir -> MEDIA_EXTENSIONS.asSequence().map { java.io.File(dir, "$base.$it") } }
+                .firstOrNull { it.exists() && it.length() > 0 }
         }
 
         private fun send(context: Context, id: Long, action: String) {
@@ -321,6 +335,7 @@ class DownloadService : Service() {
                             cookies = intent.getStringExtra(EXTRA_COOKIES).orEmpty(),
                             isHls = intent.getBooleanExtra(EXTRA_IS_HLS, false),
                             posterUrl = intent.getStringExtra(EXTRA_POSTER).orEmpty(),
+                            quality = intent.getStringExtra(EXTRA_QUALITY).orEmpty(),
                             subjectId = intent.getStringExtra(EXTRA_SUBJECT).orEmpty()
                         )
                     )
@@ -377,6 +392,8 @@ class DownloadService : Service() {
         val task = taskList.find { it.id == id } ?: return
         if (task.status == DownloadStatus.PAUSED || task.status == DownloadStatus.FAILED) {
             task.status = DownloadStatus.QUEUED
+            // Tapping a "Waiting for Wi-Fi" row is an explicit "use this network" request.
+            if (task.error == WAITING_FOR_WIFI) task.allowMetered = true
             task.error = null
             publish(force = true)
             persist()
@@ -435,7 +452,7 @@ class DownloadService : Service() {
                 }
                 return
             }
-            if (prefs.storageWifiOnly && isMetered()) {
+            if (prefs.storageWifiOnly && isMetered() && !next.allowMetered) {
                 next.status = DownloadStatus.PAUSED
                 next.error = WAITING_FOR_WIFI
                 publish(force = true)
@@ -472,10 +489,14 @@ class DownloadService : Service() {
     // -------------------------------------------------------------- downloads
 
     private suspend fun downloadDirect(task: DownloadTask) {
+        if (task.streamUrl.contains(".mpd", ignoreCase = true)) {
+            throw Exception("DASH downloads are not supported")
+        }
         val dir = storageDir()
         val safeTitle = sanitize(task.title)
-        val target = File(dir, "$safeTitle.mp4")
-        val part = File(dir, "$safeTitle.mp4.part")
+        val extension = directExtension(task.streamUrl)
+        val target = File(dir, "$safeTitle.$extension")
+        val part = File(dir, "$safeTitle.$extension.part")
 
         var existing = if (part.exists()) part.length() else 0L
         val requestBuilder = Request.Builder().url(task.streamUrl)
@@ -485,6 +506,12 @@ class DownloadService : Service() {
         client.newCall(requestBuilder.build()).execute().use { resp ->
             if (!resp.isSuccessful) throw Exception("HTTP ${resp.code}")
             val body = resp.body ?: throw Exception("Empty response")
+            val contentType = resp.header("Content-Type").orEmpty().lowercase()
+            if (contentType.startsWith("text/") || contentType.contains("html") || contentType.contains("json")) {
+                // A CDN error page arrives as a perfectly valid 200 response; saving it would
+                // hand the user a 0-byte "video" that can never play.
+                throw Exception("CDN returned ${contentType.ifBlank { "non-media data" }} instead of video")
+            }
 
             val append = resp.code == 206 && existing > 0
             if (!append) {
@@ -518,63 +545,112 @@ class DownloadService : Service() {
         if (task.totalBytes <= 0) task.totalBytes = task.downloadedBytes
     }
 
+    private fun directExtension(url: String): String {
+        val path = url.substringBefore('?').substringBefore('#')
+        val suffix = path.substringAfterLast('.', "").lowercase()
+        return when (suffix) {
+            "mp4", "mkv", "webm", "mov", "m4v", "ts" -> suffix
+            else -> "mp4"
+        }
+    }
+
+    /**
+     * Downloads an HLS asset as one playable file.
+     *
+     * The playlist is parsed with [HlsPlaylist] so the rendition is the requested one, fMP4
+     * `EXT-X-MAP` initialisation segments lead the file, `EXT-X-BYTERANGE` segments are fetched
+     * as ranges and `AES-128` segments are decrypted. Without those the download either produced
+     * a file that could not be opened or failed outright, which is what made every title look
+     * undownloadable.
+     */
     private suspend fun downloadHls(task: DownloadTask) {
         val headers = headersFor(task)
-        val dir = storageDir()
-        val safeTitle = sanitize(task.title)
-        val target = File(dir, "$safeTitle.mp4")
-        val part = File(dir, "$safeTitle.mp4.part")
 
-        // Resolve the media playlist once (master -> variant) and remember it so a
-        // resume does not have to re-resolve or re-download earlier segments.
-        if (task.mediaUrl.isBlank() || task.totalSegments == 0) {
-            val masterUrl = task.streamUrl
-            val master = fetchText(masterUrl, headers)
-            var mediaUrl = masterUrl
-            if (master.contains("#EXT-X-STREAM-INF")) {
-                val variant = master.lines().map { it.trim() }
-                    .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
-                    ?: throw Exception("No variant stream in master playlist")
-                mediaUrl = masterUrl.toHttpUrlOrNull()?.resolve(variant)?.toString() ?: variant
-            }
+        var mediaUrl = task.mediaUrl
+        if (mediaUrl.isBlank()) {
+            val first = fetchText(task.streamUrl, headers)
+            mediaUrl = resolveMediaUrl(task, task.streamUrl, first, task.quality)
             task.mediaUrl = mediaUrl
         }
 
-        val mediaContent = fetchText(task.mediaUrl, headers)
-        val mediaBase = task.mediaUrl.substringBeforeLast('/') + "/"
-        val segments = mediaContent.lines()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("#") }
-            .map { uri ->
-                if (uri.startsWith("http")) uri
-                else task.mediaUrl.toHttpUrlOrNull()?.resolve(uri)?.toString()
-                    ?: java.net.URI(mediaBase).resolve(uri).toString()
-            }
-        if (segments.isEmpty()) throw Exception("No video segments found")
-
-        task.totalSegments = segments.size
-        if (task.segmentIndex > segments.size) task.segmentIndex = 0
-        // If the persisted index is stale (e.g. the .part file was cleared) the
-        // resumed file would be missing segments, so restart from zero.
-        if (task.segmentIndex > 0 && (!part.exists() || part.length() == 0L)) {
-            task.segmentIndex = 0
-            task.downloadedBytes = 0L
+        var mediaText = fetchText(mediaUrl, headers)
+        if (HlsPlaylist.isMaster(mediaText)) {
+            val nested = resolveMediaUrl(task, mediaUrl, mediaText, task.quality)
+            mediaUrl = nested
+            task.mediaUrl = nested
+            mediaText = fetchText(nested, headers)
         }
 
+        val playlist = HlsPlaylist.parseMedia(mediaText, mediaUrl)
+        if (playlist.segments.isEmpty()) throw Exception("No video segments in the playlist")
+        if (playlist.segments.any { it.key?.isSampleAes == true }) {
+            throw Exception("Stream is DRM protected (SAMPLE-AES) and cannot be saved")
+        }
+
+        val dir = storageDir()
+        val safeTitle = sanitize(task.title)
+        val extension = playlist.container.extension
+        val target = File(dir, "$safeTitle.$extension")
+        val part = File(dir, "$safeTitle.$extension.part")
+
+        task.totalSegments = playlist.segments.size
+        var resumeIndex = task.segmentIndex.coerceIn(0, playlist.segments.size)
+        if (resumeIndex > 0) {
+            // A stale index (no .part) or a changed init segment would splice two different
+            // fMP4 headers into one file, so those resumes restart instead of guessing.
+            val mapChanged = playlist.segments.take(resumeIndex)
+                .any { it.initSegment != playlist.segments[resumeIndex - 1].initSegment }
+            if (!part.exists() || part.length() == 0L || mapChanged) {
+                resumeIndex = 0
+                task.segmentIndex = 0
+                task.downloadedBytes = 0L
+            }
+        }
+
+        val keys = HashMap<String, ByteArray>()
+        var writtenInit = playlist.segments.firstOrNull()?.initSegment
+
         RandomAccessFile(part, "rw").use { raf ->
-            if (task.segmentIndex == 0) {
+            if (resumeIndex == 0) {
                 raf.setLength(0)
                 task.downloadedBytes = 0L
+                writtenInit = null
             } else {
                 raf.seek(raf.length())
+                task.segmentIndex = resumeIndex
             }
 
-            for (i in task.segmentIndex until segments.size) {
+            for (i in resumeIndex until playlist.segments.size) {
                 if (!scope.isActive || task.status != DownloadStatus.RUNNING || task.id in abortTaskIds) {
                     throw DownloadAborted()
                 }
-                val bytes = fetchSegmentBytes(segments[i], headers)
-                    ?: throw Exception("Segment $i failed")
+                val segment = playlist.segments[i]
+
+                val init = segment.initSegment
+                if (init != null && init != writtenInit) {
+                    val initBytes = fetchBytes(init.url, headers, init.byteRange)
+                        ?: throw Exception("Initialisation segment failed")
+                    raf.write(initBytes)
+                    task.downloadedBytes += initBytes.size
+                    writtenInit = init
+                }
+
+                var bytes = fetchBytes(segment.url, headers, segment.byteRange)
+                    ?: throw Exception("Segment ${i + 1} of ${playlist.segments.size} failed")
+
+                val key = segment.key
+                if (key != null && key.isAes128) {
+                    val keyUri = key.uri ?: throw Exception("Encrypted segment has no key URI")
+                    val keyBytes = keys.getOrPut(keyUri) {
+                        fetchBytes(keyUri, headers, null) ?: throw Exception("AES key download failed")
+                    }
+                    bytes = try {
+                        HlsCrypto.decrypt(bytes, keyBytes, HlsCrypto.ivFor(key, segment.sequence))
+                    } catch (e: Exception) {
+                        throw Exception("Could not decrypt segment ${i + 1}: ${e.message}")
+                    }
+                }
+
                 raf.write(bytes)
                 task.segmentIndex = i + 1
                 task.downloadedBytes += bytes.size
@@ -583,8 +659,41 @@ class DownloadService : Service() {
         }
 
         if (part.length() == 0L) throw Exception("Downloaded file is empty")
+        verifyContainer(part, playlist.container)
         finalizeFile(part, target)
         task.totalBytes = task.downloadedBytes
+    }
+
+    /** Master playlist -> the rendition the user asked for (highest when no tier is given). */
+    private fun resolveMediaUrl(task: DownloadTask, masterUrl: String, text: String, quality: String?): String {
+        if (!HlsPlaylist.isMaster(text)) return masterUrl
+        val variants = HlsPlaylist.parseMaster(text, masterUrl)
+        Log.i(TAG, "HLS variants: " + variants.joinToString { "${it.height}p@${it.bandwidth}${if (it.hasMuxedAudio) "" else "(ext-audio)"}" })
+        val variant = HlsPlaylist.selectVariant(variants, HlsPlaylist.heightOf(quality))
+            ?: throw Exception("Playlist advertises no usable rendition")
+        Log.i(TAG, "HLS rendition ${variant.width}x${variant.height} (${variant.bandwidth} bps) for ${quality.orEmpty().ifBlank { "best" }}")
+        if (variant.height > 0) task.quality = "${variant.height}p"
+        return variant.url
+    }
+
+    /** A 200 response carrying an error page must not be saved as video. */
+    private fun verifyContainer(file: File, container: HlsContainer) {
+        val head = ByteArray(12)
+        val read = RandomAccessFile(file, "r").use { it.read(head) }
+        if (read < 8) throw Exception("Downloaded file is too small to be playable")
+        when (container) {
+            HlsContainer.FMP4 -> {
+                val box = String(head, 4, 4, Charsets.ISO_8859_1)
+                if (box != "ftyp" && box != "styp" && box != "moof") {
+                    throw Exception("CDN did not return fMP4 data (got an error page?)")
+                }
+            }
+            HlsContainer.MPEG_TS, HlsContainer.UNKNOWN -> {
+                if (head[0] != 0x47.toByte()) {
+                    throw Exception("CDN did not return MPEG-TS data (got an error page?)")
+                }
+            }
+        }
     }
 
     private fun finalizeFile(part: File, target: File) {
@@ -604,21 +713,48 @@ class DownloadService : Service() {
         }
     }
 
-    private fun fetchSegmentBytes(url: String, headers: Map<String, String>): ByteArray? {
-        var attempts = 0
-        while (attempts < 3) {
-            attempts++
+    /**
+     * Fetches one resource, honouring an `EXT-X-BYTERANGE` range. Returns null after three
+     * attempts so the caller can fail with the segment number instead of a generic IO error.
+     */
+    private fun fetchBytes(url: String, headers: Map<String, String>, range: HlsByteRange?): ByteArray? {
+        var attempt = 0
+        var lastError: Exception? = null
+        val wantsRange = range != null && range.length > 0
+        while (attempt < 3) {
+            attempt++
             try {
                 val builder = Request.Builder().url(url)
                 headers.forEach { (k, v) -> builder.header(k, v) }
-                client.newCall(builder.build()).execute().use { resp ->
-                    if (resp.isSuccessful) return resp.body?.bytes()
+                if (wantsRange) {
+                    builder.header("Range", "bytes=${range!!.offset}-${range.offset + range.length - 1}")
                 }
+                client.newCall(builder.build()).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        lastError = Exception("HTTP ${resp.code}")
+                        return@use
+                    }
+                    val body = resp.body ?: run {
+                        lastError = Exception("empty body")
+                        return@use
+                    }
+                    val bytes = body.bytes()
+                    if (wantsRange && bytes.size > range!!.length) {
+                        // The CDN ignored the range header and sent the whole resource.
+                        val start = range.offset.toInt().coerceIn(0, bytes.size)
+                        val end = (start + range.length).toInt().coerceAtMost(bytes.size)
+                        return bytes.copyOfRange(start, end)
+                    }
+                    return bytes
+                }
+            } catch (e: DownloadAborted) {
+                throw e
             } catch (e: Exception) {
-                if (attempts >= 3) return null
-                Thread.sleep(800)
+                lastError = e
             }
+            if (attempt < 3) Thread.sleep(600L * attempt)
         }
+        Log.w(TAG, "fetch failed: ${lastError?.message} ($url)")
         return null
     }
 
@@ -693,7 +829,12 @@ class DownloadService : Service() {
 
     private fun deletePartFile(task: DownloadTask) {
         try {
-            File(storageDir(), "${sanitize(task.title)}.mp4.part").delete()
+            val prefix = sanitize(task.title)
+            storageDir().listFiles()?.forEach { file ->
+                if (file.isFile && file.name.startsWith("$prefix.") && file.name.endsWith(".part")) {
+                    file.delete()
+                }
+            }
         } catch (_: Throwable) {}
     }
 
@@ -722,6 +863,8 @@ class DownloadService : Service() {
                     put("downloadedBytes", t.downloadedBytes)
                     put("totalBytes", t.totalBytes)
                     put("status", if (t.status == DownloadStatus.RUNNING) DownloadStatus.QUEUED else t.status)
+                    put("quality", t.quality)
+                    put("allowMetered", t.allowMetered)
                     put("mediaUrl", t.mediaUrl)
                     put("segmentIndex", t.segmentIndex)
                     put("totalSegments", t.totalSegments)
@@ -762,6 +905,8 @@ class DownloadService : Service() {
                     downloadedBytes = o.optLong("downloadedBytes"),
                     totalBytes = o.optLong("totalBytes"),
                     status = restoredStatus,
+                    quality = o.optString("quality"),
+                    allowMetered = o.optBoolean("allowMetered"),
                     mediaUrl = o.optString("mediaUrl"),
                     segmentIndex = o.optInt("segmentIndex"),
                     totalSegments = o.optInt("totalSegments")

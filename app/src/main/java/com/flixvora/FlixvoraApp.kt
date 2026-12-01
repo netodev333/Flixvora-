@@ -550,6 +550,11 @@ fun FlixvoraApp(
                     viewModel.playNextEpisode(session, season, episode)
                 },
                 onMinimizeToAudio = { viewModel.minimizeToBackgroundAudio() },
+                onDownload = if (session.isLive || session.streamUrl.startsWith("file:")) {
+                    null
+                } else {
+                    { viewModel.downloadActiveSession() }
+                },
                 onSelectSource = { viewModel.selectStreamSource(it) },
                 onAutoplayChange = { viewModel.setAutoplayNext(it) },
                 onPlayPreviousTrack = { viewModel.playPreviousMusicTrack() },

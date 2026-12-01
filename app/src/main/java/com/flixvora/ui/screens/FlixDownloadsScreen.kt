@@ -456,9 +456,17 @@ private fun DownloadCard(
                     fontWeight = FontWeight.SemiBold,
                 )
                 DownloadStatus.PAUSED -> Text(
-                    "Paused · ${task.progress}%",
+                    // A task parked by the Wi-Fi-only gate is not a user pause; saying "Paused"
+                    // without the reason is what made downloads look silently broken.
+                    if (task.failureReason != null) {
+                        "${task.failureReason} · tap to download now"
+                    } else {
+                        "Paused · ${task.progress}%"
+                    },
                     color = FlixColor.warning,
                     fontSize = FlixType.caption,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 DownloadStatus.FAILED -> Text(
                     task.failureReason?.let { "Failed: $it · tap to retry" } ?: "Failed · tap to retry",

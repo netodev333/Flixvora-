@@ -20,6 +20,7 @@ import com.flixvora.core.AutoDeletePolicy
 import com.flixvora.core.BackLayer
 import com.flixvora.core.BackStack
 import com.flixvora.core.DownloadMath
+import com.flixvora.core.DownloadQualityPolicy
 import com.flixvora.core.LiveMirrorOrder
 import com.flixvora.core.MetaLine
 import com.flixvora.core.PinAttemptLimiter
@@ -783,7 +784,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             posterUrl = task.posterUrl,
             sizeMb = DownloadMath.sizeMb(totalBytes),
             progress = if (completed) 100 else task.progress,
-            quality = "Auto",
+            quality = task.quality.ifBlank { "Auto" },
             status = status,
             chunks = listOf(DownloadMath.singleChunk(totalBytes, task.downloadedBytes, completed)),
             failureReason = task.error?.takeIf { it.isNotBlank() }
@@ -1428,28 +1429,88 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     // ---------------- Downloads ----------------
 
-    fun enqueueDownload(item: MediaTitle, label: String = "${item.year} · ${item.quality}", sizeMb: Int = 0) {
+    /**
+     * @param qualityLabel the tier picked in the download sheet (or the settings value). It is
+     *   translated to a real play-info tier: the UI words ("Highest", "Auto · Best available")
+     *   returned no stream at all, which is why downloads never started.
+     */
+    fun enqueueDownload(item: MediaTitle, qualityLabel: String = "", sizeMb: Int = 0) {
         val first = item.seasons.firstOrNull()?.episodes?.firstOrNull()
         enqueueDownloadInternal(
             item = item,
             season = if (item.category == MediaCategory.MOVIE) 0 else 1,
             episode = if (item.category == MediaCategory.MOVIE) 0 else (first?.number ?: 1),
-            label = label
+            label = qualityLabel.ifBlank { "${item.year} · ${item.quality}" },
+            qualityLabel = qualityLabel
         )
     }
 
     fun enqueueEpisodeDownload(item: MediaTitle, season: Int, episode: EpisodeItem) {
-        enqueueDownloadInternal(item, season, episode.number, "S$season · Ep${episode.number} · ${episode.title}")
+        enqueueDownloadInternal(
+            item, season, episode.number,
+            label = "S$season · Ep${episode.number} · ${episode.title}",
+            qualityLabel = ""
+        )
     }
 
-    private fun enqueueDownloadInternal(item: MediaTitle, season: Int, episode: Int, label: String) {
+    /** Download button in the player: works for every content type, not just detail-screen titles. */
+    fun downloadActiveSession() {
+        val session = _uiState.value.activePlayerSession
+        if (session == null) {
+            showToast("Nothing to download")
+            return
+        }
+        if (session.streamUrl.startsWith("file:", ignoreCase = true)) {
+            showToast("Already downloaded")
+            return
+        }
+        if (session.isLive) {
+            showToast("Live channels cannot be downloaded")
+            return
+        }
+        val source = _uiState.value.streamSources
+            .firstOrNull { it.id == _uiState.value.activeSourceId }
+            ?: _uiState.value.streamSources.firstOrNull()
+        val quality = source?.quality.orEmpty()
+        val cookie = session.headers.entries.joinToString("; ") { "${it.key}=${it.value}" }
+        DownloadService.enqueue(
+            getApplication(),
+            RealDownloadTask(
+                id = System.currentTimeMillis(),
+                title = listOfNotNull(
+                    session.title,
+                    session.subtitle.takeIf { it.isNotBlank() },
+                ).joinToString(" · "),
+                subjectId = session.subjectId,
+                streamUrl = session.streamUrl,
+                cookies = cookie,
+                isHls = session.streamUrl.contains(".m3u8", ignoreCase = true),
+                posterUrl = session.backdropUrl,
+                quality = DownloadQualityPolicy.apiQuality(quality)
+            )
+        )
+        showToast("Download started: ${session.title}")
+    }
+
+    private fun enqueueDownloadInternal(
+        item: MediaTitle,
+        season: Int,
+        episode: Int,
+        label: String,
+        qualityLabel: String
+    ) {
         showToast("Preparing download: ${item.title}")
         viewModelScope.launch(Dispatchers.IO) {
-            val downloadQuality = if (prefs.dataSaver) "480p" else prefs.defaultDownloadQuality
+            val requested = qualityLabel.ifBlank { prefs.defaultDownloadQuality }
+            val downloadQuality = DownloadQualityPolicy.apiQuality(requested, prefs.dataSaver)
             val streams = resolveStreams(item, season, episode, downloadQuality).first
             val stream = streams.firstOrNull()
             if (stream == null) {
                 withContext(Dispatchers.Main) { showToast("No downloadable stream found for ${item.title}") }
+                return@launch
+            }
+            if (stream.url.contains(".mpd", ignoreCase = true)) {
+                withContext(Dispatchers.Main) { showToast("DASH streams cannot be downloaded yet") }
                 return@launch
             }
             val headers = buildHeaders(stream.cookie, item)
@@ -1463,7 +1524,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     streamUrl = stream.url,
                     cookies = cookie,
                     isHls = stream.url.contains(".m3u8", ignoreCase = true),
-                    posterUrl = item.posterUrl
+                    posterUrl = item.posterUrl,
+                    quality = downloadQuality
                 )
             )
             withContext(Dispatchers.Main) { showToast("Download started: ${item.title}") }
