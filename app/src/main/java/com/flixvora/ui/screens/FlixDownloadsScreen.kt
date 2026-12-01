@@ -480,7 +480,9 @@ private fun DownloadCard(
             Spacer(Modifier.height(FlixDimen.s1))
             when (task.status) {
                 DownloadStatus.COMPLETED -> Text(
-                    "Ready to play offline",
+                    // The container was a silent surprise: a .ts file answered a 1080p MP4
+                    // request, so say what the file actually is.
+                    if (task.subtitle.isBlank()) "Ready to play offline" else "Ready to play offline · ${task.subtitle.removeSuffix(" file")}",
                     color = accent.primary,
                     fontSize = FlixType.caption,
                     fontWeight = FontWeight.SemiBold,

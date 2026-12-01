@@ -783,7 +783,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             id = "dl_${task.id}",
             titleId = task.subjectId,
             title = task.title,
-            subtitle = if (task.isHls) "HLS stream" else "Direct file",
+            subtitle = if (completed) containerLabel(task.savedExtension) else if (task.isHls) "HLS stream" else "Direct file",
             posterUrl = task.posterUrl,
             sizeMb = DownloadMath.sizeMb(totalBytes),
             progress = if (completed) 100 else task.progress,
@@ -792,6 +792,15 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             chunks = listOf(DownloadMath.singleChunk(totalBytes, task.downloadedBytes, completed)),
             failureReason = task.error?.takeIf { it.isNotBlank() }
         )
+    }
+
+    /** Real container of a finished download, as recorded by the downloader. */
+    private fun containerLabel(extension: String): String = when (extension.lowercase()) {
+        "mp4" -> "MP4"
+        "ts" -> "MPEG-TS"
+        "mkv" -> "MKV"
+        "webm" -> "WebM"
+        else -> ""
     }
 
     // ---------------- Navigation / filters ----------------
