@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.flixvora.core.MetaLine
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
@@ -215,9 +216,10 @@ fun FlixBrowseScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            listOf(item.year.toString(), item.quality)
-                                .filter { it.isNotBlank() && it != "0" }
-                                .joinToString(" · "),
+                            MetaLine.join(
+                                item.year.takeIf { it > 0 }?.toString(),
+                                item.quality,
+                            ),
                             color = FlixColor.textTertiary,
                             fontSize = FlixType.caption,
                             maxLines = 1,

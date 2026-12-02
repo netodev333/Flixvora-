@@ -181,13 +181,13 @@ fun FlixDetailScreen(
                     )
                     Spacer(Modifier.height(FlixDimen.s1))
                     Text(
-                        text = listOf(
+                        text = MetaLine.join(
                             title.year.takeIf { it > 0 }?.toString(),
-                            title.duration.takeIf { it.isNotBlank() },
+                            title.duration,
                             MetaLine.rating(title.rating)?.let { "★ $it" },
-                            title.quality.takeIf { it.isNotBlank() },
-                            title.ageRating.takeIf { it.isNotBlank() },
-                        ).filterNotNull().joinToString(" · "),
+                            title.quality,
+                            title.ageRating,
+                        ),
                         color = FlixColor.textSecondary,
                         fontSize = FlixType.bodySm,
                         maxLines = 1,

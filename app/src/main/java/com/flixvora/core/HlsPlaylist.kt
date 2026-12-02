@@ -92,9 +92,10 @@ object HlsPlaylist {
     }
 
     /**
-     * Picks the rendition closest to [targetHeight] (then highest bandwidth). Variants that
-     * carry their own audio win over video-only renditions, because a video-only download
-     * would be silent.
+     * Picks the best rendition that does not exceed [targetHeight], so a 480p request can never
+     * spend 1080p data. Variants that carry their own audio win over video-only renditions,
+     * because a video-only download would be silent; when every muxed rendition is above the
+     * cap, the smallest of them is used instead of a silent one at the requested tier.
      */
     fun selectVariant(
         variants: List<HlsVariant>,
@@ -104,9 +105,13 @@ object HlsPlaylist {
         if (variants.isEmpty()) return null
         val pool = if (preferMuxedAudio) variants.filter { it.hasMuxedAudio }.ifEmpty { variants } else variants
         if (targetHeight <= 0) return pool.maxByOrNull { it.bandwidth }
-        return pool.minWithOrNull(
-            compareBy({ kotlin.math.abs(it.height - targetHeight) }, { -it.bandwidth })
-        )
+        val withinCap = pool.filter { it.height in 1..targetHeight }
+        if (withinCap.isNotEmpty()) {
+            return withinCap.maxWithOrNull(compareBy({ it.height }, { it.bandwidth }))
+        }
+        return pool.filter { it.height > 0 }
+            .minWithOrNull(compareBy({ it.height }, { it.bandwidth }))
+            ?: pool.maxByOrNull { it.bandwidth }
     }
 
     fun parseMedia(text: String, baseUrl: String): HlsMediaPlaylist {

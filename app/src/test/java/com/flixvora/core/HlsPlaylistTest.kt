@@ -31,12 +31,12 @@ class HlsPlaylistTest {
     }
 
     @Test
-    fun `requested tier wins over the first line of the master`() {
+    fun `requested tier is an upper bound, not a target to overshoot`() {
         val variants = HlsPlaylist.parseMaster(master, "https://cdn.example.com/show/master.m3u8")
         assertEquals(1080, HlsPlaylist.selectVariant(variants, 1080)?.height)
-        // 720p is the only rendition with an external AUDIO group here, and a silent download is
-        // worse than a higher tier, so the 720p request settles on the 1080p muxed rendition.
-        assertEquals(1080, HlsPlaylist.selectVariant(variants, 720)?.height)
+        // 720p here only exists as video plus an external audio group, so the muxed pool is
+        // 360 and 1080; a 720p request must not spend 1080p data and settles on 360p.
+        assertEquals(360, HlsPlaylist.selectVariant(variants, 720)?.height)
         // No tier asked: highest bandwidth, not the first line.
         assertEquals(1080, HlsPlaylist.selectVariant(variants, 0)?.height)
     }
@@ -44,11 +44,41 @@ class HlsPlaylistTest {
     @Test
     fun `variant with muxed audio is preferred over an external audio rendition`() {
         val variants = HlsPlaylist.parseMaster(master, "https://cdn.example.com/master.m3u8")
-        // 720 is the only rendition with an external AUDIO group, so a 720p request must settle
-        // on the closest muxed one (1080p beats 360p on bandwidth) - never on a silent video.
         val picked = HlsPlaylist.selectVariant(variants, 720)
         assertTrue(picked?.hasMuxedAudio == true)
-        assertEquals(1080, picked!!.height)
+        assertEquals(360, picked!!.height)
+    }
+
+    @Test
+    fun `tier above every rendition falls back to the smallest one`() {
+        val onlyHigh = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720
+            720/index.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080
+            1080/index.m3u8
+        """.trimIndent()
+        val variants = HlsPlaylist.parseMaster(onlyHigh, "https://cdn.example.com/master.m3u8")
+        // Nothing is at or below 480p, so the cheapest rendition above the cap is used.
+        assertEquals(720, HlsPlaylist.selectVariant(variants, 480)?.height)
+    }
+
+    @Test
+    fun `480p request never picks a higher rendition when a lower one exists`() {
+        val ladder = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360
+            360/index.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720
+            720/index.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=5300000,RESOLUTION=1920x1080
+            1080/index.m3u8
+        """.trimIndent()
+        val variants = HlsPlaylist.parseMaster(ladder, "https://cdn.example.com/master.m3u8")
+        assertEquals(360, HlsPlaylist.selectVariant(variants, 480)?.height)
+        assertEquals(720, HlsPlaylist.selectVariant(variants, 720)?.height)
+        assertEquals(360, HlsPlaylist.selectVariant(variants, 400)?.height)
+        assertEquals(1080, HlsPlaylist.selectVariant(variants, 2000)?.height)
     }
 
     @Test
