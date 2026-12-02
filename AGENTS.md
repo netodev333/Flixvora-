@@ -210,3 +210,24 @@ $ANDROID_HOME/emulator/emulator -avd flixvora33 -no-window -no-audio -no-boot-an
 - Device test recipe: 1080p MovieBox episode (628 MB) + AniFam 720p (124 MB) complete; kill at
   135 MB (`am force-stop`) then relaunch finishes at 625 MB. Watch `logcat -s DownloadService`
   for `Saved … as ts (…)` / `Playlist refreshed` / `Network drop`.
+
+## v13.3 pass 17 — on-device audit (emulator, android-33 aosp_atd, no KVM)
+
+- Emulator: `-accel off -gpu swiftshader_indirect -no-window`; `adb shell input tap` still drives it,
+  UI dump via `uiautomator dump` + `/workspace/tools_ui.sh`.
+- HLS ladder is respected as an upper bound now: `HlsPlaylist.selectVariant` never picks above the
+  requested tier, so 480p on a 360/720/1080 ladder takes 360p (`HLS rendition 640x360 (900000 bps)
+  for 480p`). The 85-minute 360p file lands at 482 MB, so "huge 360p download" is the asset length,
+  not duplicated segments (`segmentIndex == totalSegments == 1276`, `safeOffset == downloadedBytes`).
+- Offline playback is real: completed row → `Play` opens
+  `file:/storage/emulated/0/Android/data/com.flixvora.app/files/Movies/Flixvora/<title>.ts`, and
+  `CastController` correctly refuses to cast a local file.
+- Progress persistence is fine — the tables are `favorites` and `watch_history`
+  (`name`, `seeTime`, `totalTime`); there is no `watch_progress` table and no `title` column, so
+  queries for those fail with "no such table/column" and say nothing about the app. Verified rows
+  for The Transformers, Celestial Above All S1E4 and the BLEACH download, and the Home rail renders
+  "Continue watching · 1% watched".
+- Meta lines: `MetaLine.join` is the only way to print year/duration/quality/rating; raw
+  `joinToString(" · ")` leaked "-" (`- · HD · U/A 13+`) in the detail and browse screens.
+- Shorts screen shows its empty state because the upstream post feed returns no clips (no error
+  logged); "Retry" has nothing to fetch.
