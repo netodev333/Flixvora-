@@ -122,7 +122,9 @@ data class StreamItem(
     val quality: String, // 720p, 1080p, 4K
     val url: String,
     val size: String = "1.2 GB",
-    val cookie: String = ""
+    val cookie: String = "",
+    /** "Dub" or "Sub" when the source carries a specific audio track. */
+    val track: String = ""
 )
 
 @JsonClass(generateAdapter = true)

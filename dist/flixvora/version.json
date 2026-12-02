@@ -1,9 +1,9 @@
 {
-  "versionName": "13.4",
-  "versionCode": 83,
+  "versionName": "13.5",
+  "versionCode": 84,
   "forceUpdate": false,
-  "changelog": "v13.4: 480p downloads can no longer pull a higher rendition than asked (the requested tier is now an upper bound); detail and browse meta lines stop printing placeholder dashes like \"- \u00b7 HD\"; Home category chips answer from the loaded catalogue when the catalogue tab route is region-blocked.",
+  "changelog": "v13.5: quality lists now show the renditions the CDN really serves (one row per real height, dub audio as its own row) instead of echoing the requested tier; search answers topic words like cricket, songs or movies with related titles instead of an empty screen; Movies and TV Shows chips fill from the anime catalogue when the MovieBox tab route is region-blocked.",
   "downloadUrl": "/flixvora/Flixvora.apk",
-  "sha256": "e6d6905854e2e8d8371115ec2c94e4ddcf792d6f3f582789452115de964ce031",
-  "sizeBytes": 7104511
+  "sha256": "8653c284d32efea9ba404d1ad5cf0928e771ca0b423712589553533735530aaf",
+  "sizeBytes": 7120895
 }

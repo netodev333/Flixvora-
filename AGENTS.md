@@ -251,3 +251,27 @@ $ANDROID_HOME/emulator/emulator -avd flixvora33 -no-window -no-audio -no-boot-an
   serve with `/workspace/serve_updates.sh` (port 12000). The release APK is signed with
   `release-key.jks`, so it upgrades over a release install but not over a debug install
   (`INSTALL_FAILED_UPDATE_INCOMPATIBLE` → uninstall first, which wipes downloads/history).
+
+## v13.5 pass 19 — honest quality lists, search topics, chip fallbacks
+
+- Quality rows come from the master playlist, not from the tier the request asked for:
+  `core/RenditionOptions.selectable` keeps muxed-audio variants, collapses duplicate heights to
+  the higher bitrate, and returns nothing when a master has a single rendition (AniFam ships one,
+  e.g. Naruto's master advertises 800p only). `FlixvoraViewModel.expandRenditions` and
+  `loadDownloadQualities` both go through it, so the player sheet and the download sheet show what
+  the CDN really serves — device-verified: player listed `800p · AniFam`, download sheet listed
+  `800p` alone.
+- Dub audio is a real choice: AniFam's `playEpisode(track=dub)` answer is added as a second
+  `StreamItem(track = "Dub")`; the quality sheet renders it as `480p · Dub · AniFam` and switching
+  to it re-prepares playback with no `PlaybackException` (device-verified).
+- Search: `core/SearchRelevance` ranks title/genre/synopsis hits and `core/SearchIntent` maps topic
+  words that name no title onto a genre or type (`cricket`/`football` → `sports`, `songs` → `music`,
+  `movies` → `Movie`, `web series` → `TV`). `mergeGenreHits` falls back to that intent only when
+  ranking returns nothing, so `cricket` gives 24 related titles instead of an empty screen.
+- Movies/TV Shows chips: after the tab route and `CategoryFallback` both come back empty, the chip
+  asks AniFam for `type=Movie` / `type=TV` (`repository.getAniFamByType`), which fills the grid with
+  real anime films/series. Device-verified: `Movies · 24`.
+- `uiautomator dump` truncates after ~25 nodes on this emulator; dump the whole tree (or read
+  `/tmp/d.xml`) before concluding a sheet is empty.
+- Debug builds ANR on this emulator under `-accel off` (dex verification of Moshi adapters takes
+  100–200 ms each); the ANR is environmental, the same flow completes when given 10–20 s per step.

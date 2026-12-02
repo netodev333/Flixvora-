@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.flixvora.app",
+      "sha256_cert_fingerprints": [
+        "8A:A6:86:F9:F0:31:50:34:B0:85:42:52:38:81:A6:10:61:1C:EA:E5:FA:7C:E5:27:FF:E9:A5:C8:74:9E:44:1C",
+        "3A:76:3A:54:5F:40:24:82:76:55:23:02:E7:AC:29:53:1B:87:D1:51:09:3F:29:B5:8A:BF:B7:59:C0:ED:5E:47"
+      ]
+    }
+  }
+]

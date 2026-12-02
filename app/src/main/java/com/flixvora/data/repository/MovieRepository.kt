@@ -354,6 +354,17 @@ class MovieRepository(
         return sections
     }
 
+    /**
+     * AniFam rows of one type ("Movie", "TV", "ONA"). The MovieBox tab route is region-blocked on
+     * some networks, and anime films/series are still real films/series for the Movies and TV
+     * Shows chips.
+     */
+    suspend fun getAniFamByType(type: String, page: Int = 1): List<MovieSubject> =
+        withContext(Dispatchers.IO) {
+            runCatching { aniFamApi.browse(type = type, sort = "popular", page = page) }
+                .getOrNull()?.data?.map { it.toMovieSubject() }.orEmpty()
+        }
+
     suspend fun getTrending(page: Int = 1, pageSize: Int = 20): List<MovieSubject> = withContext(Dispatchers.IO) {
         val providerKey = if (isAniFam) "anifam" else "moviebox"
         val cached = if (page == 1) getCachedTrending() else emptyList()
@@ -816,7 +827,35 @@ class MovieRepository(
                         .maxOrNull()
                         ?.let { "${it}p" }
                         ?: "Auto"
-                    streams.add(StreamItem(quality = label, url = mainUrl, cookie = cookies))
+                    streams.add(
+                        StreamItem(
+                            quality = label,
+                            url = mainUrl,
+                            cookie = cookies,
+                            track = if (track == "dub") "Dub" else "Sub"
+                        )
+                    )
+
+                    // A title with a dub track also gets the dubbed audio as its own source, so
+                    // the language is a real choice instead of a hidden fallback.
+                    if (track == "sub" && playResp.tracks.contains("dub")) {
+                        runCatching { aniFamApi.playEpisode(epId, mapOf("track" to "dub")) }
+                            .getOrNull()
+                            ?.sources
+                            ?.firstOrNull { it.kind == "hls" && !it.url.isNullOrEmpty() }
+                            ?.let { dubSource ->
+                                streams.add(
+                                    StreamItem(
+                                        quality = dubSource.qualities.mapNotNull { it.height }.maxOrNull()
+                                            ?.let { "${it}p" } ?: "Auto",
+                                        url = dubSource.url.orEmpty(),
+                                        cookie = dubSource.media_headers?.entries
+                                            ?.joinToString("; ") { "${it.key}=${it.value}" } ?: "",
+                                        track = "Dub"
+                                    )
+                                )
+                            }
+                    }
 
                     directSource.subtitles.forEach { sub ->
                         if (!sub.url.isNullOrEmpty()) {

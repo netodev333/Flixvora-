@@ -28,6 +28,9 @@ import com.flixvora.core.MetaLine
 import com.flixvora.core.PinAttemptLimiter
 import com.flixvora.core.PinPolicy
 import com.flixvora.core.ProfileVisibility
+import com.flixvora.core.RenditionOptions
+import com.flixvora.core.SearchIntent
+import com.flixvora.core.SearchRelevance
 import com.flixvora.core.CatalogPool
 import com.flixvora.core.SearchPaging
 import com.flixvora.core.UpstreamErrorPolicy
@@ -65,6 +68,7 @@ import com.flixvora.data.local.MovieDatabase
 import com.flixvora.data.model.CommentItem as ApiComment
 import com.flixvora.data.model.StreamItem
 import com.flixvora.data.network.MovieBoxRetrofitClient
+import com.flixvora.data.network.PlaylistProbe
 import com.flixvora.data.network.StreamUrlPolicy
 import com.flixvora.data.preferences.PreferencesManager
 import com.flixvora.data.repository.MovieRepository
@@ -1086,6 +1090,17 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 subjects = runCatching { repository.getAnimeRails().flatMap { rail -> rail.items } }
                     .getOrDefault(emptyList())
             }
+            if (subjects.isEmpty()) {
+                val aniFamType = when (category) {
+                    "Movies" -> "Movie"
+                    "TV Shows" -> "TV"
+                    else -> null
+                }
+                if (aniFamType != null) {
+                    subjects = runCatching { repository.getAniFamByType(aniFamType, 1) }
+                        .getOrDefault(emptyList())
+                }
+            }
             val titles = subjects.map { DataBridge.movieSubjectToMediaTitle(it) }.distinctBy { it.id }
             if (titles.isNotEmpty()) categoryCache[category] = titles
             // The tab route is region-blocked on some networks, which blanked the chip
@@ -1099,7 +1114,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     else it.copy(
                         categoryItems = visibleForProfile(resolved),
                         categoryLoading = false,
-                        categoryError = if (resolved.isEmpty()) "No $category titles came back from the catalogue" else null
+                        categoryError = if (resolved.isEmpty()) {
+                            "No $category titles could be loaded — the catalogue server is unreachable on this network"
+                        } else null
                     )
                 }
             }
@@ -1205,12 +1222,32 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         page: Int?
     ): List<MediaTitle> {
         val mapped = textHits.map { DataBridge.movieSubjectToMediaTitle(it) }
-        val genre = GenreMatcher.genreOf(query) ?: return mapped
-        val fromGenreEndpoint = runCatching { repository.getGenreTop(genre, page ?: 1) }
-            .getOrDefault(emptyList())
-            .map { DataBridge.movieSubjectToMediaTitle(it) }
-        val fromLocalCatalogue = _uiState.value.liveCatalog.filter { GenreMatcher.matches(it.genres, query) }
-        return (mapped + fromGenreEndpoint + fromLocalCatalogue).distinctBy { it.id }
+        val genre = GenreMatcher.genreOf(query)
+        val fromGenreEndpoint = if (genre == null) emptyList() else runCatching {
+            repository.getGenreTop(genre, page ?: 1)
+        }.getOrDefault(emptyList()).map { DataBridge.movieSubjectToMediaTitle(it) }
+        // The loaded catalogue answers offline and covers titles the upstream text search misses.
+        val fromLocalCatalogue = _uiState.value.liveCatalog.filter { SearchRelevance.matches(it, query) }
+        val ranked = SearchRelevance.rank(
+            (mapped + fromGenreEndpoint + fromLocalCatalogue).distinctBy { it.id },
+            query
+        )
+        if (ranked.isNotEmpty()) return ranked
+        // "cricket", "songs", "movies" name a topic rather than a title, so nothing matches by
+        // name; answer them with the genre or type they ask for instead of an empty screen.
+        return relatedByIntent(query, page)
+    }
+
+    private suspend fun relatedByIntent(query: String, page: Int?): List<MediaTitle> {
+        val hint = SearchIntent.of(query) ?: return emptyList()
+        val subjects = mutableListOf<MovieSubject>()
+        hint.genreSlug?.let { slug ->
+            subjects += runCatching { repository.getGenreTop(slug, page ?: 1) }.getOrDefault(emptyList())
+        }
+        hint.type?.let { type ->
+            subjects += runCatching { repository.getAniFamByType(type, page ?: 1) }.getOrDefault(emptyList())
+        }
+        return subjects.map { DataBridge.movieSubjectToMediaTitle(it) }.distinctBy { it.id }
     }
 
     /**
@@ -1323,22 +1360,33 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
      * Resolves the available qualities for the download sheet on demand.
      *
      * Opening a title used to fire a play-info request for every tap, even when the user never
-     * downloaded anything; now only the sheet asks, and it probes every tier so the sheet offers
-     * a real choice instead of echoing the settings value.
+     * downloaded anything; now only the sheet asks. The offered tiers come from the stream's own
+     * master playlist, because the catalogue answers every tier with the same URL.
      */
     fun loadDownloadQualities(item: MediaTitle) {
         if (_uiState.value.selectedDetail?.id != item.id) return
         viewModelScope.launch(Dispatchers.IO) {
             val tiers = if (prefs.dataSaver) listOf("480p") else downloadTierCandidates
-            val resolved = coroutineScope {
+            val probed = coroutineScope {
                 tiers.map { tier ->
                     async {
                         tier to runCatching {
-                            resolveStreams(item, 0, 0, tier).first.isNotEmpty()
-                        }.getOrDefault(false)
+                            repository.getPlayInfo(item.id, 0, 0, quality = tier).streamList
+                                .firstOrNull { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
+                        }.getOrNull()
                     }
                 }.awaitAll()
-            }.filter { it.second }.map { it.first }
+            }
+            val realHeights = probed.mapNotNull { (_, stream) ->
+                stream?.let { PlaylistProbe.heights(it.url, buildHeaders(it.cookie, item)) }
+            }.flatten().distinct().sortedDescending()
+            // Only advertise tiers the CDN can really serve; offering 1080p for a 480p ladder
+            // meant the download silently landed at 480p.
+            val resolved = if (realHeights.isNotEmpty()) {
+                realHeights.map { "${it}p" }
+            } else {
+                probed.filter { it.second != null }.map { it.first }
+            }
             val preferred = DownloadQualityPolicy.apiQuality(prefs.defaultDownloadQuality, prefs.dataSaver)
             val qualities = (listOf(preferred).filter { it in resolved } + resolved).distinct()
                 .ifEmpty { listOf(preferred) }
@@ -2031,10 +2079,28 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             val playable = info.streamList
                 .filter { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
             if (playable.isNotEmpty()) {
-                return orderByQuality(playable, targetQuality) to info.subTitleList
+                return orderByQuality(expandRenditions(playable, item), targetQuality) to info.subTitleList
             }
         }
         return emptyList<StreamItem>() to emptyList()
+    }
+
+    /**
+     * Splits an HLS master into one entry per rendition, so the quality sheet can really switch
+     * tiers. Masters whose variants sit behind an external audio group are left alone: ExoPlayer
+     * needs the master to attach that audio, and the single catalogue entry already plays.
+     */
+    private suspend fun expandRenditions(streams: List<StreamItem>, item: MediaTitle): List<StreamItem> {
+        if (streams.size > 4) return streams
+        return streams.flatMap { stream ->
+            val variants = PlaylistProbe.renditions(stream.url, buildHeaders(stream.cookie, item))
+            val selectable = RenditionOptions.selectable(variants)
+            if (selectable.isEmpty()) {
+                listOf(stream)
+            } else {
+                selectable.map { variant -> stream.copy(quality = "${variant.height}p", url = variant.url) }
+            }
+        }
     }
 
     /** Preferred height first, then the rest, so a missing tier still falls back instead of failing. */
@@ -2098,16 +2164,18 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     private fun toStreamSources(streams: List<StreamItem>, item: MediaTitle): List<StreamSource> =
         streams.mapIndexed { index, stream ->
+            // Sub is the default row, so only the dub row needs to say which audio it carries.
+            val label = stream.quality + if (stream.track.equals("Dub", true)) " · Dub" else ""
             StreamSource(
                 id = "src_${index}_${stream.url.hashCode()}",
-                name = "Source ${index + 1} · ${stream.quality}",
+                name = "Source ${index + 1} · $label",
                 provider = if (item.id.startsWith("anifam_")) "AniFam" else "MovieBox",
                 protocol = when {
                     stream.url.contains(".m3u8", true) -> "HLS"
                     stream.url.contains(".mpd", true) -> "DASH"
                     else -> "MP4"
                 },
-                quality = stream.quality,
+                quality = label,
                 pingMs = 0,
                 bitrateMbps = 0f,
                 isPrimary = index == 0,
