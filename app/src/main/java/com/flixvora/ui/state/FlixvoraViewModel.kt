@@ -19,6 +19,7 @@ import com.flixvora.cast.CastController
 import com.flixvora.core.AutoDeletePolicy
 import com.flixvora.core.BackLayer
 import com.flixvora.core.BackStack
+import com.flixvora.core.CategoryFallback
 import com.flixvora.core.DownloadMath
 import com.flixvora.core.DownloadQualityPolicy
 import com.flixvora.core.GenreMatcher
@@ -1087,13 +1088,18 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             }
             val titles = subjects.map { DataBridge.movieSubjectToMediaTitle(it) }.distinctBy { it.id }
             if (titles.isNotEmpty()) categoryCache[category] = titles
+            // The tab route is region-blocked on some networks, which blanked the chip
+            // while the catalogue already in memory could still answer it.
+            val resolved = titles.ifEmpty {
+                CategoryFallback.pick(_uiState.value.liveCatalog, category)
+            }
             withContext(Dispatchers.Main) {
                 _uiState.update {
                     if (it.selectedCategory != category) it
                     else it.copy(
-                        categoryItems = visibleForProfile(titles),
+                        categoryItems = visibleForProfile(resolved),
                         categoryLoading = false,
-                        categoryError = if (titles.isEmpty()) "No $category titles came back from the catalogue" else null
+                        categoryError = if (resolved.isEmpty()) "No $category titles came back from the catalogue" else null
                     )
                 }
             }
