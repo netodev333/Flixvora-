@@ -275,3 +275,39 @@ $ANDROID_HOME/emulator/emulator -avd flixvora33 -no-window -no-audio -no-boot-an
   `/tmp/d.xml`) before concluding a sheet is empty.
 - Debug builds ANR on this emulator under `-accel off` (dex verification of Moshi adapters takes
   100–200 ms each); the ANR is environmental, the same flow completes when given 10–20 s per step.
+
+## REA (reverse-engineer-anything) install — what is actually on this box
+
+`rea` CLI 7.0.0 (`/workspace/npm-global/bin/rea`, wrapper `/workspace/tools/bin/rea` pins
+`JAVA_HOME=/workspace/jdk25`; set `REA_KEEP_JAVA_HOME=1` to keep the ambient JDK). Skill installed
+twice, byte-identical: `~/.agents/skills/reverse-engineer-anything` (managed by
+`rea setup --skill-client shared`) and `.agents/skills/reverse-engineer-anything` (project copy).
+
+Engine/tool matrix, all verified on this machine:
+
+| Need | Tool | Path |
+| --- | --- | --- |
+| Native decompile | Ghidra 12.2 (needs JDK 25) | `/workspace/tools/ghidra_12.2_PUBLIC` |
+| APK Java decompile | jadx 1.5.7 + jadx-headless-mcp 0.8.0 | `/workspace/tools/jadx/bin/jadx`, `/workspace/tools/jadx-headless-mcp-0.8.0-all.jar` |
+| APK resources | apktool 2.7.0 | `/workspace/tools/bin/apktool` |
+| Binary triage/rizin ops | rizin 0.9.1 | `/workspace/tools/bin/rz-*` |
+| Debugging | gdb, pwndbg | `/usr/bin/gdb` |
+| Runtime hooking | frida 17.30.0 | `/workspace/tools/venv-frida/bin` (symlinked into `/workspace/tools/bin`) |
+| Firmware | binwalk | `/workspace/tools/bin/binwalk` |
+| .NET | dotnet 10.0.404 + ilspycmd 11.2 | `/workspace/dotnet`, `/workspace/tools/bin/ilspycmd` |
+| Web capture | mitmproxy + Playwright Chromium 159 | `/workspace/tools/bin/mitmdump`, `~/.cache/ms-playwright` |
+
+Settings live in `~/.config/rea/rea.json` (`GHIDRA_INSTALL_DIR`, `REA_JADX_MCP_JAR`, `JAVA_HOME`).
+`rea doctor` reports `healthy: true`, `environment_healthy: true`. Deliberately absent: Hopper
+(macOS-only), IDA (`REA_IDA_MCP_CONFIG` needs a licensed install), Kuna (`REA_KUNA_COMMAND` is
+caller-supplied, REA never ships it).
+
+Smoke tests that passed: `rea inspect-artifact dist/flixvora/Flixvora.apk`,
+`rea analyze /bin/true` (Ghidra 12.2 provider), `rea inspect-android-class …Flixvora.apk
+com.flixvora.MainActivity` (jadx bridge `LOADED`), `rea decode-android-resources …Flixvora.apk`
+(apktool). MCP stdio server: `rea --mcp` answers `initialize` and lists 274 tools; a ready
+registration snippet sits at `/workspace/tools/rea-mcp.json` (OpenHands needs it pasted into the
+conversation's MCP settings — there is no file-based registration here).
+
+Android runtime work still uses `adb` from `/workspace/android-sdk/platform-tools`; builds keep
+`JAVA_HOME=/workspace/jdk21`, which is why the `rea` wrapper pins 25 only for REA.
