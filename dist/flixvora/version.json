@@ -1,9 +1,9 @@
 {
-  "versionName": "13.3",
-  "versionCode": 82,
+  "versionName": "13.4",
+  "versionCode": 83,
   "forceUpdate": false,
-  "changelog": "v13.3 (rebuilt): live-TV tuning now keeps every catalogue mirror behind the cached URL, so a mirror that dies no longer blocks the channel; sports pages accept extension-less HLS links and send Referer/Origin; final audit of all 50 findings documented in bug-audit/14-final-audit.md.",
+  "changelog": "v13.4: 480p downloads can no longer pull a higher rendition than asked (the requested tier is now an upper bound); detail and browse meta lines stop printing placeholder dashes like \"- \u00b7 HD\"; Home category chips answer from the loaded catalogue when the catalogue tab route is region-blocked.",
   "downloadUrl": "/flixvora/Flixvora.apk",
-  "sha256": "597adad84773c93099b7b54a99818c9b2c11edea646512adeca0285e618c9aa9",
-  "sizeBytes": 7088127
+  "sha256": "e6d6905854e2e8d8371115ec2c94e4ddcf792d6f3f582789452115de964ce031",
+  "sizeBytes": 7104511
 }
