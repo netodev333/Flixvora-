@@ -231,3 +231,23 @@ $ANDROID_HOME/emulator/emulator -avd flixvora33 -no-window -no-audio -no-boot-an
   `joinToString(" · ")` leaked "-" (`- · HD · U/A 13+`) in the detail and browse screens.
 - Shorts screen shows its empty state because the upstream post feed returns no clips (no error
   logged); "Retry" has nothing to fetch.
+
+## v13.4 pass 18 — Home category chips
+
+- The chips were never broken: tapping one swaps `selectedCategory` and the Home list appends
+  a `<Category>` header + "See all" + grid under the chip row. A truncated `uiautomator` dump
+  (only the first ~25 nodes) made it look like nothing happened — dump the whole tree before
+  calling a screen unresponsive.
+- Movies/TV Shows render their honest error state because the catalogue tab route is
+  geo-blocked here: `/api-proxy/wefeed-mobile-bff/tab-operating` → `403 "Service not available
+  in current region"`, and `visitor-login` 403s the same way, so `home/v2/get-list` has no guest
+  token to spend. Anime keeps working because it comes from the AniFam rails, not MovieBox tabs.
+- `CategoryFallback.pick` now answers a chip from the in-memory catalogue when the tab route
+  returns nothing, so a blocked region still gets whatever is already loaded instead of a blank
+  section. Chips with no matching titles keep the error.
+- Release build recipe: `printf 'versionName=13.4\nversionCode=83\n' > version.properties` then
+  `./gradlew assembleRelease` (~4.5 min, R8) → copy to `dist/flixvora/Flixvora.apk` and
+  `Flixvora-v13.4.apk`, refresh `sha256`/`sizeBytes`/changelog in `dist/flixvora/version.json`,
+  serve with `/workspace/serve_updates.sh` (port 12000). The release APK is signed with
+  `release-key.jks`, so it upgrades over a release install but not over a debug install
+  (`INSTALL_FAILED_UPDATE_INCOMPATIBLE` → uninstall first, which wipes downloads/history).
