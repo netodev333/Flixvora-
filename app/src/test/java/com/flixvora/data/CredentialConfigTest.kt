@@ -92,7 +92,7 @@ class CredentialConfigTest {
     }
 
     @Test
-    fun `build scripts do not hardcode another machine's workspace path`() {
+    fun `build scripts do not hardcode a workspace path`() {
         listOf(
             "build_drive_apk.sh",
             "tools/build_source_archive.sh",
@@ -104,7 +104,8 @@ class CredentialConfigTest {
             val offenders = repoFile(name).readLines()
                 .withIndex()
                 .filter { (_, line) ->
-                    val code = line.substringBefore('#').substringBefore('//')
+                    // Two-char strings, not char literals: '//' does not compile in Kotlin.
+                    val code = line.substringBefore('#').substringBefore("//")
                     code.contains("/workspace/")
                 }
                 .map { (i, line) -> "${i + 1}: ${line.trim()}" }
