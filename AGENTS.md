@@ -311,3 +311,6 @@ conversation's MCP settings — there is no file-based registration here).
 
 Android runtime work still uses `adb` from `/workspace/android-sdk/platform-tools`; builds keep
 `JAVA_HOME=/workspace/jdk21`, which is why the `rea` wrapper pins 25 only for REA.
+
+Working agreement (tone, deliverable scope, security/fiction boundaries): see the
+"Working agreement" section of `/workspace/project/AGENTS.md`.
