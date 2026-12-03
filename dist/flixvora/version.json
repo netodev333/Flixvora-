@@ -1,9 +1,7 @@
 {
-  "versionName": "13.7",
-  "versionCode": 86,
+  "versionName": "13.8",
+  "versionCode": 87,
   "forceUpdate": false,
-  "changelog": "v13.7: fixes from the v13.6 audit. The TMDB and OpenSubtitles keys are no longer compiled into the APK (they are supplied at build time); the live TV screen no longer crashes when a country switch empties the channel list; a missing download no longer silently streams online; unlocking the adult profile re-filters the cached rails immediately; 124 UI labels moved into string resources; the live TV lineup is no longer cut off after six result pages; widgets share one action table; CI now runs unit tests before every build.",
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v13.7/Flixvora.apk",
-  "sha256": "e42b96c762ada8d811ff46a2e8f1fd4e6de610a531c5c2d67c9356423a06dcdb",
-  "sizeBytes": 7172219
+  "changelog": "v13.8: player and download fixes. Seeking no longer drops the picture (the audio-only surface used to take over when ExoPlayer re-read the track list); a chosen quality is now really decoded, because the adaptive selector is pinned to the picked tier; downloads land at the tier asked for instead of the first ladder entry; the download sheet offers audio language, a subtitle toggle with its language, and for series a season picker with all-episodes download; downloaded subtitles are saved next to the file and shown on offline playback.",
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v13.8/Flixvora.apk"
 }

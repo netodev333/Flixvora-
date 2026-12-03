@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 
+import com.flixvora.core.LanguageCodes
 import com.flixvora.core.PlayerControls
 import com.flixvora.core.PlayerOrientation
 import com.flixvora.core.PlayerOrientationPolicy
@@ -157,6 +158,12 @@ fun FlixPlayerOverlay(
     autoplayEnabled: Boolean = true,
     subtitleSizeSp: Int = 16,
     preferredSubtitleLanguage: String = "",
+    /**
+     * Highest video height the player may use, taken from the stream quality the user picked.
+     * Without this ExoPlayer's adaptive selector is free to stay on a 360p rendition while the
+     * UI says 1080p, which is exactly the complaint: "I chose 1080p but it looks like 360p".
+     */
+    preferredVideoHeight: Int = 0,
     onClose: () -> Unit,
     onEnterPip: () -> Unit,
     onNotify: (String) -> Unit,
@@ -189,6 +196,15 @@ fun FlixPlayerOverlay(
     // back to the video once the stream proves it carries one.
     var hasVideoTrack by remember(session.streamUrl) { mutableStateOf(false) }
     var prefersVideo by remember(session.streamUrl) { mutableStateOf(false) }
+    // True once any renderer has reported video for this stream. ExoPlayer re-reads the
+    // playlist after a seek and briefly announces a track list with no video group, which used
+    // to flip the surface to the audio-only layout mid-playback: the picture disappeared, the
+    // audio kept going. Latch it instead of trusting the latest snapshot.
+    var sawVideoTrack by remember(session.streamUrl) { mutableStateOf(false) }
+    // Survives recomposition and track re-reads: the user asked for the audio surface, or the
+    // title genuinely has no video. Recomputing this on every track change is what made the
+    // picture vanish on seek.
+    var audioOnlyLocked by remember(session.streamUrl) { mutableStateOf(session.audioOnly) }
     var isPlaying by remember { mutableStateOf(true) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -274,6 +290,7 @@ fun FlixPlayerOverlay(
                     )
                 }
                 setMediaItem(itemBuilder.build())
+                applyVideoHeightCap(this, preferredVideoHeight)
                 prepare()
                 // The receiver is playing; starting the phone too gave double audio.
                 playWhenReady = !castActive
@@ -347,8 +364,22 @@ fun FlixPlayerOverlay(
 
             override fun onTracksChanged(tracks: Tracks) {
                 readTracks(tracks)
-                hasVideoTrack = tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO }
-                audioOnly = !prefersVideo && (session.audioOnly || !hasVideoTrack)
+                val hasVideo = tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO }
+                // Only ever upgrade. A seek re-reads the manifest and ExoPlayer can publish a
+                // group set without the video group for a moment; treating that as "audio only"
+                // removed the PlayerView and left the user with sound over a frozen picture.
+                if (hasVideo) {
+                    sawVideoTrack = true
+                    hasVideoTrack = true
+                }
+                // audioOnly decides which surface is mounted, so it must not be recomputed from
+                // a transient track snapshot. It changes only on an explicit user action.
+                if (prefersVideo) audioOnly = false
+                if (!sawVideoTrack && !session.audioOnly && !prefersVideo) {
+                    // No video has ever appeared for this stream: fall back to the audio surface
+                    // so the controls stay usable (music, podcasts, audio-only sources).
+                    audioOnly = true
+                }
             }
         }
         player.addListener(listener)
@@ -400,6 +431,12 @@ fun FlixPlayerOverlay(
         val duration = player.duration
         if (resumeMs > 0 && (duration <= 0 || resumeMs < duration - 10_000L)) player.seekTo(resumeMs)
         player.setPlaybackSpeed(speed)
+    }
+
+    // The quality sheet can hand the player a new tier without recreating it, so the cap has to
+    // follow the parameter rather than being applied once in the remember block.
+    LaunchedEffect(player, preferredVideoHeight) {
+        applyVideoHeightCap(player, preferredVideoHeight)
     }
 
     LaunchedEffect(player, castActive) {
@@ -1494,31 +1531,28 @@ private fun formatTime(ms: Long): String {
     }
 }
 
-/** Maps a display language ("English", "Hindi") to an ISO-639 code ExoPlayer understands. */
-private fun subtitleLanguageCode(language: String): String? = when (language.trim().lowercase()) {
-    "" -> null
-    "english", "en", "eng" -> "en"
-    "hindi", "hi", "hin" -> "hi"
-    "tamil", "ta", "tam" -> "ta"
-    "telugu", "te", "tel" -> "te"
-    "malayalam", "ml", "mal" -> "ml"
-    "kannada", "kn", "kan" -> "kn"
-    "bengali", "bn", "ben" -> "bn"
-    "marathi", "mr", "mar" -> "mr"
-    "punjabi", "pa", "pan" -> "pa"
-    "urdu", "ur", "urd" -> "ur"
-    "arabic", "ar", "ara" -> "ar"
-    "spanish", "es", "spa" -> "es"
-    "french", "fr", "fre", "fra" -> "fr"
-    "german", "de", "ger", "deu" -> "de"
-    "japanese", "ja", "jpn" -> "ja"
-    "korean", "ko", "kor" -> "ko"
-    "chinese", "zh", "chi", "zho" -> "zh"
-    "russian", "ru", "rus" -> "ru"
-    "portuguese", "pt", "por" -> "pt"
-    "indonesian", "id", "ind" -> "id"
-    else -> language.trim().lowercase().take(2).ifBlank { null }
+/**
+ * Pins the adaptive selector to [height] (or below) so the rendition the user picked is the one
+ * actually decoded.
+ *
+ * `maxVideoSize` is the only way to keep ABR from dropping to a lower tier on a whim while the
+ * quality sheet still claims 1080p. A height of 0 means "no preference": the cap is cleared and
+ * ExoPlayer picks freely, which is what live channels and unresolved sources need.
+ */
+private fun applyVideoHeightCap(player: androidx.media3.exoplayer.ExoPlayer, height: Int) {
+    val current = player.trackSelectionParameters
+    player.trackSelectionParameters = if (height <= 0) {
+        current.buildUpon().clearVideoSizeConstraints().build()
+    } else {
+        current.buildUpon()
+            .setMaxVideoSize(Int.MAX_VALUE, height)
+            .setMinVideoSize(0, 0)
+            .build()
+    }
 }
+
+/** Maps a display language ("English", "Hindi") to an ISO-639 code ExoPlayer understands. */
+private fun subtitleLanguageCode(language: String): String? = LanguageCodes.codeOf(language)
 
 /** mm:ss for the audio surface. */
 private fun formatClock(ms: Long): String {

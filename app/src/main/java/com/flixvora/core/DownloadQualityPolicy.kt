@@ -51,6 +51,10 @@ object DownloadQualityPolicy {
         }
     }
 
+    /** Height a tier label stands for, so callers can compare renditions numerically. */
+    fun heightOf(label: String?): Int =
+        tierOf(label).dropLast(1).toIntOrNull() ?: 1080
+
     private fun indexOf(tier: String): Int =
         TIERS.indexOf(tier).let { if (it < 0) TIERS.indexOf(DEFAULT_TIER) else it }
 }

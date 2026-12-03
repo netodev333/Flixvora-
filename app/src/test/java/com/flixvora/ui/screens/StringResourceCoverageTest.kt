@@ -76,7 +76,10 @@ class StringResourceCoverageTest {
     fun `format strings keep their placeholders`() {
         // Anything with a % placeholder must be a formatted resource or Compose will
         // render a literal "%s". Guards against extracting an interpolated label.
-        Regex("""<string name="([^"]+)">([^<]*)</string>""").findAll(stringsXml).forEach { m ->
+        // The attribute part is optional here on purpose: a resource that already carries
+        // formatted="true" did not match this pattern before, so the check silently skipped the
+        // very strings it exists for. That is how the two new format strings got through.
+        Regex("""<string name="([^"]+)"[^>]*>([^<]*)</string>""").findAll(stringsXml).forEach { m ->
             val (name, body) = m.destructured
             if (body.contains('%')) {
                 // A raw string cannot contain the closing quote of formatted="true",

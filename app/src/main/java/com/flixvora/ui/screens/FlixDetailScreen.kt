@@ -49,6 +49,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,6 +74,14 @@ import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.theme.LocalAccentTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import com.flixvora.R
 import com.flixvora.core.ByteSize
 
@@ -90,12 +99,24 @@ fun FlixDetailScreen(
     recommendations: List<MediaTitle> = emptyList(),
     downloadQualities: List<String> = emptyList(),
     onRequestDownloadQualities: () -> Unit = {},
+    /** Audio languages this title publishes; the download sheet pins one before queuing. */
+    downloadAudioLanguages: List<String> = emptyList(),
+    /** Subtitle languages available for download, or empty when the source ships none. */
+    downloadSubtitleLanguages: List<String> = emptyList(),
+    /** Subtitle language currently chosen for playback, pre-selected in the download sheet. */
+    playbackSubtitleLanguage: String = "English",
     onOpenRecommendation: (MediaTitle) -> Unit = {},
     onBack: () -> Unit,
     onPlay: () -> Unit,
     onPlayEpisode: (Int, EpisodeItem) -> Unit,
     onDownloadQuality: (String, Int) -> Unit,
     onDownloadEpisode: (Int, EpisodeItem) -> Unit,
+    /**
+     * Queues a download with the choices made in the sheet. Kept separate from
+     * [onDownloadQuality]/[onDownloadEpisode] so the sheet can pass a language, a subtitle
+     * choice and a whole season without every existing call site growing four parameters.
+     */
+    onDownloadRequest: (DownloadRequest) -> Unit = {},
     onToggleWatchlist: () -> Unit,
     onOpenWatchParty: () -> Unit,
     onOpenSources: () -> Unit,
@@ -106,6 +127,15 @@ fun FlixDetailScreen(
     val context = LocalContext.current
     var synopsisExpanded by remember(title.id) { mutableStateOf(false) }
     var showQualitySheet by remember(title.id) { mutableStateOf(false) }
+    var selectedAudioLanguage by remember(title.id) { mutableStateOf("") }
+    // Pre-selects the first tier the sheet offers, so the button below is never a no-op.
+    var selectedDownloadQuality by remember(title.id, downloadQualities) {
+        mutableStateOf(downloadQualities.firstOrNull() ?: "Auto · Best available")
+    }
+    // "" means "no subtitles": the toggle in the sheet defaults to on only when tracks exist.
+    var selectedSubtitleLanguage by remember(title.id) { mutableStateOf("") }
+    var downloadWholeSeason by remember(title.id) { mutableStateOf(false) }
+    var downloadSeasonIndex by remember(title.id) { mutableIntStateOf(0) }
     var commentDraft by remember(title.id) { mutableStateOf("") }
     var markSpoiler by remember(title.id) { mutableStateOf(false) }
     var revealedSpoilers by remember(title.id) { mutableStateOf(setOf<String>()) }
@@ -447,38 +477,244 @@ fun FlixDetailScreen(
 
     if (showQualitySheet) {
         val sheetState = rememberModalBottomSheetState()
+        val seasons = title.seasons
+        val isSeries = title.category != com.flixvora.data.MediaCategory.MOVIE && seasons.isNotEmpty()
+        val currentSeason = seasons.getOrNull(downloadSeasonIndex)
+        val episodeCount = currentSeason?.episodes?.size ?: 0
+
         ModalBottomSheet(
             onDismissRequest = { showQualitySheet = false },
             sheetState = sheetState,
             containerColor = FlixColor.card,
         ) {
-            Column(Modifier.fillMaxWidth().padding(FlixDimen.s4)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = FlixDimen.s4)
+                    .padding(bottom = FlixDimen.s8),
+            ) {
                 Text(
-                    "Download ${title.title}",
+                    stringResource(R.string.download_title, title.title),
                     color = FlixColor.textPrimary,
                     fontSize = FlixType.titleSm,
                     fontWeight = FontWeight.Bold,
                 )
-                Spacer(Modifier.height(FlixDimen.s3))
-                (downloadQualities.ifEmpty { listOf("Auto · Best available") }).forEach { quality ->
+
+                // ---- Quality -------------------------------------------------------------
+                Spacer(Modifier.height(FlixDimen.s4))
+                Text(stringResource(R.string.quality), color = FlixColor.textTertiary, fontSize = FlixType.micro)
+                Spacer(Modifier.height(FlixDimen.s1))
+                ((downloadQualities.ifEmpty { listOf("Auto · Best available") })).forEach { quality ->
+                    val selected = quality == selectedDownloadQuality
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                            .clickable { selectedDownloadQuality = quality }
+                            .padding(vertical = FlixDimen.s2, horizontal = FlixDimen.s2),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { selectedDownloadQuality = quality },
+                            colors = RadioButtonDefaults.colors(selectedColor = accent.primary),
+                        )
+                        Spacer(Modifier.width(FlixDimen.s1))
+                        Text(
+                            quality,
+                            color = if (selected) accent.primary else FlixColor.textPrimary,
+                            fontSize = FlixType.bodyMd,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    }
+                }
+
+                // ---- Audio language ------------------------------------------------------
+                if (downloadAudioLanguages.size > 1) {
+                    Spacer(Modifier.height(FlixDimen.s3))
+                    Text(stringResource(R.string.audio_language), color = FlixColor.textTertiary, fontSize = FlixType.micro)
+                    Spacer(Modifier.height(FlixDimen.s1))
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                    ) {
+                        downloadAudioLanguages.forEach { language ->
+                            FilterChip(
+                                selected = language == selectedAudioLanguage,
+                                onClick = { selectedAudioLanguage = language },
+                                label = { Text(language, fontSize = FlixType.caption) },
+                            )
+                        }
+                    }
+                }
+
+                // ---- Subtitles -----------------------------------------------------------
+                if (downloadSubtitleLanguages.isNotEmpty()) {
+                    Spacer(Modifier.height(FlixDimen.s4))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.download_subtitles), color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
+                            Text(
+                                if (selectedSubtitleLanguage.isBlank()) stringResource(R.string.no_subtitles)
+                                else selectedSubtitleLanguage,
+                                color = FlixColor.textTertiary,
+                                fontSize = FlixType.caption,
+                            )
+                        }
+                        Switch(
+                            checked = selectedSubtitleLanguage.isNotBlank(),
+                            onCheckedChange = { on ->
+                                selectedSubtitleLanguage = if (on) {
+                                    // Prefer the language already chosen for playback, else the first.
+                                    downloadSubtitleLanguages.firstOrNull {
+                                        com.flixvora.core.LanguageCodes.same(it, playbackSubtitleLanguage)
+                                    } ?: downloadSubtitleLanguages.first()
+                                } else {
+                                    ""
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = accent.onPrimary,
+                                checkedTrackColor = accent.primary,
+                            ),
+                        )
+                    }
+                    if (selectedSubtitleLanguage.isNotBlank()) {
+                        Spacer(Modifier.height(FlixDimen.s1))
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                        ) {
+                            downloadSubtitleLanguages.forEach { language ->
+                                FilterChip(
+                                    selected = com.flixvora.core.LanguageCodes.same(language, selectedSubtitleLanguage),
+                                    onClick = { selectedSubtitleLanguage = language },
+                                    label = { Text(language, fontSize = FlixType.caption) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // ---- Episodes (series only) ---------------------------------------------
+                if (isSeries) {
+                    Spacer(Modifier.height(FlixDimen.s4))
+                    Text(stringResource(R.string.episodes), color = FlixColor.textTertiary, fontSize = FlixType.micro)
+                    Spacer(Modifier.height(FlixDimen.s1))
+                    if (seasons.size > 1) {
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                        ) {
+                            seasons.forEachIndexed { index, seasonItem ->
+                                FilterChip(
+                                    selected = index == downloadSeasonIndex,
+                                    onClick = { downloadSeasonIndex = index },
+                                    label = { Text(seasonItem.label, fontSize = FlixType.caption) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(FlixDimen.s2))
+                    }
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(FlixDimen.radiusSm))
                             .clickable {
-                                onDownloadQuality(quality, 0)
+                                onDownloadRequest(
+                                    DownloadRequest(
+                                        quality = selectedDownloadQuality,
+                                        audioLanguage = selectedAudioLanguage,
+                                        subtitleLanguage = selectedSubtitleLanguage,
+                                        wholeSeason = true,
+                                        season = currentSeason?.seasonNumber ?: 1,
+                                    )
+                                )
                                 showQualitySheet = false
-                                onNotify("Queued download: $quality")
+                                onNotify(
+                                    "Queued ${episodeCount} episode(s) · ${currentSeason?.label.orEmpty()}"
+                                )
                             }
-                            .padding(vertical = FlixDimen.s3, horizontal = FlixDimen.s2),
+                            .padding(vertical = FlixDimen.s2, horizontal = FlixDimen.s2),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Download, contentDescription = null, tint = FlixColor.textSecondary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Download, contentDescription = null, tint = accent.primary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(FlixDimen.s3))
-                        Text(quality, color = FlixColor.textPrimary, fontSize = FlixType.bodyMd, modifier = Modifier.weight(1f))
+                        Text(
+                            stringResource(R.string.download_whole_season, episodeCount),
+                            color = accent.primary,
+                            fontSize = FlixType.bodyMd,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Spacer(Modifier.height(FlixDimen.s1))
+                    currentSeason?.episodes?.forEach { episode ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                                .clickable {
+                                    onDownloadRequest(
+                                        DownloadRequest(
+                                            quality = selectedDownloadQuality,
+                                            audioLanguage = selectedAudioLanguage,
+                                            subtitleLanguage = selectedSubtitleLanguage,
+                                            season = currentSeason.seasonNumber,
+                                            episode = episode,
+                                        )
+                                    )
+                                    showQualitySheet = false
+                                    onNotify("Queued E${episode.number}: ${episode.title}")
+                                }
+                                .padding(vertical = FlixDimen.s1, horizontal = FlixDimen.s2),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                episode.number.toString().padStart(2, '0'),
+                                color = FlixColor.textTertiary,
+                                fontSize = FlixType.caption,
+                                modifier = Modifier.width(28.dp),
+                            )
+                            Text(
+                                episode.title,
+                                color = FlixColor.textPrimary,
+                                fontSize = FlixType.bodySm,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(Icons.Filled.Download, contentDescription = null, tint = FlixColor.textTertiary, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
-                Spacer(Modifier.height(FlixDimen.s6))
+
+                Spacer(Modifier.height(FlixDimen.s4))
+                Button(
+                    onClick = {
+                        onDownloadRequest(
+                            DownloadRequest(
+                                quality = selectedDownloadQuality,
+                                audioLanguage = selectedAudioLanguage,
+                                subtitleLanguage = selectedSubtitleLanguage,
+                            )
+                        )
+                        showQualitySheet = false
+                        onNotify("Queued download: $selectedDownloadQuality")
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
+                ) {
+                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(FlixDimen.s2))
+                    Text(
+                        if (isSeries) stringResource(R.string.download_first_episode) else stringResource(R.string.download),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }

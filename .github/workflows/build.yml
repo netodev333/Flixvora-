@@ -95,7 +95,8 @@ jobs:
             -Dorg.gradle.jvmargs="-Xmx4g" 2>&1 | tee unit-tests.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            grep -E "^e: |^w: .*deprecat|FAILED|error:|Execution failed|Task .* not found|No tests found" unit-tests.log \
+            # Only real failures: a `w:` warning is not a reason to bury the actual error.
+            grep -E "^e: |FAILED|error:|Execution failed|Task .* not found|No tests found|tests completed" unit-tests.log \
               | head -25 | while IFS= read -r line; do
                   echo "::error title=Unit tests::$line"
                 done
