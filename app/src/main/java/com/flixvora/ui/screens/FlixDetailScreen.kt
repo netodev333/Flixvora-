@@ -509,7 +509,9 @@ fun FlixDetailScreen(
 
         // Audio is a real choice now: when the title only ships one track the row still appears,
         // because a single language shown is information; a hidden row read as a missing feature.
-        val audioOptions = downloadAudioLanguages.ifEmpty { listOf("Original") }
+        val audioOptions = remember(downloadAudioLanguages) {
+            downloadAudioLanguages.ifEmpty { listOf("Original") }
+        }
         // Default written from a side effect, not during composition: assigning a `remember`ed
         // state while composing is a recomposition trigger the compiler cannot reason about.
         LaunchedEffect(audioOptions) {
@@ -792,33 +794,37 @@ fun FlixDetailScreen(
                     }
                 }
 
-                Spacer(Modifier.height(FlixDimen.s4))
-                Button(
-                    onClick = {
-                        onDownloadRequest(
-                            DownloadRequest(
-                                quality = selectedTier.label,
-                                audioLanguage = selectedAudioLanguage,
-                                subtitleLanguage = selectedSubtitleLanguage,
-                                season = if (isSeries) (currentSeason?.seasonNumber ?: 1) else 0,
-                                episode = if (isSeries) currentSeason?.episodes?.firstOrNull() else null,
+                val tickedHere = currentSeason?.episodes.orEmpty()
+                    .any { ticked.contains(it.key()) }
+                if (!tickedHere) {
+                    Spacer(Modifier.height(FlixDimen.s4))
+                    Button(
+                        onClick = {
+                            onDownloadRequest(
+                                DownloadRequest(
+                                    quality = selectedTier.label,
+                                    audioLanguage = selectedAudioLanguage,
+                                    subtitleLanguage = selectedSubtitleLanguage,
+                                    season = if (isSeries) (currentSeason?.seasonNumber ?: 1) else 0,
+                                    episode = if (isSeries) currentSeason?.episodes?.firstOrNull() else null,
+                                )
                             )
+                            showQualitySheet = false
+                            onNotify(
+                                if (isSeries) "Queued first episode · ${selectedTier.label}"
+                                else "Queued download · ${selectedTier.label}"
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
+                    ) {
+                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(FlixDimen.s2))
+                        Text(
+                            if (isSeries) stringResource(R.string.download_first_episode) else stringResource(R.string.download),
+                            fontWeight = FontWeight.Bold,
                         )
-                        showQualitySheet = false
-                        onNotify(
-                            if (isSeries) "Queued first episode · ${selectedTier.label}"
-                            else "Queued download · ${selectedTier.label}"
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
-                ) {
-                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(FlixDimen.s2))
-                    Text(
-                        if (isSeries) stringResource(R.string.download_first_episode) else stringResource(R.string.download),
-                        fontWeight = FontWeight.Bold,
-                    )
+                    }
                 }
             }
         }
