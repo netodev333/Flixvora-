@@ -520,7 +520,8 @@ fun FlixDetailScreen(
             }
         }
 
-        // Episode ticks survive a format change; only the per-episode tier follows the selection.
+        // Ticks survive a format change (only the per-episode cost follows the new tier) but reset
+        // on a season switch: an episode number does not identify an episode across seasons.
         val ticked = remember(title.id, downloadSeasonIndex) {
             androidx.compose.runtime.mutableStateListOf<String>()
         }
