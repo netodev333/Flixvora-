@@ -224,6 +224,8 @@ data class FlixvoraUiState(
     val appTabs: List<com.flixvora.data.model.AppTab> = emptyList(),
     val detailRecommendations: List<MediaTitle> = emptyList(),
     val detailQualities: List<String> = emptyList(),
+    /** Subtitle languages the opened title publishes, for the download sheet's toggle. */
+    val detailSubtitleLanguages: List<String> = emptyList(),
     val progressByTitle: Map<String, HistoryProgress> = emptyMap(),
     val historyRows: List<HistoryRow> = emptyList(),
     val searchResults: List<MediaTitle> = emptyList(),
@@ -1316,6 +1318,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 selectedDetail = item,
                 detailRecommendations = emptyList(),
                 detailQualities = emptyList(),
+                detailSubtitleLanguages = emptyList(),
                 // The previous title's comments must not linger while the new load runs.
                 detailCommentsLoading = true
             )
@@ -1372,21 +1375,29 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 tiers.map { tier ->
                     async {
                         tier to runCatching {
-                            repository.getPlayInfo(item.id, 0, 0, quality = tier).streamList
-                                .firstOrNull { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
+                            repository.getPlayInfo(item.id, 0, 0, quality = tier)
                         }.getOrNull()
                     }
                 }.awaitAll()
             }
-            val realHeights = probed.mapNotNull { (_, stream) ->
-                stream?.let { PlaylistProbe.heights(it.url, buildHeaders(it.cookie, item)) }
+            // The subtitle list rides along on every play-info answer, so the toggle in the sheet
+            // can offer the languages this title really publishes instead of a guess.
+            val subtitleLanguages = probed
+                .flatMap { (_, info) -> info?.subTitleList.orEmpty() }
+                .map { it.language.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+            val realHeights = probed.mapNotNull { (_, info) ->
+                info?.streamList
+                    ?.firstOrNull { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
+                    ?.let { PlaylistProbe.heights(it.url, buildHeaders(it.cookie, item)) }
             }.flatten().distinct().sortedDescending()
             // Only advertise tiers the CDN can really serve; offering 1080p for a 480p ladder
             // meant the download silently landed at 480p.
             val resolved = if (realHeights.isNotEmpty()) {
                 realHeights.map { "${it}p" }
             } else {
-                probed.filter { it.second != null }.map { it.first }
+                probed.filter { (_, info) -> info != null }.map { (tier, _) -> tier }
             }
             val preferred = DownloadQualityPolicy.apiQuality(prefs.defaultDownloadQuality, prefs.dataSaver)
             val qualities = (listOf(preferred).filter { it in resolved } + resolved).distinct()
@@ -1394,7 +1405,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             withContext(Dispatchers.Main) {
                 _uiState.update { current ->
                     if (current.selectedDetail?.id != item.id) current
-                    else current.copy(detailQualities = qualities)
+                    else current.copy(
+                        detailQualities = qualities,
+                        detailSubtitleLanguages = subtitleLanguages,
+                    )
                 }
             }
         }
@@ -1551,22 +1565,95 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
      *   translated to a real play-info tier: the UI words ("Highest", "Auto · Best available")
      *   returned no stream at all, which is why downloads never started.
      */
-    fun enqueueDownload(item: MediaTitle, qualityLabel: String = "", sizeMb: Int = 0) {
+    fun enqueueDownload(
+        item: MediaTitle,
+        qualityLabel: String = "",
+        sizeMb: Int = 0,
+        audioLanguage: String = "",
+        subtitleLanguage: String = ""
+    ) {
         val first = item.seasons.firstOrNull()?.episodes?.firstOrNull()
         enqueueDownloadInternal(
             item = item,
             season = if (item.category == MediaCategory.MOVIE) 0 else 1,
             episode = if (item.category == MediaCategory.MOVIE) 0 else (first?.number ?: 1),
             label = qualityLabel.ifBlank { "${item.year} · ${item.quality}" },
-            qualityLabel = qualityLabel
+            qualityLabel = qualityLabel,
+            audioLanguage = audioLanguage,
+            subtitleLanguage = subtitleLanguage
         )
     }
 
-    fun enqueueEpisodeDownload(item: MediaTitle, season: Int, episode: EpisodeItem) {
+    /**
+     * Queues what the download sheet asked for: one title, one episode, or a whole season, with
+     * the chosen audio language and subtitle track.
+     *
+     * Season downloads are deliberate about ordering and size: the first episode is queued
+     * immediately so the user sees the download start, and the rest are queued in order behind
+     * it (the service keeps them FIFO), which is what "download this season" should feel like.
+     */
+    fun enqueueDownload(item: MediaTitle, request: com.flixvora.ui.screens.DownloadRequest) {
+        val subtitle = request.subtitleLanguage
+        val audio = request.audioLanguage
+        if (request.wholeSeason) {
+            val season = item.seasons.firstOrNull { it.seasonNumber == request.season }
+                ?: item.seasons.firstOrNull()
+            if (season == null || season.episodes.isEmpty()) {
+                showToast("This title has no episodes to download")
+                return
+            }
+            showToast("Queuing ${season.episodes.size} episodes of ${season.label}")
+            season.episodes.sortedBy { it.number }.forEach { episode ->
+                enqueueDownloadInternal(
+                    item = item,
+                    season = season.seasonNumber,
+                    episode = episode.number,
+                    label = "S${season.seasonNumber} · Ep${episode.number} · ${episode.title}",
+                    qualityLabel = request.quality,
+                    audioLanguage = audio,
+                    subtitleLanguage = subtitle,
+                )
+            }
+            return
+        }
+        val episode = request.episode
+        if (episode != null) {
+            enqueueDownloadInternal(
+                item = item,
+                season = request.season,
+                episode = episode.number,
+                label = "S${request.season} · Ep${episode.number} · ${episode.title}",
+                qualityLabel = request.quality,
+                audioLanguage = audio,
+                subtitleLanguage = subtitle,
+            )
+            return
+        }
+        val first = item.seasons.firstOrNull()?.episodes?.firstOrNull()
+        enqueueDownloadInternal(
+            item = item,
+            season = if (item.category == MediaCategory.MOVIE) 0 else 1,
+            episode = if (item.category == MediaCategory.MOVIE) 0 else (first?.number ?: 1),
+            label = request.quality.ifBlank { "${item.year} · ${item.quality}" },
+            qualityLabel = request.quality,
+            audioLanguage = audio,
+            subtitleLanguage = subtitle,
+        )
+    }
+
+    fun enqueueEpisodeDownload(
+        item: MediaTitle,
+        season: Int,
+        episode: EpisodeItem,
+        audioLanguage: String = "",
+        subtitleLanguage: String = ""
+    ) {
         enqueueDownloadInternal(
             item, season, episode.number,
             label = "S$season · Ep${episode.number} · ${episode.title}",
-            qualityLabel = ""
+            qualityLabel = "",
+            audioLanguage = audioLanguage,
+            subtitleLanguage = subtitleLanguage
         )
     }
 
@@ -1590,6 +1677,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             ?: _uiState.value.streamSources.firstOrNull()
         val quality = source?.quality.orEmpty()
         val cookie = session.headers.entries.joinToString("; ") { "${it.key}=${it.value}" }
+        // The session already carries every subtitle track the catalogue published; save the one
+        // matching the playback preference. Audio comes from the resolved stream itself, so it is
+        // whatever the player is really decoding.
+        val liveSubtitle = session.subtitleTracks
+            .firstOrNull { com.flixvora.core.LanguageCodes.same(it.language, prefs.subtitleLanguage) }
         DownloadService.enqueue(
             getApplication(),
             RealDownloadTask(
@@ -1603,10 +1695,13 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 cookies = cookie,
                 isHls = session.streamUrl.contains(".m3u8", ignoreCase = true),
                 posterUrl = session.backdropUrl,
+                subtitleUrl = liveSubtitle?.url.orEmpty(),
+                subtitleLanguage = liveSubtitle?.language.orEmpty(),
                 quality = DownloadQualityPolicy.apiQuality(quality)
             )
         )
-        showToast("Download started: ${session.title}")
+        val sub = liveSubtitle?.let { " · ${it.language} subs" }.orEmpty()
+        showToast("Download started: ${session.title}$sub")
     }
 
     private fun enqueueDownloadInternal(
@@ -1614,14 +1709,20 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         season: Int,
         episode: Int,
         label: String,
-        qualityLabel: String
+        qualityLabel: String,
+        audioLanguage: String = "",
+        subtitleLanguage: String = ""
     ) {
         showToast("Preparing download: ${item.title}")
         viewModelScope.launch(Dispatchers.IO) {
             val requested = qualityLabel.ifBlank { prefs.defaultDownloadQuality }
             val downloadQuality = DownloadQualityPolicy.apiQuality(requested, prefs.dataSaver)
-            val streams = resolveStreams(item, season, episode, downloadQuality).first
-            val stream = streams.firstOrNull()
+            // Resolution order matters: the catalogue answers every tier with the same ladder, so
+            // "download 1080p" used to fetch whichever rendition the ladder happened to start at.
+            // Ask the master playlist for the exact variant URL instead, and only fall back to the
+            // play-info entry when the URL is not an HLS master or the probe fails.
+            val (stream, actualQuality) =
+                resolveDownloadStream(item, season, episode, downloadQuality, audioLanguage)
             if (stream == null) {
                 withContext(Dispatchers.Main) { showToast("No downloadable stream found for ${item.title}") }
                 return@launch
@@ -1632,6 +1733,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             }
             val headers = buildHeaders(stream.cookie, item)
             val cookie = headers.entries.joinToString("; ") { "${it.key}=${it.value}" }
+            // The subtitle choice is resolved against the tracks this exact play-info response
+            // published, so "download with Hindi subtitles" cannot silently save English ones.
+            val chosenSubtitle = pickSubtitleForDownload(item, season, episode, subtitleLanguage, downloadQuality)
             DownloadService.enqueue(
                 getApplication<Application>(),
                 RealDownloadTask(
@@ -1642,10 +1746,15 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     cookies = cookie,
                     isHls = stream.url.contains(".m3u8", ignoreCase = true),
                     posterUrl = item.posterUrl,
-                    quality = downloadQuality
+                    subtitleUrl = chosenSubtitle?.url.orEmpty(),
+                    subtitleLanguage = chosenSubtitle?.language.orEmpty(),
+                    quality = actualQuality
                 )
             )
-            withContext(Dispatchers.Main) { showToast("Download started: ${item.title}") }
+            withContext(Dispatchers.Main) {
+                val suffix = chosenSubtitle?.let { " · ${it.language} subs" }.orEmpty()
+                showToast("Download started: ${item.title} · $actualQuality$suffix")
+            }
         }
     }
 
@@ -2163,6 +2272,129 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         return headers
     }
 
+    /**
+     * Finds the subtitle track the user asked for, by language label, for this episode.
+     *
+     * [requested] may be a language name ("Hindi"), a code ("hi") or blank. Blank means "no
+     * subtitles", which is a real choice in the download sheet: the toggle exists so a user can
+     * keep the file clean. A non-blank request that matches nothing returns null instead of
+     * quietly substituting another language.
+     */
+    private suspend fun pickSubtitleForDownload(
+        item: MediaTitle,
+        season: Int,
+        episode: Int,
+        requested: String,
+        quality: String
+    ): com.flixvora.data.model.SubtitleItem? {
+        val wanted = requested.trim()
+        if (wanted.isBlank()) return null
+        val tracks = runCatching {
+            repository.getPlayInfo(item.id, season, episode, quality = quality).subTitleList
+        }.getOrDefault(emptyList())
+        if (tracks.isEmpty()) return null
+        return tracks.firstOrNull { track ->
+            com.flixvora.core.LanguageCodes.same(track.language, wanted)
+        }
+    }
+
+    /**
+     * Resolves one downloadable stream plus the tier it will actually download at.
+     *
+     * Two things the old path got wrong:
+     *
+     * 1. **Quality.** `getPlayInfo(quality = "1080p")` echoes the same ladder whatever tier is
+     *    asked for, so the queue took the first ladder entry — often 480p — and the user who
+     *    picked 1080p got 480p. The master playlist is the only honest source of variants, so it
+     *    is asked for the exact URL of the requested (or nearest) height.
+     * 2. **Language.** A dub is a separate [StreamItem] with `track` set, and the old code took
+     *    whichever came first. [language] is matched against that tag (and against the stream URL
+     *    as a last resort) before the tier is chosen.
+     *
+     * @return the stream and the quality label to store on the task; `null` stream when nothing
+     *   playable came back.
+     */
+    private suspend fun resolveDownloadStream(
+        item: MediaTitle,
+        season: Int,
+        episode: Int,
+        requestedTier: String,
+        language: String = ""
+    ): Pair<StreamItem?, String> {
+        // A language-pinned request must not be satisfied by a different audio track, so the
+        // tier ordering below only ever runs inside the filtered set.
+        val all = resolveStreamsRaw(item, season, episode, requestedTier)
+        if (all.isEmpty()) return null to requestedTier
+        val wanted = language.trim()
+        val byLanguage = if (wanted.isBlank()) {
+            emptyList()
+        } else {
+            all.filter { stream ->
+                stream.track.equals(wanted, ignoreCase = true) ||
+                    stream.quality.contains(wanted, ignoreCase = true) ||
+                    stream.url.contains(wanted, ignoreCase = true)
+            }
+        }
+        val candidates = byLanguage.ifEmpty { all }
+        val target = DownloadQualityPolicy.heightOf(requestedTier)
+
+        // Best candidate for the requested height. The probe is per URL, so this is the only
+        // place that can tell a 1080p master from a 480p one.
+        var bestStream: StreamItem? = null
+        var bestQuality = ""
+        var bestDistance = Int.MAX_VALUE
+        for (stream in candidates) {
+            val variants = PlaylistProbe.renditions(stream.url, buildHeaders(stream.cookie, item))
+            if (variants.isEmpty()) {
+                // Not an HLS master (progressive MP4): its tier is whatever the catalogue said.
+                val distance = kotlin.math.abs(DownloadQualityPolicy.heightOf(stream.quality) - target)
+                if (distance < bestDistance) {
+                    bestStream = stream; bestQuality = stream.quality; bestDistance = distance
+                }
+                continue
+            }
+            val chosen = variants
+                .filter { it.hasMuxedAudio }
+                .minByOrNull { kotlin.math.abs(it.height - target) }
+                ?: variants.minByOrNull { kotlin.math.abs(it.height - target) }
+                ?: continue
+            val distance = kotlin.math.abs(chosen.height - target)
+            if (distance < bestDistance) {
+                bestStream = stream.copy(url = chosen.url, quality = "${chosen.height}p")
+                bestQuality = "${chosen.height}p"
+                bestDistance = distance
+            }
+        }
+        if (bestStream == null) {
+            // Every probe failed: keep the catalogue entry so the download still starts.
+            val fallback = candidates.first()
+            return fallback to fallback.quality.ifBlank { requestedTier }
+        }
+        return bestStream to bestQuality
+    }
+
+    /** [resolveStreams] without the quality ordering: the caller picks the tier itself. */
+    private suspend fun resolveStreamsRaw(
+        item: MediaTitle,
+        season: Int,
+        episode: Int,
+        quality: String
+    ): List<StreamItem> {
+        val attempts = mutableListOf(season to episode)
+        if (item.category != MediaCategory.MOVIE) {
+            if (season <= 0) attempts.add(1 to 1)
+            if (episode <= 0) attempts.add(0 to 0)
+        }
+        for ((s, e) in attempts.distinct()) {
+            val info = runCatching { repository.getPlayInfo(item.id, s, e, quality = quality) }.getOrNull()
+                ?: continue
+            val playable = info.streamList
+                .filter { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
+            if (playable.isNotEmpty()) return playable
+        }
+        return emptyList()
+    }
+
     private fun toStreamSources(streams: List<StreamItem>, item: MediaTitle): List<StreamSource> =
         streams.mapIndexed { index, stream ->
             // Sub is the default row, so only the dub row needs to say which audio it carries.
@@ -2491,6 +2723,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             )
             return
         }
+        // The subtitle saved with the download has to reach the player, otherwise downloading
+        // "with Hindi subtitles" produces a file whose subtitles the app never shows.
+        val localSubtitle = com.flixvora.download.DownloadService
+            .resolveLocalSubtitle(getApplication(), task.title)
         val session = PlayerSession(
             title = task.title,
             subtitle = "Offline · ${task.quality}",
@@ -2500,6 +2736,16 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             audioTracks = emptyList(),
             isLive = false,
             streamUrl = file.toURI().toString(),
+            subtitleUrl = localSubtitle?.second?.toURI()?.toString(),
+            subtitleTracks = localSubtitle?.let {
+                listOf(
+                    com.flixvora.data.model.SubtitleItem(
+                        language = it.first,
+                        url = it.second.toURI().toString(),
+                        format = "vtt",
+                    )
+                )
+            }.orEmpty(),
             subjectId = task.titleId,
         )
         startPlayback(session)

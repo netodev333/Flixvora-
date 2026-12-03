@@ -405,6 +405,9 @@ fun FlixvoraApp(
                             recommendations = uiState.safeDetailRecommendations,
                             downloadQualities = uiState.detailQualities,
                             onRequestDownloadQualities = { viewModel.loadDownloadQualities(detail) },
+                            downloadAudioLanguages = detail.audioTracks.map { it.language }.distinct(),
+                            downloadSubtitleLanguages = uiState.detailSubtitleLanguages,
+                            playbackSubtitleLanguage = uiState.subtitleLanguage,
                             onOpenRecommendation = { viewModel.openDetail(it) },
                             onPlay = { viewModel.playTitle(detail) },
                             onPlayEpisode = { seasonNum, ep -> viewModel.playEpisode(detail, seasonNum, ep) },
@@ -413,6 +416,9 @@ fun FlixvoraApp(
                             },
                             onDownloadEpisode = { seasonNum, ep ->
                                 viewModel.enqueueEpisodeDownload(detail, seasonNum, ep)
+                            },
+                            onDownloadRequest = { request ->
+                                viewModel.enqueueDownload(detail, request)
                             },
                             onToggleWatchlist = { viewModel.toggleWatchlist(detail.id) },
                             onOpenWatchParty = { viewModel.openWatchParty(detail) },
@@ -541,6 +547,13 @@ fun FlixvoraApp(
                 autoplayEnabled = uiState.autoplayNext,
                 subtitleSizeSp = uiState.subtitleSizeSp,
                 preferredSubtitleLanguage = uiState.subtitleLanguage,
+                // The tier of the source currently selected. The player pins its adaptive
+                // selector to this height, so picking 1080p really decodes 1080p.
+                preferredVideoHeight = uiState.streamSources
+                    .firstOrNull { it.id == uiState.activeSourceId }
+                    ?.quality
+                    ?.let { com.flixvora.core.DownloadQualityPolicy.heightOf(it) }
+                    ?: 0,
                 onClose = { viewModel.closePlayer() },
                 onEnterPip = onEnterPictureInPicture,
                 onNotify = { viewModel.showToast(it) },

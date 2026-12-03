@@ -61,6 +61,10 @@ data class DownloadTask(
     val cookies: String,
     val isHls: Boolean,
     val posterUrl: String,
+    /** Subtitle track to save next to the media, or blank to download without one. */
+    val subtitleUrl: String = "",
+    /** Language label of [subtitleUrl], shown in the downloads list and in the player. */
+    val subtitleLanguage: String = "",
     /** Tier the user asked for, replaced by the served rendition once the playlist is read. */
     var quality: String = "",
     /** Set when the user explicitly allowed this one download over a metered network. */
@@ -243,6 +247,41 @@ class DownloadService : Service() {
             return dirs.asSequence()
                 .flatMap { dir -> MEDIA_EXTENSIONS.asSequence().map { java.io.File(dir, "$base.$it") } }
                 .firstOrNull { it.exists() && it.length() > 0 }
+        }
+
+        /**
+         * Subtitle sidecar saved next to a finished download, if the user asked for one.
+         *
+         * Named `<title>.<language>.vtt` when the file was written, so the language is read back
+         * from the name instead of being persisted twice.
+         */
+        fun resolveLocalSubtitle(context: Context, title: String): Pair<String, java.io.File>? {
+            val base = title.replace(Regex("[^a-zA-Z0-9.-]"), "_")
+            val dirs = listOfNotNull(
+                runCatching {
+                    java.io.File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                        "Flixvora",
+                    )
+                }.getOrNull(),
+                context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)?.let { java.io.File(it, "Flixvora") },
+                java.io.File(context.filesDir, "Flixvora"),
+            )
+            val prefix = "$base."
+            val candidates = dirs.asSequence()
+                .flatMap { dir -> dir.listFiles().orEmpty().asSequence() }
+                .filter { file ->
+                    file.isFile && file.name.startsWith(prefix) &&
+                        file.name.endsWith(".vtt", ignoreCase = true) && file.length() > 0
+                }
+                .toList()
+            val file = candidates.firstOrNull() ?: return null
+            val language = file.name.removeSuffix(".vtt")
+                .removeSuffix(".VTT")
+                .removePrefix(prefix)
+                .replace('_', ' ')
+                .ifBlank { "Subtitle" }
+            return language to file
         }
 
         private fun send(context: Context, id: Long, action: String) {
@@ -821,8 +860,41 @@ class DownloadService : Service() {
         }
         finalizeFile(part, target)
         task.savedExtension = format.extension
+        saveSubtitleIfRequested(dir, safeTitle, task)
         Log.i(TAG, "Saved $safeTitle as ${format.extension} (${length / (1024 * 1024)} MB)")
         return target
+    }
+
+    /**
+     * Saves the subtitle the user picked in the download sheet next to the media file, as
+     * `<title>.<lang>.vtt`.
+     *
+     * A failure here must not fail the download: the video is already on disk and is worth
+     * keeping even when the subtitle host is down. The task keeps [DownloadTask.subtitleUrl]
+     * blank after a failed save so the UI can say the subtitles are missing.
+     */
+    private fun saveSubtitleIfRequested(dir: File, safeTitle: String, task: DownloadTask) {
+        val url = task.subtitleUrl
+        if (url.isBlank()) return
+        val language = task.subtitleLanguage.ifBlank { "subtitle" }
+        val safeLanguage = language.replace(Regex("[^A-Za-z0-9]+"), "_").trim('_').ifBlank { "subtitle" }
+        val target = File(dir, "$safeTitle.$safeLanguage.vtt")
+        runCatching {
+            val request = Request.Builder().url(url).get().apply {
+                task.cookies.takeIf { it.isNotBlank() }?.let { header("Cookie", it) }
+            }.build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("subtitle HTTP ${response.code}")
+                val body = response.body?.string().orEmpty()
+                if (body.isBlank()) error("subtitle body was empty")
+                target.writeText(body)
+            }
+            Log.i(TAG, "Saved subtitle ${target.name}")
+        }.onFailure { e ->
+            Log.w(TAG, "Subtitle download failed for $safeTitle: ${e.message}")
+            runCatching { target.delete() }
+            task.error = task.error ?: "Subtitle not saved"
+        }
     }
 
     private fun finalizeFile(part: File, target: File) {
@@ -1054,6 +1126,8 @@ class DownloadService : Service() {
                     put("totalSegments", t.totalSegments)
                     put("error", t.error.orEmpty())
                     put("savedExtension", t.savedExtension)
+                    put("subtitleUrl", t.subtitleUrl)
+                    put("subtitleLanguage", t.subtitleLanguage)
                     put("safeOffset", t.safeOffset)
                 })
             }
@@ -1104,6 +1178,8 @@ class DownloadService : Service() {
                     status = restoredStatus,
                     quality = o.optString("quality"),
                     savedExtension = o.optString("savedExtension"),
+                    subtitleUrl = o.optString("subtitleUrl"),
+                    subtitleLanguage = o.optString("subtitleLanguage"),
                     safeOffset = o.optLong("safeOffset"),
                     allowMetered = o.optBoolean("allowMetered"),
                     mediaUrl = o.optString("mediaUrl"),

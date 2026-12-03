@@ -145,4 +145,15 @@
     <string name="year">Year</string>
     <string name="you_re_offline_showing_saved_results">You\'re offline — showing saved results</string>
     <string name="your_list_is_empty">Your list is empty</string>
+
+    <!-- Download sheet -->
+    <string name="quality">Quality</string>
+    <string name="audio_language">Audio language</string>
+    <string name="download_subtitles">Download subtitles</string>
+    <string name="no_subtitles">No subtitles</string>
+    <string name="episodes">Episodes</string>
+    <string name="download">Download</string>
+    <string name="download_first_episode">Download this episode</string>
+    <string name="download_title">Download %1$s</string>
+    <string name="download_whole_season">Download all %1$d episodes of this season</string>
 </resources>
