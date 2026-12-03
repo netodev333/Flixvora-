@@ -156,4 +156,7 @@
     <string name="download_first_episode">Download this episode</string>
     <string name="download_title" formatted="true">Download %1$s</string>
     <string name="download_whole_season" formatted="true">Download all %1$d episodes of this season</string>
+    <string name="select_all_episodes" formatted="true">Select all %1$d episodes</string>
+    <string name="clear_selection">Clear selection</string>
+    <string name="download_selected_episodes" formatted="true">Download %1$d selected episodes</string>
 </resources>

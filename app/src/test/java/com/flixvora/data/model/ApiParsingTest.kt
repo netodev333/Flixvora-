@@ -44,7 +44,8 @@ class ApiParsingTest {
             StreamItem(
                 quality = quality,
                 url = url,
-                size = stream["size"] as? String ?: ""
+                sizeRaw = (stream["size"] as? String ?: "").filter { it.isDigit() },
+                resolutionsRaw = (stream["resolutions"] as? String).orEmpty(),
             )
         }
         return PlayInfo(streamList = items)
@@ -63,6 +64,20 @@ class ApiParsingTest {
 
         assertTrue("series should stream at se=1&ep=1", hit.streamList.isNotEmpty())
         assertEquals("series should be empty at se=0&ep=0", 0, miss.streamList.size)
+    }
+
+    /**
+     * The recorded movie answer carries one stream whose `resolutions` is "480,720,1080" and whose
+     * `size` is a byte count. Those two fields are the whole reason the download sheet could only
+     * offer one format: nothing read them.
+     */
+    @Test
+    fun theRecordedMovieStreamKeepsItsWholeLadder() {
+        val playInfo = playInfoOf("play_info_movie_se0ep0.json")
+        val stream = playInfo.streamList.first()
+
+        assertEquals(listOf(1080, 720, 480), stream.heights)
+        assertTrue("the advertised byte count must be usable", stream.sizeBytes > 0L)
     }
 
     @Test

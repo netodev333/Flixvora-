@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -98,7 +100,13 @@ fun FlixDetailScreen(
     shareUrl: String,
     recommendations: List<MediaTitle> = emptyList(),
     downloadQualities: List<String> = emptyList(),
+    /** Tiers the sheet lists for this title, each with the size it really costs. */
+    downloadTiers: List<com.flixvora.data.model.DownloadTier> = emptyList(),
+    /** Per-episode tiers and sizes for the open season. */
+    episodeDownloadRows: List<com.flixvora.data.model.EpisodeDownloadRow> = emptyList(),
     onRequestDownloadQualities: () -> Unit = {},
+    /** Asks for the per-episode tiers of [season]; the sheet re-calls this when the picker moves. */
+    onRequestEpisodeOptions: (Int) -> Unit = {},
     /** Audio languages this title publishes; the download sheet pins one before queuing. */
     downloadAudioLanguages: List<String> = emptyList(),
     /** Subtitle languages available for download, or empty when the source ships none. */
@@ -482,6 +490,42 @@ fun FlixDetailScreen(
         val currentSeason = seasons.getOrNull(downloadSeasonIndex)
         val episodeCount = currentSeason?.episodes?.size ?: 0
 
+        // The sheet lists real tiers with the size each one costs. When the caller has not handed
+        // tiers over yet (the probe is still running) it falls back to the labels it was given, so
+        // the sheet is never empty and never shows an invented size.
+        val tiers: List<com.flixvora.data.model.DownloadTier> = downloadTiers.ifEmpty {
+            (downloadQualities.ifEmpty { listOf("Auto · Best available") }).map {
+                com.flixvora.data.model.DownloadTier(label = it, height = 0)
+            }
+        }
+        val selectedTier = tiers.firstOrNull { it.label == selectedDownloadQuality } ?: tiers.first()
+        // Sizes follow the chosen tier: each episode row is re-costed at the same height, so the
+        // number next to an episode always matches the format that will be downloaded.
+        fun sizeForEpisode(row: com.flixvora.data.model.EpisodeDownloadRow?): Long {
+            val match = row?.tiers?.firstOrNull { it.height == selectedTier.height }
+                ?: row?.tiers?.firstOrNull { it.label == selectedTier.label }
+            return match?.sizeBytes ?: 0L
+        }
+
+        // Audio is a real choice now: when the title only ships one track the row still appears,
+        // because a single language shown is information; a hidden row read as a missing feature.
+        val audioOptions = remember(downloadAudioLanguages) {
+            downloadAudioLanguages.ifEmpty { listOf("Original") }
+        }
+        // Default written from a side effect, not during composition: assigning a `remember`ed
+        // state while composing is a recomposition trigger the compiler cannot reason about.
+        LaunchedEffect(audioOptions) {
+            if (selectedAudioLanguage.isBlank() || selectedAudioLanguage !in audioOptions) {
+                selectedAudioLanguage = audioOptions.first()
+            }
+        }
+
+        // Ticks survive a format change (only the per-episode cost follows the new tier) but reset
+        // on a season switch: an episode number does not identify an episode across seasons.
+        val ticked = remember(title.id, downloadSeasonIndex) {
+            androidx.compose.runtime.mutableStateListOf<String>()
+        }
+
         ModalBottomSheet(
             onDismissRequest = { showQualitySheet = false },
             sheetState = sheetState,
@@ -501,51 +545,57 @@ fun FlixDetailScreen(
                     fontWeight = FontWeight.Bold,
                 )
 
-                // ---- Quality -------------------------------------------------------------
+                // ---- Quality (with the size each format costs) ---------------------------
                 Spacer(Modifier.height(FlixDimen.s4))
                 Text(stringResource(R.string.quality), color = FlixColor.textTertiary, fontSize = FlixType.micro)
                 Spacer(Modifier.height(FlixDimen.s1))
-                ((downloadQualities.ifEmpty { listOf("Auto · Best available") })).forEach { quality ->
-                    val selected = quality == selectedDownloadQuality
+                tiers.forEach { tier ->
+                    val selected = tier.label == selectedTier.label
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                            .clickable { selectedDownloadQuality = quality }
+                            .clickable { selectedDownloadQuality = tier.label }
                             .padding(vertical = FlixDimen.s2, horizontal = FlixDimen.s2),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
                             selected = selected,
-                            onClick = { selectedDownloadQuality = quality },
+                            onClick = { selectedDownloadQuality = tier.label },
                             colors = RadioButtonDefaults.colors(selectedColor = accent.primary),
                         )
                         Spacer(Modifier.width(FlixDimen.s1))
                         Text(
-                            quality,
+                            tier.label,
                             color = if (selected) accent.primary else FlixColor.textPrimary,
                             fontSize = FlixType.bodyMd,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
                         )
+                        if (tier.sizeBytes > 0L) {
+                            Text(
+                                formatDownloadSize(tier.sizeBytes),
+                                color = FlixColor.textTertiary,
+                                fontSize = FlixType.caption,
+                            )
+                        }
                     }
                 }
 
                 // ---- Audio language ------------------------------------------------------
-                if (downloadAudioLanguages.size > 1) {
-                    Spacer(Modifier.height(FlixDimen.s3))
-                    Text(stringResource(R.string.audio_language), color = FlixColor.textTertiary, fontSize = FlixType.micro)
-                    Spacer(Modifier.height(FlixDimen.s1))
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-                    ) {
-                        downloadAudioLanguages.forEach { language ->
-                            FilterChip(
-                                selected = language == selectedAudioLanguage,
-                                onClick = { selectedAudioLanguage = language },
-                                label = { Text(language, fontSize = FlixType.caption) },
-                            )
-                        }
+                Spacer(Modifier.height(FlixDimen.s3))
+                Text(stringResource(R.string.audio_language), color = FlixColor.textTertiary, fontSize = FlixType.micro)
+                Spacer(Modifier.height(FlixDimen.s1))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                ) {
+                    audioOptions.forEach { language ->
+                        FilterChip(
+                            selected = language == selectedAudioLanguage,
+                            onClick = { selectedAudioLanguage = language },
+                            label = { Text(language, fontSize = FlixType.caption) },
+                        )
                     }
                 }
 
@@ -600,7 +650,7 @@ fun FlixDetailScreen(
                     }
                 }
 
-                // ---- Episodes (series only) ---------------------------------------------
+                // ---- Episodes (series only): tick the ones you want ----------------------
                 if (isSeries) {
                     Spacer(Modifier.height(FlixDimen.s4))
                     Text(stringResource(R.string.episodes), color = FlixColor.textTertiary, fontSize = FlixType.micro)
@@ -613,66 +663,73 @@ fun FlixDetailScreen(
                             seasons.forEachIndexed { index, seasonItem ->
                                 FilterChip(
                                     selected = index == downloadSeasonIndex,
-                                    onClick = { downloadSeasonIndex = index },
+                                    onClick = {
+                                        downloadSeasonIndex = index
+                                        onRequestEpisodeOptions(seasonItem.seasonNumber)
+                                    },
                                     label = { Text(seasonItem.label, fontSize = FlixType.caption) },
                                 )
                             }
                         }
                         Spacer(Modifier.height(FlixDimen.s2))
                     }
+
+                    val rowsForSeason = episodeDownloadRows
+                        .filter { it.season == (currentSeason?.seasonNumber ?: 1) }
+                        .associateBy { it.episodeNumber }
+                    val seasonNumber = currentSeason?.seasonNumber ?: 1
+
+                    // "Select all" reads the season's ticks, so it always agrees with the list.
+                    val allTicked = episodeCount > 0 && ticked.size == episodeCount
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(FlixDimen.radiusSm))
                             .clickable {
-                                onDownloadRequest(
-                                    DownloadRequest(
-                                        quality = selectedDownloadQuality,
-                                        audioLanguage = selectedAudioLanguage,
-                                        subtitleLanguage = selectedSubtitleLanguage,
-                                        wholeSeason = true,
-                                        season = currentSeason?.seasonNumber ?: 1,
-                                    )
-                                )
-                                showQualitySheet = false
-                                onNotify(
-                                    "Queued ${episodeCount} episode(s) · ${currentSeason?.label.orEmpty()}"
-                                )
+                                ticked.clear()
+                                if (!allTicked) currentSeason?.episodes?.forEach { ticked.add(it.key()) }
                             }
                             .padding(vertical = FlixDimen.s2, horizontal = FlixDimen.s2),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Download, contentDescription = null, tint = accent.primary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(FlixDimen.s3))
+                        Checkbox(
+                            checked = allTicked,
+                            onCheckedChange = { on ->
+                                ticked.clear()
+                                if (on) currentSeason?.episodes?.forEach { ticked.add(it.key()) }
+                            },
+                            colors = CheckboxDefaults.colors(checkedColor = accent.primary),
+                        )
+                        Spacer(Modifier.width(FlixDimen.s1))
                         Text(
-                            stringResource(R.string.download_whole_season, episodeCount),
+                            if (allTicked) stringResource(R.string.clear_selection)
+                            else stringResource(R.string.select_all_episodes, episodeCount),
                             color = accent.primary,
                             fontSize = FlixType.bodyMd,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
-                    Spacer(Modifier.height(FlixDimen.s1))
+
                     currentSeason?.episodes?.forEach { episode ->
+                        val key = episode.key()
+                        val checked = ticked.contains(key)
+                        val row = rowsForSeason[episode.number]
+                        val epSize = sizeForEpisode(row)
                         Row(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(FlixDimen.radiusSm))
                                 .clickable {
-                                    onDownloadRequest(
-                                        DownloadRequest(
-                                            quality = selectedDownloadQuality,
-                                            audioLanguage = selectedAudioLanguage,
-                                            subtitleLanguage = selectedSubtitleLanguage,
-                                            season = currentSeason.seasonNumber,
-                                            episode = episode,
-                                        )
-                                    )
-                                    showQualitySheet = false
-                                    onNotify("Queued E${episode.number}: ${episode.title}")
+                                    if (checked) ticked.remove(key) else ticked.add(key)
                                 }
                                 .padding(vertical = FlixDimen.s1, horizontal = FlixDimen.s2),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { on -> if (on) ticked.add(key) else ticked.remove(key) },
+                                colors = CheckboxDefaults.colors(checkedColor = accent.primary),
+                            )
                             Text(
                                 episode.number.toString().padStart(2, '0'),
                                 color = FlixColor.textTertiary,
@@ -687,33 +744,88 @@ fun FlixDetailScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            Icon(Icons.Filled.Download, contentDescription = null, tint = FlixColor.textTertiary, modifier = Modifier.size(16.dp))
+                            if (epSize > 0L) {
+                                Text(
+                                    formatDownloadSize(epSize),
+                                    color = FlixColor.textTertiary,
+                                    fontSize = FlixType.caption,
+                                )
+                            }
+                        }
+                    }
+
+                    // Requests are built from the ticks only: an empty selection means the sheet's
+                    // main button below downloads the first episode, so nothing silently queues a
+                    // whole season.
+                    val picked = currentSeason?.episodes.orEmpty()
+                        .filter { ticked.contains(it.key()) }
+                    if (picked.isNotEmpty()) {
+                        Spacer(Modifier.height(FlixDimen.s3))
+                        Button(
+                            onClick = {
+                                onDownloadRequest(
+                                    DownloadRequest(
+                                        quality = selectedTier.label,
+                                        audioLanguage = selectedAudioLanguage,
+                                        subtitleLanguage = selectedSubtitleLanguage,
+                                        season = seasonNumber,
+                                        selectedEpisodes = picked.map { episode ->
+                                            DownloadRequest.EpisodeSelection(
+                                                season = seasonNumber,
+                                                episodeNumber = episode.number,
+                                                title = episode.title,
+                                                quality = selectedTier.label,
+                                            )
+                                        },
+                                    )
+                                )
+                                showQualitySheet = false
+                                onNotify("Queued ${picked.size} episode(s) · ${currentSeason?.label.orEmpty()}")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
+                        ) {
+                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(FlixDimen.s2))
+                            Text(
+                                stringResource(R.string.download_selected_episodes, picked.size),
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
                 }
 
-                Spacer(Modifier.height(FlixDimen.s4))
-                Button(
-                    onClick = {
-                        onDownloadRequest(
-                            DownloadRequest(
-                                quality = selectedDownloadQuality,
-                                audioLanguage = selectedAudioLanguage,
-                                subtitleLanguage = selectedSubtitleLanguage,
+                val tickedHere = currentSeason?.episodes.orEmpty()
+                    .any { ticked.contains(it.key()) }
+                if (!tickedHere) {
+                    Spacer(Modifier.height(FlixDimen.s4))
+                    Button(
+                        onClick = {
+                            onDownloadRequest(
+                                DownloadRequest(
+                                    quality = selectedTier.label,
+                                    audioLanguage = selectedAudioLanguage,
+                                    subtitleLanguage = selectedSubtitleLanguage,
+                                    season = if (isSeries) (currentSeason?.seasonNumber ?: 1) else 0,
+                                    episode = if (isSeries) currentSeason?.episodes?.firstOrNull() else null,
+                                )
                             )
+                            showQualitySheet = false
+                            onNotify(
+                                if (isSeries) "Queued first episode · ${selectedTier.label}"
+                                else "Queued download · ${selectedTier.label}"
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
+                    ) {
+                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(FlixDimen.s2))
+                        Text(
+                            if (isSeries) stringResource(R.string.download_first_episode) else stringResource(R.string.download),
+                            fontWeight = FontWeight.Bold,
                         )
-                        showQualitySheet = false
-                        onNotify("Queued download: $selectedDownloadQuality")
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
-                ) {
-                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(FlixDimen.s2))
-                    Text(
-                        if (isSeries) stringResource(R.string.download_first_episode) else stringResource(R.string.download),
-                        fontWeight = FontWeight.Bold,
-                    )
+                    }
                 }
             }
         }
@@ -869,3 +981,25 @@ private fun FlixEpisodeRow(
         }
     }
 }
+
+/** "1.4 GB", "824 MB", "640 KB" — the size a tier costs on disk. */
+internal fun formatDownloadSize(bytes: Long): String {
+    if (bytes <= 0L) return ""
+    val kb = 1024.0
+    val mb = kb * 1024
+    val gb = mb * 1024
+    return when {
+        bytes >= gb -> String.format(java.util.Locale.US, "%.1f GB", bytes / gb)
+        bytes >= mb -> String.format(java.util.Locale.US, "%.0f MB", bytes / mb)
+        bytes >= kb -> String.format(java.util.Locale.US, "%.0f KB", bytes / kb)
+        else -> "$bytes B"
+    }
+}
+
+/**
+ * Stable identity for an episode across recompositions and season switches.
+ *
+ * The sheet keys its tick list by this so a season change cannot carry a tick over to an episode
+ * that happens to share a number in another season.
+ */
+private fun EpisodeItem.key(): String = "$number|$title"
