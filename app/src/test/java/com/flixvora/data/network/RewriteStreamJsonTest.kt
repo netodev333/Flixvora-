@@ -7,11 +7,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The play-info endpoint is the reason the download sheet only ever offered one format.
+ * The play-info endpoint is why the download sheet only ever offered one format.
  *
- * Real upstream answers one stream and states the ladder in `resolutions`; the rewriter that turns
- * that into selectable rows only understood the in-app proxy's flat shape, so a nested answer went
- * through untouched and the app saw a single format. These cases pin both shapes.
+ * The real upstream answer is `{code, data:{streams:[{url, resolutions:"480,720,1080", size}]}}` —
+ * one stream, a ladder stated as a comma string, a byte-count size. The rewriter only understood
+ * the in-app proxy's flat shape, so the nested answer reached Moshi untouched and the app saw a
+ * single stream with no ladder at all.
  */
 class RewriteStreamJsonTest {
 
@@ -22,7 +23,6 @@ class RewriteStreamJsonTest {
 
     @Test
     fun `the real nested play-info answer becomes selectable rows`() {
-        // Shape taken from the recorded fixture: `{code, data:{streams:[{url, resolutions, size}]}}`.
         val raw = """
             {"code":0,"message":"ok","data":{
               "title":"Test",
@@ -38,13 +38,15 @@ class RewriteStreamJsonTest {
 
         val info = playInfoOf(rewriteStreamJson(raw))
 
-        assertTrue("the answer must produce streams", info.streamList.isNotEmpty())
+        assertTrue("the answer must produce a stream", info.streamList.isNotEmpty())
         val heights = info.streamList.flatMap { it.heights }.distinct().sortedDescending()
         assertEquals(listOf(1080, 720, 480), heights)
-        assertTrue(
-            "every row must know the whole ladder so the sheet can offer the other formats",
-            info.streamList.all { it.heights.size == 3 },
+        assertEquals(
+            "the advertised byte count must survive",
+            824720L,
+            info.streamList.first().sizeBytes,
         )
+        assertEquals("the top tier names the stream", "1080p", info.streamList.first().quality)
     }
 
     @Test
@@ -61,15 +63,15 @@ class RewriteStreamJsonTest {
     }
 
     @Test
-    fun `a response with no resolvable stream is passed through, not crashed on`() {
+    fun `a response with no resolvable stream is passed through`() {
         val raw = """{"code":0,"message":"ok"}"""
         assertEquals(raw, rewriteStreamJson(raw))
     }
 
     @Test
-    fun `a ladder already expanded into rows is left alone`() {
-        // Three rows means the server already listed real variants; rewriting them again would
-        // multiply the list (3 rows × 3 heights = 9).
+    fun `a ladder already expanded into distinct rows is left alone`() {
+        // Three distinct URLs means the server really listed variants; rebuilding them from the
+        // ladder would multiply the list (3 rows x 3 heights = 9) and lose each row's own URL.
         val raw = """
             {"code":0,"streamList":[
               {"quality":"1080p","url":"https://cdn.example.test/1080.m3u8"},
@@ -80,6 +82,21 @@ class RewriteStreamJsonTest {
 
         val info = playInfoOf(rewriteStreamJson(raw))
         assertEquals(3, info.streamList.size)
-        assertEquals(listOf(1080, 720, 480), info.streamList.map { it.heights.first() })
+        assertEquals(listOf("1080p", "720p", "480p"), info.streamList.map { it.quality })
+    }
+
+    @Test
+    fun `every emitted row carries the whole ladder`() {
+        val raw = """
+            {"code":0,"data":{"streams":[
+              {"url":"https://cdn.example.test/a.mp4","resolutions":"480,720,1080","size":"900"}
+            ]}}
+        """.trimIndent()
+
+        val info = playInfoOf(rewriteStreamJson(raw))
+        assertTrue(
+            "a row without the ladder cannot offer the other formats",
+            info.streamList.all { it.heights.size == 3 },
+        )
     }
 }

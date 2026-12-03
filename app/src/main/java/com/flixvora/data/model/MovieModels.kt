@@ -119,10 +119,17 @@ data class PlayInfo(
 
 @JsonClass(generateAdapter = true)
 data class StreamItem(
-    val quality: String, // 720p, 1080p, 4K
-    val url: String,
-    /** Human size label. Left for callers that only show text; [sizeBytes] is authoritative. */
-    @Json(name = "sizeLabel") val size: String = "",
+    // Defaulted so a stream that only states its ladder still parses instead of failing the whole
+    // play-info answer with a missing-field exception.
+    val quality: String = "", // 720p, 1080p, 4K
+    val url: String = "",
+    /**
+     * Human size label, e.g. "1.2 GB", when a source states one in words.
+     *
+     * Deliberately NOT mapped to `size`: that key carries the byte count on this API, and two
+     * properties cannot claim it — the codegen rejected the pair.
+     */
+    @Json(name = "sizeLabel") val sizeLabel: String = "",
     val cookie: String = "",
     /** "Dub" or "Sub" when the source carries a specific audio track. */
     val track: String = "",
@@ -161,7 +168,7 @@ data class StreamItem(
     /** Advertised size in bytes, 0 when absent or unparsable. */
     val sizeBytes: Long
         get() = sizeRaw.trim().toLongOrNull()
-            ?: Regex("""([\d.]+)\s*([KMG])B""", RegexOption.IGNORE_CASE).find(size)?.let { m ->
+            ?: Regex("""([\d.]+)\s*([KMG])B""", RegexOption.IGNORE_CASE).find(sizeLabel)?.let { m ->
                 val value = m.groupValues[1].toDoubleOrNull() ?: return@let 0L
                 val unit = when (m.groupValues[2].uppercase()) {
                     "K" -> 1024L

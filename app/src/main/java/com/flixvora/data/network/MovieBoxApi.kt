@@ -466,65 +466,85 @@ fun rewriteStreamJson(jsonStr: String): String {
     val top = mapAdapter.fromJson(jsonStr) as? Map<String, Any?> ?: return jsonStr
 
     // Two shapes reach this function:
-    //  * the in-app proxy's own flat `{url, cookie, resolutions, streamList}`, and
+    //  * the in-app proxy's flat `{url, cookie, resolutions, streamList}`, and
     //  * the real upstream `{code, data:{streams:[…], displayResolutions}}`.
-    // Reading only the flat one meant the nested catalogue answer was passed through untouched, so
-    // the app never saw `resolutions` and the download sheet offered a single format.
+    // Only the flat one used to be read, so the nested catalogue answer was passed through
+    // untouched — which is why the app never saw `resolutions` and the sheet listed one format.
     @Suppress("UNCHECKED_CAST")
     val parsed: Map<String, Any?> = (top["data"] as? Map<String, Any?>) ?: top
+    if (parsed === top && !parsed.containsKey("url") && !parsed.containsKey("streamList") &&
+        !parsed.containsKey("streams")
+    ) {
+        return jsonStr
+    }
 
     val url = parsed["url"] as? String ?: ""
     val cookie = parsed["cookie"] as? String ?: ""
     val resolutions = (parsed["resolutions"] ?: parsed["displayResolutions"]) as? String ?: ""
 
-    val streamList = mutableListOf<Map<String, Any?>>()
+    // Heights the ladder advertises, best first.
+    val ladder = resolutions.split(',', ' ', '|', ';')
+        .mapNotNull { it.trim().filter { c -> c.isDigit() }.toIntOrNull() }
+        .filter { it > 0 }
+        .distinct()
+        .sortedDescending()
+
+    @Suppress("UNCHECKED_CAST")
     val serverStreamList = (parsed["streamList"] ?: parsed["streams"]) as? List<Map<String, Any?>>
-    
-    // If serverStreamList has more than 2 items (Auto + multiple resolutions), use it directly
-    if (!serverStreamList.isNullOrEmpty() && serverStreamList.size > 2) {
-        streamList.addAll(serverStreamList)
-    } else if (url.isNotEmpty()) {
-        val parsedRes = if (resolutions.isNotEmpty()) {
-            resolutions.split(",")
-                .mapNotNull { it.trim().filter { c -> c.isDigit() }.toIntOrNull() }
-                .distinct()
-        } else {
-            emptyList()
-        }
-        val allRes = if (parsedRes.isNotEmpty()) {
-            parsedRes.sortedDescending()
-        } else {
-            listOf(1080, 720, 480)
-        }
-        
-        streamList.add(mapOf(
-            "quality" to "Auto",
-            "url" to url,
-            "size" to "Auto",
-            "cookie" to cookie
-        ))
-        for (res in allRes) {
-            val matching = serverStreamList?.find {
-                val qDigits = (it["quality"] as? String)?.filter { c -> c.isDigit() }?.toIntOrNull()
-                qDigits == res
-            }
-            val sUrl = matching?.get("url")?.toString() ?: url
-            val sCookie = matching?.get("cookie")?.toString() ?: cookie
-            streamList.add(mapOf(
-                "quality" to "${res}p",
-                "url" to sUrl,
-                "size" to (matching?.get("size")?.toString() ?: ""),
-                "cookie" to sCookie,
-                // Every row still carries the full ladder: the download sheet needs it to offer the
-                // other formats when this row's own master cannot be probed.
-                "resolutions" to allRes.joinToString(",")
-            ))
-        }
+
+    val streamList = mutableListOf<Map<String, Any?>>()
+
+    // Rows already expanded into real variants (three or more distinct URLs) are kept: rebuilding
+    // them from the ladder would multiply the list and lose the per-row URL.
+    val distinctUrls = serverStreamList.orEmpty().mapNotNull { it["url"]?.toString() }.distinct()
+    if (distinctUrls.size > 2) {
+        streamList.addAll(serverStreamList.orEmpty())
     } else if (!serverStreamList.isNullOrEmpty()) {
-        streamList.addAll(serverStreamList)
+        // One stream with a ladder (`{url, resolutions, size}`), or a couple of duplicates of it.
+        // Every row is given a quality label, the ladder it belongs to and the size, so Moshi has
+        // everything it needs and the sheet can offer each height.
+        val totalSize = serverStreamList.firstNotNullOfOrNull { st ->
+            val raw = (st["size"] ?: st["sizeBytes"])?.toString()?.trim().orEmpty()
+            if (raw.isNotEmpty() && raw.all { it.isDigit() }) raw.toLongOrNull() else null
+        } ?: 0L
+        for (stream in serverStreamList) {
+            val streamUrl = stream["url"]?.toString()?.takeIf { it.isNotBlank() } ?: url
+            if (streamUrl.isBlank()) continue
+            val streamLadder = (stream["resolutions"] as? String)?.let { raw ->
+                raw.split(',', ' ', '|', ';')
+                    .mapNotNull { it.trim().filter { c -> c.isDigit() }.toIntOrNull() }
+                    .filter { it > 0 }
+                    .distinct()
+                    .sortedDescending()
+            }.orEmpty().ifEmpty { ladder }
+            // A stream that names its own tier ("720p") still gets that label.
+            val ownLabel = (stream["quality"] as? String)?.takeIf { it.isNotBlank() }
+            streamList.add(
+                mapOf(
+                    "quality" to (ownLabel ?: streamLadder.firstOrNull()?.let { "${it}p" } ?: "Auto"),
+                    "url" to streamUrl,
+                    "size" to (if (totalSize > 0L) totalSize.toString() else ""),
+                    "cookie" to ((stream["cookie"] ?: stream["signCookie"])?.toString() ?: cookie),
+                    "resolutions" to streamLadder.joinToString(","),
+                    "track" to ((stream["track"] ?: stream["lanName"])?.toString() ?: ""),
+                )
+            )
+        }
+    } else if (url.isNotEmpty()) {
+        val heights = ladder.ifEmpty { listOf(1080, 720, 480) }
+        streamList.add(
+            mapOf(
+                "quality" to "Auto",
+                "url" to url,
+                "size" to "",
+                "cookie" to cookie,
+                "resolutions" to heights.joinToString(","),
+            )
+        )
     }
-    
-    val subtitles = (parsed["subtitles"] ?: parsed["subTitleList"]) as? List<Map<String, Any?>> ?: emptyList()
+
+    val subtitles = (parsed["subtitles"] ?: parsed["subTitleList"]) as? List<Map<String, Any?>>
+        ?: emptyList()
     val subTitleList = subtitles.map { sub ->
         val lan = sub["lan"] as? String ?: ""
         val lanName = sub["lanName"] as? String ?: ""
@@ -532,13 +552,13 @@ fun rewriteStreamJson(jsonStr: String): String {
         mapOf(
             "language" to (lanName.ifEmpty { lan.ifEmpty { "English" } }),
             "url" to subUrl,
-            "format" to (if (subUrl.endsWith(".vtt", ignoreCase = true)) "vtt" else "srt")
+            "format" to (if (subUrl.endsWith(".vtt", ignoreCase = true)) "vtt" else "srt"),
         )
     }
-    
+
     val responseMap = mapOf(
         "streamList" to streamList,
-        "subTitleList" to subTitleList
+        "subTitleList" to subTitleList,
     )
     return mapAdapter.toJson(responseMap)
 }

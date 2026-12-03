@@ -14,14 +14,15 @@ class StreamItemTiersTest {
 
     private val moshi = Moshi.Builder().build()
 
+    /**
+     * Parses a stream the way the network layer hands one over: as a member of `streamList`, which
+     * is what [com.flixvora.data.model.PlayInfo] declares. Going through `fromJsonValue` on a bare
+     * map would skip the type adapter's own null checks.
+     */
     private fun parse(streamJson: String): StreamItem {
-        val json = """{"code":0,"data":{"streams":[$streamJson]}}"""
-        val map = moshi.adapter(Map::class.java).fromJson(json)!!
-        @Suppress("UNCHECKED_CAST")
-        val data = map["data"] as Map<String, Any?>
-        val streams = data["streams"] as List<*>
-        @Suppress("UNCHECKED_CAST")
-        return moshi.adapter(StreamItem::class.java).fromJsonValue(streams.first())!!
+        val json = """{"streamList":[$streamJson],"subTitleList":[]}"""
+        return moshi.adapter(com.flixvora.data.model.PlayInfo::class.java)
+            .fromJson(json)!!.streamList.first()
     }
 
     @Test
