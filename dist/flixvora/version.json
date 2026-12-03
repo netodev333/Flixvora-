@@ -1,9 +1,9 @@
 {
-  "versionName": "13.5",
-  "versionCode": 84,
+  "versionName": "13.6",
+  "versionCode": 85,
   "forceUpdate": false,
-  "changelog": "v13.5: quality lists now show the renditions the CDN really serves (one row per real height, dub audio as its own row) instead of echoing the requested tier; search answers topic words like cricket, songs or movies with related titles instead of an empty screen; Movies and TV Shows chips fill from the anime catalogue when the MovieBox tab route is region-blocked.",
-  "downloadUrl": "/flixvora/Flixvora.apk",
-  "sha256": "8653c284d32efea9ba404d1ad5cf0928e771ca0b423712589553533735530aaf",
+  "changelog": "v13.6: first build cut from main after the design-system and playback line landed (v12.0 to v13.5). Quality sheets show the renditions the CDN really serves, with dub audio on its own row; search answers topic words with related titles; Movies and TV Shows chips fall back to the loaded catalogue when the MovieBox route is region-blocked; HLS downloads keep their tier and survive timeouts; background audio runs on a MediaSessionService.",
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v13.6/Flixvora-v13.6.apk",
+  "sha256": "1e22336a31b493e9da877d7eae2a8d780b3340c60aead16cd98cd0e7272541f0",
   "sizeBytes": 7120895
 }
