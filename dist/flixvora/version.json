@@ -3,5 +3,7 @@
   "versionCode": 87,
   "forceUpdate": false,
   "changelog": "v13.8: player and download fixes. Seeking no longer drops the picture (the audio-only surface used to take over when ExoPlayer re-read the track list); a chosen quality is now really decoded, because the adaptive selector is pinned to the picked tier; downloads land at the tier asked for instead of the first ladder entry; the download sheet offers audio language, a subtitle toggle with its language, and for series a season picker with all-episodes download; downloaded subtitles are saved next to the file and shown on offline playback.",
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v13.8/Flixvora.apk"
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v13.8/Flixvora.apk",
+  "sha256": "a8c2f36785e5bbcb618b354fc78b2f5a873a9a6e5bb0ea623367a41a49d58f13",
+  "sizeBytes": 7192251
 }
