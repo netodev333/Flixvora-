@@ -165,6 +165,7 @@ jobs:
           echo "size=$SIZE" >> "$GITHUB_OUTPUT"
 
       - name: Create version.json
+        if: github.ref == 'refs/heads/main'
         run: |
           cat > version.json << EOV
           {
@@ -178,7 +179,24 @@ jobs:
           EOV
           cat version.json
 
+      # action-gh-release adds files but never removes them, so a release
+      # republished from a different build keeps the previous APK next to the new
+      # one. Two different binaries under one version is a support nightmare and
+      # the app links to Flixvora.apk specifically: delete any APK asset first.
+      - name: Remove stale APK assets
+        if: github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${{ steps.version.outputs.name }}"
+          gh api "repos/${{ github.repository }}/releases/tags/$TAG" \
+            -q '.assets[] | select(.name|endswith(".apk")) | select(.name != "Flixvora.apk") | .id' \
+            2>/dev/null | while read -r id; do
+              [ -n "$id" ] && gh api -X DELETE "repos/${{ github.repository }}/releases/assets/$id" && echo "deleted asset $id"
+            done || true
+
       - name: Create or update Release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.name }}
@@ -199,6 +217,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # A workflow_dispatch from a feature branch still resolves to the same tag,
+      # so without this guard a test run overwrites the live release assets with a
+      # build nobody reviewed. Publishing stays a main-only action; other branches
+      # still get the compile, the tests and the artifact.
       - name: Upload APK as artifact
         uses: actions/upload-artifact@v4
         with:

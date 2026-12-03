@@ -3,7 +3,7 @@
   "versionCode": 85,
   "forceUpdate": false,
   "changelog": "v13.6: first build cut from main after the design-system and playback line landed (v12.0 to v13.5). Quality sheets show the renditions the CDN really serves, with dub audio on its own row; search answers topic words with related titles; Movies and TV Shows chips fall back to the loaded catalogue when the MovieBox route is region-blocked; HLS downloads keep their tier and survive timeouts; background audio runs on a MediaSessionService.",
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v13.6/Flixvora-v13.6.apk",
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v13.6/Flixvora.apk",
   "sha256": "1e22336a31b493e9da877d7eae2a8d780b3340c60aead16cd98cd0e7272541f0",
   "sizeBytes": 7120895
 }
