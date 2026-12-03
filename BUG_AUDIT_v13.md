@@ -51,6 +51,32 @@ code.
 | NX-22 | P2 | No `androidTest` source set and no UI/screenshot tests, while `roborazzi` is declared in the version catalog and unused. Adding instrumentation coverage needs a device or emulator in CI; the three JVM tests added here (`LiveTvSelectionTest`, `CredentialConfigTest`, `StringResourceCoverageTest`) cover the fixes that can be checked without one. |
 | NX-24 | P3 | `strings.xml` is English-only. Extraction (NX-09) makes translation possible but no `values-hi/` exists yet. |
 
+## Found while fixing: bugs in my own work
+
+Worth recording, because "the fix is verified" is only credible if the failures
+are too. Every one of these was caught by a test or by CI, not by re-reading.
+
+| Where | Bug | How it surfaced |
+|-------|-----|-----------------|
+| `CredentialConfigTest` | `substringBefore('//')` — a two-character char literal, which Kotlin rejects | CI compile error |
+| `CredentialConfigTest` | backtick test name contained an apostrophe (`machine's`), terminating the identifier | CI compile error |
+| `StringResourceCoverageTest` | `Regex("""…"""")` — the pattern ended in a quote, which closes the raw string early | manual scan of every Kotlin file |
+| `CredentialConfigTest` | the test listed the three leaked keys to assert their absence, re-publishing the secret in the repo | self-review of the diff |
+| `MovieRepository:1526` | **pre-existing**: a raw-string Regex closed early the same way, so the file did not compile | the same scan |
+
+## Found while fixing: CI could publish from any branch
+
+Dispatching the release workflow from this feature branch resolved the same tag
+(`v13.6`) and overwrote the live release: `Flixvora.apk` and `version.json` were
+replaced with an unreviewed build. Recovery used the committed
+`dist/flixvora/version.json`, which still named the original asset and its size
+(7120895) and sha256, so the original could be identified and put back.
+
+Fixes: the three publishing steps are gated on `github.ref == 'refs/heads/main'`
+(other branches still compile, test and upload the artifact), and any APK asset
+that is not `Flixvora.apk` is deleted before publishing, because
+`action-gh-release` adds files but never prunes them.
+
 ## How the fixes are tested
 
 Local Gradle is not available in the audit environment, so verification is in
@@ -63,6 +89,12 @@ two layers:
    names, samples wired, no unformatted `%`). The assertions were reproduced
    against the tree before committing; two of them failed first and caught real
    mistakes in my own edits.
-2. **GitHub Actions** — `.github/workflows/build.yml` builds the release APK and
-   runs `testReleaseUnitTest` with no `-P` keys, which is exactly the
-   empty-credential path NX-01 has to survive.
+2. **GitHub Actions** — `.github/workflows/build.yml` runs
+   `:app:testDebugUnitTest` before building, with no `-P` keys, which is exactly
+   the empty-credential path NX-01 has to survive. A follow-up step asserts that
+   the three suites added here are present in the results and that 200+ tests
+   ran, because a skipped task and a passing task both exit 0.
+
+   Verified green on this branch: unit tests, suite assertion, release APK build
+   and artifact upload all pass, and the publishing steps correctly *skip* on a
+   non-main ref.
