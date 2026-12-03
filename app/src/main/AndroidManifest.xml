@@ -30,6 +30,7 @@
     </queries>
 
     <application
+        android:name=".FlixvoraApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -62,11 +63,30 @@
                 <data android:scheme="moviebox" />
                 <data android:scheme="flixvora" />
             </intent-filter>
+            <!-- Share links: https://flixvora.app/?title=<id> (see buildDeepLinkUrl).
+                 Verified app link: the fingerprints live in
+                 dist/flixvora/.well-known/assetlinks.json, which tools/assetlinks.sh
+                 regenerates and the site has to serve at /.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="flixvora.app" android:pathPrefix="/" />
+            </intent-filter>
+            <!-- Third-party catalogue hosts. We do not control them, so they can never
+                 pass verification; Android 12+ routes these to the browser unless the
+                 user picks Flixvora. Kept so that choice is still offered. -->
             <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="moviebox.ph" android:pathPrefix="/detail" />
+                <data android:scheme="https" android:host="moviebox.ng" android:pathPrefix="/detail" />
+                <data android:scheme="https" android:host="moviebox.ac" android:pathPrefix="/detail" />
+                <data android:scheme="https" android:host="moviebox.biz" android:pathPrefix="/detail" />
+                <data android:scheme="https" android:host="movie-box.tv" android:pathPrefix="/detail" />
+                <data android:scheme="https" android:host="moviebox.club" android:pathPrefix="/detail" />
+                <data android:scheme="https" android:host="themoviebox.org" android:pathPrefix="/detail" />
             </intent-filter>
         </activity>
 
@@ -93,6 +113,67 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         
+        <receiver
+            android:name=".widget.ContinueWatchingWidgetProvider"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.flixvora.widget.ACTION_HISTORY_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_continue_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.QuickLaunchWidgetProvider"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_launch_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SportScheduleWidgetProvider"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.flixvora.widget.ACTION_SPORT_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_sport_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TrendingWidgetProvider"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.flixvora.widget.ACTION_TRENDING_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_trending_info" />
+        </receiver>
+
+        <service
+            android:name=".widget.ContinueWatchingWidgetService"
+            android:permission="android.permission.BIND_REMOTEVIEWS"
+            android:exported="false" />
+
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.provider"

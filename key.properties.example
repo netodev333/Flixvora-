@@ -1,0 +1,6 @@
+# Copy to key.properties and fill in your own keystore. Never commit the real file:
+# key.properties, *.jks and *.keystore are gitignored.
+storeFile=release-key.jks
+storePassword=CHANGE_ME
+keyAlias=flixvora
+keyPassword=CHANGE_ME

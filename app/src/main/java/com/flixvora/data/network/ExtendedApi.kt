@@ -63,6 +63,16 @@ interface ExtendedApi {
         @Query("channelId") channelId: String
     ): TvChannelDetailResponse
 
+    /**
+     * Same channel route, raw body. The typed model keeps only the streams; the
+     * schedule (when a region publishes one) lives in untyped fields, so the
+     * guide parser digs them out itself.
+     */
+    @GET("api-proxy/wefeed-mobile-bff/live/tv-channel")
+    suspend fun getTvChannelRaw(
+        @Query("channelId") channelId: String
+    ): okhttp3.ResponseBody
+
     // ---- Sports ----
     @GET("api-proxy/wefeed-mobile-bff/sport/match-list")
     suspend fun getSportMatchList(
@@ -106,12 +116,51 @@ interface ExtendedApi {
     suspend fun getNotifications(
         @Query("page") page: Int = 1,
         @Query("pageSize") pageSize: Int = 20
-    ): HomeListResponse
+    ): MessageListResponse
 
     @GET("api-proxy/wefeed-mobile-bff/message/internal/has-new")
     suspend fun getUnreadCounts(): UnreadCountsResponse
 
     // ---- Watchlist ----
+
+    /** Cast & crew for a title. Verified live route (was missing from the client). */
+    @GET("api-proxy/wefeed-mobile-bff/subject-api/staff-info")
+    suspend fun getStaffInfo(@Query("subjectId") subjectId: String): okhttp3.ResponseBody
+
+    /** Single fixture detail for the sports sheet. Verified live route. */
+    @GET("api-proxy/wefeed-mobile-bff/sport/match-detail")
+    suspend fun getMatchDetail(
+        @Query("matchId") matchId: String,
+        @Query("id") id: String = matchId,
+    ): okhttp3.ResponseBody
+
+    /** Per-title season metadata (episode counts/names per season). Verified live route. */
+    @GET("api-proxy/wefeed-mobile-bff/subject-api/season-info")
+    suspend fun getSeasonInfo(@Query("subjectId") subjectId: String): okhttp3.ResponseBody
+
+    /**
+     * VIP membership status. Verified live route (403 = region-gated, 404 = absent).
+     * Untyped payload: the repository digs the fields out.
+     */
+    @GET("api-proxy/wefeed-mobile-bff/vip/member/detail")
+    suspend fun getVipMemberDetail(): okhttp3.ResponseBody
+
+    /** Marketing SKU promotions for the offers list. Verified live route, untyped payload. */
+    @GET("api-proxy/wefeed-mobile-bff/activity/marketing/sku-promotion")
+    suspend fun getSkuPromotions(): okhttp3.ResponseBody
+
+    /** Catalogue tab declarations used to build the Home tab strip. Verified live route. */
+    @GET("api-proxy/wefeed-mobile-bff/subject-api/bottom-tab")
+    suspend fun getBottomTabs(): okhttp3.ResponseBody
+
+    /** Operating page feed for a tab (`tab-operating` page variant). Verified live route. */
+    @GET("api-proxy/wefeed-mobile-bff/tab-operating-page")
+    suspend fun getTabOperatingPage(
+        @Query("tabId") tabId: Int,
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 30
+    ): okhttp3.ResponseBody
+
     @POST("api-proxy/wefeed-mobile-bff/subject-api/want-to-see")
     suspend fun wantToSee(
         @Body request: WantToSeeRequest

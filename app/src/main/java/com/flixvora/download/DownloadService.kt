@@ -1,5 +1,10 @@
 package com.flixvora.download
 
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import com.flixvora.data.preferences.PreferencesManager
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,6 +19,12 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.flixvora.R
+import com.flixvora.core.HlsByteRange
+import com.flixvora.core.HlsContainer
+import com.flixvora.core.HlsCrypto
+import com.flixvora.core.HlsPlaylist
+import com.flixvora.core.MediaFormat
+import com.flixvora.core.MediaSignature
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +35,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -46,14 +56,25 @@ object DownloadStatus {
 data class DownloadTask(
     val id: Long,
     val title: String,
+    val subjectId: String = "",
     val streamUrl: String,
     val cookies: String,
     val isHls: Boolean,
     val posterUrl: String,
+    /** Tier the user asked for, replaced by the served rendition once the playlist is read. */
+    var quality: String = "",
+    /** Set when the user explicitly allowed this one download over a metered network. */
+    var allowMetered: Boolean = false,
     var downloadedBytes: Long = 0L,
     var totalBytes: Long = 0L,
     var status: Int = DownloadStatus.QUEUED,
     var error: String? = null,
+    /** Automatic retries already used for transient network failures. */
+    var autoRetries: Int = 0,
+    /** Extension of the finished file, taken from its bytes ("ts", "mp4", …). */
+    var savedExtension: String = "",
+    /** File offset right after the last segment that was checkpointed. */
+    var safeOffset: Long = 0L,
     // HLS resume state
     var mediaUrl: String = "",
     var segmentIndex: Int = 0,
@@ -89,6 +110,24 @@ class DownloadService : Service() {
         private const val CHANNEL_ID = "flixvora_download_channel"
         private const val NOTIFICATION_ID = 4001
         private const val STATE_FILE = "download_queue.json"
+        /** Two parallel transfers: enough to keep the link busy, few enough to keep the
+         *  per-task progress bookkeeping and the Wi-Fi-only gate honest. */
+        private const val MAX_CONCURRENT_DOWNLOADS = 2
+
+        /** Anything smaller than this cannot be a playable episode, so it is an error body. */
+        private const val MIN_PLAYABLE_BYTES = 8L * 1024
+
+        /** How often a failed segment may re-read the playlist for fresh signed URLs. */
+        private const val MAX_PLAYLIST_REFRESHES = 3
+
+        private const val PLAYLIST_ATTEMPTS = 3
+        private const val SEGMENT_ATTEMPTS = 4
+
+        /** How often a running download writes its resume checkpoint to the queue file. */
+        private const val CHECKPOINT_INTERVAL_MS = 3000L
+
+        /** Whole-task retries after a network drop, resuming from the bytes already saved. */
+        private const val MAX_AUTO_RETRIES = 2
 
         const val ACTION_START = "com.flixvora.download.START"
         const val ACTION_PAUSE = "com.flixvora.download.PAUSE"
@@ -96,12 +135,17 @@ class DownloadService : Service() {
         const val ACTION_CANCEL = "com.flixvora.download.CANCEL"
         const val ACTION_STOP = "com.flixvora.download.STOP"
 
+        /** Marker on a task the pump parked because the network is metered. */
+        const val WAITING_FOR_WIFI = "Waiting for Wi-Fi"
+
         const val EXTRA_ID = "id"
         const val EXTRA_TITLE = "title"
         const val EXTRA_URL = "url"
         const val EXTRA_COOKIES = "cookies"
         const val EXTRA_IS_HLS = "is_hls"
         const val EXTRA_POSTER = "poster"
+        const val EXTRA_QUALITY = "quality"
+        const val EXTRA_SUBJECT = "subject_id"
 
         private val _snapshot = MutableStateFlow(DownloadSnapshot(0L, emptyList()))
 
@@ -116,7 +160,9 @@ class DownloadService : Service() {
                 putExtra(EXTRA_URL, task.streamUrl)
                 putExtra(EXTRA_COOKIES, task.cookies)
                 putExtra(EXTRA_IS_HLS, task.isHls)
+                putExtra(EXTRA_QUALITY, task.quality)
                 putExtra(EXTRA_POSTER, task.posterUrl)
+                putExtra(EXTRA_SUBJECT, task.subjectId)
             }
             startSafely(context, intent)
         }
@@ -131,13 +177,18 @@ class DownloadService : Service() {
          * queue. Safe to call on every launch: it no-ops when nothing is pending.
          */
         fun resumePendingIfAny(context: Context) {
+            // Also starts for completed-only state files: the service is what hydrates the
+            // Downloads list, so without it finished downloads vanish on a cold start.
             val pending = try {
                 val file = File(context.filesDir, STATE_FILE)
                 if (!file.exists()) false
                 else JSONArray(file.readText()).let { arr ->
                     (0 until arr.length()).any { i ->
-                        val st = arr.getJSONObject(i).optInt("status")
-                        st == DownloadStatus.QUEUED || st == DownloadStatus.RUNNING
+                        val row = arr.getJSONObject(i)
+                        val st = row.optInt("status")
+                        st == DownloadStatus.QUEUED || st == DownloadStatus.RUNNING ||
+                            st == DownloadStatus.COMPLETED ||
+                            row.optString("error") == WAITING_FOR_WIFI
                     }
                 }
             } catch (_: Exception) {
@@ -149,6 +200,49 @@ class DownloadService : Service() {
                     Intent(context, DownloadService::class.java).apply { action = ACTION_START }
                 )
             }
+        }
+
+        /**
+         * Deletes finished files for a title whose name starts with [title], used by the
+         * "auto-delete watched downloads" setting.
+         */
+        fun deleteDownloadedFilesFor(context: Context, title: String) {
+            val prefix = title.replace(Regex("[^a-zA-Z0-9.-]"), "_")
+            val dirs = listOfNotNull(
+                runCatching {
+                    java.io.File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                        "Flixvora"
+                    )
+                }.getOrNull(),
+                context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)?.let { java.io.File(it, "Flixvora") },
+                java.io.File(context.filesDir, "Flixvora")
+            )
+            dirs.forEach { dir ->
+                dir.listFiles()?.forEach { file ->
+                    if (file.isFile && file.name.startsWith(prefix)) file.delete()
+                }
+            }
+        }
+
+        /** Extensions a finished download can have: HLS keeps its real container. */
+        private val MEDIA_EXTENSIONS = listOf("mp4", "ts", "m4a", "mkv", "webm", "mov", "m4v")
+
+        fun resolveLocalFile(context: Context, title: String): java.io.File? {
+            val base = title.replace(Regex("[^a-zA-Z0-9.-]"), "_")
+            val dirs = listOfNotNull(
+                runCatching {
+                    java.io.File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                        "Flixvora",
+                    )
+                }.getOrNull(),
+                context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)?.let { java.io.File(it, "Flixvora") },
+                java.io.File(context.filesDir, "Flixvora"),
+            )
+            return dirs.asSequence()
+                .flatMap { dir -> MEDIA_EXTENSIONS.asSequence().map { java.io.File(dir, "$base.$it") } }
+                .firstOrNull { it.exists() && it.length() > 0 }
         }
 
         private fun send(context: Context, id: Long, action: String) {
@@ -176,22 +270,26 @@ class DownloadService : Service() {
     private val taskList = java.util.concurrent.CopyOnWriteArrayList<DownloadTask>()
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        // 30s cut off segments on slow mobile links; a timeout here used to fail the whole
+        // task after most of the episode was already on disk.
+        .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 
-    private var worker: Job? = null
+    private val workers = mutableListOf<Job>()
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastPublish = 0L
+    private var lastCheckpointAt = 0L
 
     /**
-     * Id of the task the worker should stop. Pausing/cancelling sets this instead
-     * of cancelling the worker, so the pump stays alive and keeps draining the
-     * rest of the queue instead of halting every other queued episode.
+     * Ids the workers should stop. Pausing/cancelling adds one instead of cancelling a
+     * worker, so the pump stays alive and keeps draining the rest of the queue. A set,
+     * because two downloads can run at once and each abort must hit only its own task.
      */
-    @Volatile
-    private var abortTaskId: Long = -1L
+    private val abortTaskIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private class DownloadAborted : Exception("aborted")
 
@@ -201,10 +299,49 @@ class DownloadService : Service() {
         super.onCreate()
         createNotificationChannel()
         if (taskList.isEmpty()) {
-            taskList.addAll(loadPersisted())
+            taskList.addAll(loadPersisted().withoutShadowedRows())
             publish(force = true)
         }
         acquireWakeLock()
+        registerNetworkCallback()
+    }
+
+    /**
+     * A task parked for "Waiting for Wi-Fi" used to stay parked until the user
+     * tapped resume, even after Wi-Fi came back: nothing watched the network.
+     */
+    private fun registerNetworkCallback() {
+        if (networkCallback != null) return
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (!isMetered()) resumeWifiWaiting()
+            }
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) {
+                    resumeWifiWaiting()
+                }
+            }
+        }
+        runCatching {
+            manager.registerDefaultNetworkCallback(callback)
+            networkCallback = callback
+        }
+    }
+
+    private fun resumeWifiWaiting() {
+        val waiting = synchronized(taskList) {
+            taskList.filter { it.status == DownloadStatus.PAUSED && it.error == WAITING_FOR_WIFI }
+                .onEach {
+                    it.status = DownloadStatus.QUEUED
+                    it.error = null
+                }
+        }
+        if (waiting.isEmpty()) return
+        publish(force = true)
+        persist()
+        ensureWorker()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -223,7 +360,9 @@ class DownloadService : Service() {
                             streamUrl = url,
                             cookies = intent.getStringExtra(EXTRA_COOKIES).orEmpty(),
                             isHls = intent.getBooleanExtra(EXTRA_IS_HLS, false),
-                            posterUrl = intent.getStringExtra(EXTRA_POSTER).orEmpty()
+                            posterUrl = intent.getStringExtra(EXTRA_POSTER).orEmpty(),
+                            quality = intent.getStringExtra(EXTRA_QUALITY).orEmpty(),
+                            subjectId = intent.getStringExtra(EXTRA_SUBJECT).orEmpty()
                         )
                     )
                 }
@@ -242,6 +381,12 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        networkCallback?.let { callback ->
+            runCatching {
+                getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
+            }
+        }
+        networkCallback = null
         releaseWakeLock()
         scope.cancel()
         super.onDestroy()
@@ -250,18 +395,26 @@ class DownloadService : Service() {
     // ------------------------------------------------------------------ queue
 
     private fun addTask(task: DownloadTask) {
-        if (taskList.none { it.id == task.id }) {
-            taskList.add(task)
-            publish(force = true)
-            persist()
+        if (taskList.any { it.id == task.id }) return
+        // Re-downloading a title used to leave the old Failed/Paused row beside the new one,
+        // so the same episode appeared both finished and broken in the Downloads list.
+        val stale = taskList.filter {
+            it.title == task.title && it.status != DownloadStatus.RUNNING && it.status != DownloadStatus.QUEUED
         }
+        if (stale.isNotEmpty()) {
+            taskList.removeAll(stale)
+            stale.forEach { abortTaskIds -= it.id }
+        }
+        taskList.add(task)
+        publish(force = true)
+        persist()
     }
 
     private fun setPaused(id: Long) {
         val task = taskList.find { it.id == id } ?: return
         if (task.status == DownloadStatus.RUNNING) {
             task.status = DownloadStatus.PAUSED
-            abortTaskId = id
+            abortTaskIds += id
         } else if (task.status == DownloadStatus.QUEUED) {
             task.status = DownloadStatus.PAUSED
         }
@@ -273,6 +426,8 @@ class DownloadService : Service() {
         val task = taskList.find { it.id == id } ?: return
         if (task.status == DownloadStatus.PAUSED || task.status == DownloadStatus.FAILED) {
             task.status = DownloadStatus.QUEUED
+            // Tapping a "Waiting for Wi-Fi" row is an explicit "use this network" request.
+            if (task.error == WAITING_FOR_WIFI) task.allowMetered = true
             task.error = null
             publish(force = true)
             persist()
@@ -284,31 +439,60 @@ class DownloadService : Service() {
         val task = taskList.find { it.id == id } ?: return
         if (task.status == DownloadStatus.RUNNING) {
             task.status = DownloadStatus.PAUSED // stop the loop before we delete
-            abortTaskId = id
+            abortTaskIds += id
         }
         deletePartFile(task)
+        // A finished download only has the media file left; without this the mp4
+        // stayed on disk after the row was removed.
+        if (task.status == DownloadStatus.COMPLETED) deleteDownloadedFilesFor(this, task.title)
         taskList.removeAll { it.id == id }
         publish(force = true)
         persist()
     }
 
     private fun ensureWorker() {
-        if (worker?.isActive == true) return
-        worker = scope.launch { runPump() }
+        synchronized(workers) {
+            workers.removeAll { it.isCompleted }
+            while (workers.size < MAX_CONCURRENT_DOWNLOADS) {
+                workers += scope.launch { runPump() }
+            }
+        }
+    }
+
+    /** Claims one queued task atomically; two pumps must never pick the same row. */
+    private fun claimNextTask(): DownloadTask? = synchronized(taskList) {
+        taskList.firstOrNull { it.status == DownloadStatus.QUEUED }?.also {
+            it.status = DownloadStatus.RUNNING
+        }
+    }
+
+    private val prefs by lazy { PreferencesManager(this) }
+
+    private fun isMetered(): Boolean {
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) } ?: return true
+        return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
     private suspend fun runPump() {
         while (scope.isActive) {
-            val next = taskList.firstOrNull { it.status == DownloadStatus.QUEUED }
+            val next = claimNextTask()
             if (next == null) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    if (taskList.none { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }) {
+                    val parked = taskList.any { it.error == WAITING_FOR_WIFI }
+                    if (!parked && taskList.none { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }) {
                         stopEverything()
                     }
                 }
                 return
             }
-            next.status = DownloadStatus.RUNNING
+            if (prefs.storageWifiOnly && isMetered() && !next.allowMetered) {
+                next.status = DownloadStatus.PAUSED
+                next.error = WAITING_FOR_WIFI
+                publish(force = true)
+                persist()
+                return
+            }
             publish(force = true)
 
             try {
@@ -316,19 +500,30 @@ class DownloadService : Service() {
                 if (next.status == DownloadStatus.RUNNING) {
                     next.status = DownloadStatus.COMPLETED
                     next.totalBytes = next.downloadedBytes.coerceAtLeast(next.totalBytes)
-                    taskList.removeAll { it.id == next.id }
+                    // Kept in the list: the Downloads screen reads completed rows from here.
                 }
             } catch (e: DownloadAborted) {
                 // Pause/cancel already set the correct state; keep the .part file
                 // so resuming never re-downloads what we already have. The pump
                 // keeps running so the rest of the queue still drains.
-                if (abortTaskId == next.id) abortTaskId = -1L
+                abortTaskIds -= next.id
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Download failed: ${next.title}", e)
-                next.status = DownloadStatus.FAILED
-                next.error = e.message
+                val transient = e is java.io.IOException
+                if (transient && next.autoRetries < MAX_AUTO_RETRIES) {
+                    next.autoRetries++
+                    Log.w(TAG, "Network drop, resuming ${next.title} (${next.autoRetries}/$MAX_AUTO_RETRIES): ${e.message}")
+                    next.status = DownloadStatus.QUEUED
+                    next.error = null
+                    publish(force = true)
+                    persist()
+                    kotlinx.coroutines.delay(3000L * next.autoRetries)
+                } else {
+                    Log.e(TAG, "Download failed: ${next.title}", e)
+                    next.status = DownloadStatus.FAILED
+                    next.error = e.message
+                }
             } finally {
                 publish(force = true)
                 persist()
@@ -339,10 +534,14 @@ class DownloadService : Service() {
     // -------------------------------------------------------------- downloads
 
     private suspend fun downloadDirect(task: DownloadTask) {
+        if (task.streamUrl.contains(".mpd", ignoreCase = true)) {
+            throw Exception("DASH downloads are not supported")
+        }
         val dir = storageDir()
         val safeTitle = sanitize(task.title)
-        val target = File(dir, "$safeTitle.mp4")
-        val part = File(dir, "$safeTitle.mp4.part")
+        // The part file keeps no extension: the container is decided from the bytes at
+        // the end, so a wrong guess can no longer orphan a finished file.
+        val part = partFileFor(dir, safeTitle)
 
         var existing = if (part.exists()) part.length() else 0L
         val requestBuilder = Request.Builder().url(task.streamUrl)
@@ -352,6 +551,12 @@ class DownloadService : Service() {
         client.newCall(requestBuilder.build()).execute().use { resp ->
             if (!resp.isSuccessful) throw Exception("HTTP ${resp.code}")
             val body = resp.body ?: throw Exception("Empty response")
+            val contentType = resp.header("Content-Type").orEmpty().lowercase()
+            if (contentType.startsWith("text/") || contentType.contains("html") || contentType.contains("json")) {
+                // A CDN error page arrives as a perfectly valid 200 response; saving it would
+                // hand the user a 0-byte "video" that can never play.
+                throw Exception("CDN returned ${contentType.ifBlank { "non-media data" }} instead of video")
+            }
 
             val append = resp.code == 206 && existing > 0
             if (!append) {
@@ -367,7 +572,7 @@ class DownloadService : Service() {
                 body.byteStream().use { input ->
                     val buffer = ByteArray(128 * 1024)
                     while (true) {
-                        if (!scope.isActive || task.status != DownloadStatus.RUNNING || abortTaskId == task.id) {
+                        if (!scope.isActive || task.status != DownloadStatus.RUNNING || task.id in abortTaskIds) {
                             throw DownloadAborted()
                         }
                         val read = input.read(buffer)
@@ -381,111 +586,340 @@ class DownloadService : Service() {
         }
 
         if (part.length() == 0L) throw Exception("Downloaded file is empty")
-        finalizeFile(part, target)
+        finalizeDownload(part, dir, safeTitle, MediaFormat.ofExtension(directExtension(task.streamUrl)), task)
         if (task.totalBytes <= 0) task.totalBytes = task.downloadedBytes
     }
 
+    private fun directExtension(url: String): String {
+        val path = url.substringBefore('?').substringBefore('#')
+        val suffix = path.substringAfterLast('.', "").lowercase()
+        return when (suffix) {
+            "mp4", "mkv", "webm", "mov", "m4v", "ts" -> suffix
+            else -> "mp4"
+        }
+    }
+
+    /**
+     * Downloads an HLS asset as one playable file.
+     *
+     * The playlist is parsed with [HlsPlaylist] so the rendition is the requested one, fMP4
+     * `EXT-X-MAP` initialisation segments lead the file, `EXT-X-BYTERANGE` segments are fetched
+     * as ranges and `AES-128` segments are decrypted. Without those the download either produced
+     * a file that could not be opened or failed outright, which is what made every title look
+     * undownloadable.
+     */
     private suspend fun downloadHls(task: DownloadTask) {
         val headers = headersFor(task)
-        val dir = storageDir()
-        val safeTitle = sanitize(task.title)
-        val target = File(dir, "$safeTitle.mp4")
-        val part = File(dir, "$safeTitle.mp4.part")
 
-        // Resolve the media playlist once (master -> variant) and remember it so a
-        // resume does not have to re-resolve or re-download earlier segments.
-        if (task.mediaUrl.isBlank() || task.totalSegments == 0) {
-            val masterUrl = task.streamUrl
-            val master = fetchText(masterUrl, headers)
-            var mediaUrl = masterUrl
-            if (master.contains("#EXT-X-STREAM-INF")) {
-                val variant = master.lines().map { it.trim() }
-                    .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
-                    ?: throw Exception("No variant stream in master playlist")
-                mediaUrl = masterUrl.toHttpUrlOrNull()?.resolve(variant)?.toString() ?: variant
-            }
+        var mediaUrl = task.mediaUrl
+        if (mediaUrl.isBlank()) {
+            val first = fetchText(task.streamUrl, headers)
+            mediaUrl = resolveMediaUrl(task, task.streamUrl, first, task.quality)
             task.mediaUrl = mediaUrl
         }
 
-        val mediaContent = fetchText(task.mediaUrl, headers)
-        val mediaBase = task.mediaUrl.substringBeforeLast('/') + "/"
-        val segments = mediaContent.lines()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("#") }
-            .map { uri ->
-                if (uri.startsWith("http")) uri
-                else task.mediaUrl.toHttpUrlOrNull()?.resolve(uri)?.toString()
-                    ?: java.net.URI(mediaBase).resolve(uri).toString()
-            }
-        if (segments.isEmpty()) throw Exception("No video segments found")
-
-        task.totalSegments = segments.size
-        if (task.segmentIndex > segments.size) task.segmentIndex = 0
-        // If the persisted index is stale (e.g. the .part file was cleared) the
-        // resumed file would be missing segments, so restart from zero.
-        if (task.segmentIndex > 0 && (!part.exists() || part.length() == 0L)) {
-            task.segmentIndex = 0
-            task.downloadedBytes = 0L
+        var mediaText = fetchText(mediaUrl, headers)
+        if (HlsPlaylist.isMaster(mediaText)) {
+            val nested = resolveMediaUrl(task, mediaUrl, mediaText, task.quality)
+            mediaUrl = nested
+            task.mediaUrl = nested
+            mediaText = fetchText(nested, headers)
         }
 
+        val playlist = HlsPlaylist.parseMedia(mediaText, mediaUrl)
+        if (playlist.segments.isEmpty()) throw Exception("No video segments in the playlist")
+        if (playlist.segments.any { it.key?.isSampleAes == true }) {
+            throw Exception("Stream is DRM protected (SAMPLE-AES) and cannot be saved")
+        }
+
+        val dir = storageDir()
+        val safeTitle = sanitize(task.title)
+        val part = partFileFor(dir, safeTitle)
+        val fallbackFormat = when (playlist.container) {
+            HlsContainer.FMP4 -> MediaFormat.MP4
+            HlsContainer.MPEG_TS, HlsContainer.UNKNOWN -> MediaFormat.MPEG_TS
+        }
+
+        task.totalSegments = playlist.segments.size
+        var resumeIndex = task.segmentIndex.coerceIn(0, playlist.segments.size)
+        if (resumeIndex > 0) {
+            // A stale index (no .part) or a changed init segment would splice two different
+            // fMP4 headers into one file, so those resumes restart instead of guessing.
+            val mapChanged = playlist.segments.take(resumeIndex)
+                .any { it.initSegment != playlist.segments[resumeIndex - 1].initSegment }
+            if (!part.exists() || part.length() == 0L || mapChanged) {
+                resumeIndex = 0
+                task.segmentIndex = 0
+                task.downloadedBytes = 0L
+            }
+        }
+
+        val keys = HashMap<String, ByteArray>()
+        var writtenInit = playlist.segments.firstOrNull()?.initSegment
+        var segments = playlist.segments
+        var refreshes = 0
+
         RandomAccessFile(part, "rw").use { raf ->
-            if (task.segmentIndex == 0) {
+            if (resumeIndex == 0) {
                 raf.setLength(0)
                 task.downloadedBytes = 0L
+                writtenInit = null
             } else {
+                // Append from the last checkpoint, not from wherever the file happens to end:
+                // a kill between a write and its checkpoint left bytes past the counter, and
+                // re-downloading from the counter duplicated those segments into the container.
+                if (task.safeOffset in 1..raf.length()) raf.setLength(task.safeOffset)
                 raf.seek(raf.length())
+                task.segmentIndex = resumeIndex
+                task.downloadedBytes = raf.length()
             }
 
-            for (i in task.segmentIndex until segments.size) {
-                if (!scope.isActive || task.status != DownloadStatus.RUNNING || abortTaskId == task.id) {
+            var i = resumeIndex
+            while (i < segments.size) {
+                if (!scope.isActive || task.status != DownloadStatus.RUNNING || task.id in abortTaskIds) {
                     throw DownloadAborted()
                 }
-                val bytes = fetchSegmentBytes(segments[i], headers)
-                    ?: throw Exception("Segment $i failed")
+                val segment = segments[i]
+
+                val init = segment.initSegment
+                if (init != null && init != writtenInit) {
+                    var initBytes = fetchBytes(init.url, headers, init.byteRange)
+                        ?: throw Exception("Initialisation segment failed")
+                    initBytes = decryptInitIfEncrypted(initBytes, segment.key, segment.sequence, keys, headers)
+                    raf.write(initBytes)
+                    task.downloadedBytes += initBytes.size
+                    writtenInit = init
+                }
+
+                val fetched = fetchBytes(segment.url, headers, segment.byteRange)
+                if (fetched == null) {
+                    // Signed CDN URLs expire while a long title is downloading. Re-reading the
+                    // playlist hands the remaining segments fresh signatures instead of failing
+                    // at the last segment and throwing away everything already on disk.
+                    if (refreshes < MAX_PLAYLIST_REFRESHES) {
+                        refreshes++
+                        val fresh = runCatching {
+                            HlsPlaylist.parseMedia(fetchText(mediaUrl, headers), mediaUrl)
+                        }.getOrNull()
+                        if (fresh != null && fresh.segments.size == segments.size) {
+                            Log.i(TAG, "Playlist refreshed after segment ${i + 1} failed (retry $refreshes)")
+                            segments = fresh.segments
+                            continue
+                        }
+                    }
+                    throw Exception("Segment ${i + 1} of ${segments.size} failed after 3 attempts")
+                }
+                var bytes = fetched
+
+                val key = segment.key
+                if (key != null && key.isAes128) {
+                    val keyUri = key.uri ?: throw Exception("Encrypted segment has no key URI")
+                    val keyBytes = keys.getOrPut(keyUri) {
+                        fetchBytes(keyUri, headers, null) ?: throw Exception("AES key download failed")
+                    }
+                    bytes = try {
+                        HlsCrypto.decrypt(bytes, keyBytes, HlsCrypto.ivFor(key, segment.sequence))
+                    } catch (e: Exception) {
+                        throw Exception("Could not decrypt segment ${i + 1}: ${e.message}")
+                    }
+                }
+
                 raf.write(bytes)
                 task.segmentIndex = i + 1
-                task.downloadedBytes += bytes.size
+                task.safeOffset = raf.filePointer
+                task.totalSegments = segments.size
+                task.downloadedBytes = raf.filePointer
                 publish()
+                val now = System.currentTimeMillis()
+                if (now - lastCheckpointAt > CHECKPOINT_INTERVAL_MS) {
+                    lastCheckpointAt = now
+                    persist()
+                }
+                i++
             }
         }
 
         if (part.length() == 0L) throw Exception("Downloaded file is empty")
-        finalizeFile(part, target)
+        finalizeDownload(part, dir, safeTitle, fallbackFormat, task)
         task.totalBytes = task.downloadedBytes
+    }
+
+    /**
+     * `EXT-X-MAP` payloads are usually plain, but some CDNs encrypt them with the active
+     * `EXT-X-KEY`. Decrypting only when the bytes are not already a media signature keeps
+     * both kinds of playlist working.
+     */
+    private fun decryptInitIfEncrypted(
+        bytes: ByteArray,
+        key: com.flixvora.core.HlsKey?,
+        sequence: Int,
+        keys: HashMap<String, ByteArray>,
+        headers: Map<String, String>,
+    ): ByteArray {
+        if (key == null || !key.isAes128) return bytes
+        if (MediaSignature.looksLikeIsoBmff(bytes) || MediaSignature.looksLikeMpegTs(bytes)) return bytes
+        val keyUri = key.uri ?: return bytes
+        val keyBytes = runCatching { keys.getOrPut(keyUri) { fetchBytes(keyUri, headers, null) ?: ByteArray(0) } }
+            .getOrNull()?.takeIf { it.size == 16 } ?: return bytes
+        return runCatching { HlsCrypto.decrypt(bytes, keyBytes, HlsCrypto.ivFor(key, sequence)) }
+            .getOrDefault(bytes)
+    }
+
+    /** Master playlist -> the rendition the user asked for (highest when no tier is given). */
+    private fun resolveMediaUrl(task: DownloadTask, masterUrl: String, text: String, quality: String?): String {
+        if (!HlsPlaylist.isMaster(text)) return masterUrl
+        val variants = HlsPlaylist.parseMaster(text, masterUrl)
+        Log.i(TAG, "HLS variants: " + variants.joinToString { "${it.height}p@${it.bandwidth}${if (it.hasMuxedAudio) "" else "(ext-audio)"}" })
+        val variant = HlsPlaylist.selectVariant(variants, HlsPlaylist.heightOf(quality))
+            ?: throw Exception("Playlist advertises no usable rendition")
+        Log.i(TAG, "HLS rendition ${variant.width}x${variant.height} (${variant.bandwidth} bps) for ${quality.orEmpty().ifBlank { "best" }}")
+        if (variant.height > 0) task.quality = "${variant.height}p"
+        return variant.url
+    }
+
+    /**
+     * Names a finished download after the container it really is, and only rejects bytes that
+     * cannot be video at all.
+     *
+     * The old check compared the file against the container *guessed from the playlist* and
+     * threw away a fully downloaded title when the guess was wrong (fMP4 served under `.ts`
+     * URLs, signed URLs without a suffix, encrypted `EXT-X-MAP`). Every one of those cases
+     * ended as "downloaded 100%, then Failed".
+     */
+    private fun finalizeDownload(
+        part: File,
+        dir: File,
+        safeTitle: String,
+        fallback: MediaFormat,
+        task: DownloadTask,
+    ): File {
+        val length = part.length()
+        if (length < MIN_PLAYABLE_BYTES) {
+            throw Exception("Download stopped at ${length / 1024} KB — the server closed the transfer early")
+        }
+        val head = MediaSignature.head(part)
+            ?: throw Exception("Downloaded file could not be read back")
+        if (MediaSignature.looksLikeText(head)) {
+            throw Exception("Server returned a web page instead of video")
+        }
+        var format = MediaSignature.of(head)
+        if (format == MediaFormat.UNKNOWN) {
+            // Unknown signature: keep the playlist's own answer instead of failing the download.
+            format = fallback
+            Log.w(TAG, "Unrecognised container for $safeTitle, saving as .${format.extension}")
+        }
+        val target = File(dir, "$safeTitle.${format.extension}")
+        dir.listFiles()?.forEach { stale ->
+            if (stale.isFile && stale != part && stale.name != target.name &&
+                stale.name.startsWith("$safeTitle.") &&
+                MEDIA_EXTENSIONS.any { stale.name.endsWith(".$it", ignoreCase = true) }
+            ) {
+                // A leftover from an earlier attempt with another container (e.g. .ts next to
+                // the real .mp4) would shadow the new file in the Downloads list.
+                stale.delete()
+            }
+        }
+        finalizeFile(part, target)
+        task.savedExtension = format.extension
+        Log.i(TAG, "Saved $safeTitle as ${format.extension} (${length / (1024 * 1024)} MB)")
+        return target
     }
 
     private fun finalizeFile(part: File, target: File) {
         if (target.exists()) target.delete()
         if (!part.renameTo(target)) {
-            part.copyTo(target, overwrite = true)
-            part.delete()
+            // copyTo needs a second copy on disk; when storage is full that is what turned a
+            // finished download into "failed" with nothing to show for the data spent.
+            try {
+                part.copyTo(target, overwrite = true)
+                part.delete()
+            } catch (e: Exception) {
+                target.delete()
+                throw Exception(if (isOutOfSpace(e)) "Not enough free storage to save the file" else e.message ?: "Could not save the file")
+            }
         }
     }
 
+    private fun isOutOfSpace(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is java.io.IOException && current.message?.contains("ENOSPC", true) == true) return true
+            current = current.cause
+        }
+        return false
+    }
+
+    /**
+     * Reads a playlist. Retried because a single timeout used to fail the whole download
+     * before the first segment was even fetched, on exactly the flaky mobile links people
+     * download on.
+     */
     private fun fetchText(url: String, headers: Map<String, String>): String {
-        val builder = Request.Builder().url(url)
-        headers.forEach { (k, v) -> builder.header(k, v) }
-        client.newCall(builder.build()).execute().use { resp ->
-            if (!resp.isSuccessful) throw Exception("HTTP ${resp.code} for $url")
-            return resp.body?.string() ?: throw Exception("Empty body for $url")
-        }
-    }
-
-    private fun fetchSegmentBytes(url: String, headers: Map<String, String>): ByteArray? {
-        var attempts = 0
-        while (attempts < 3) {
-            attempts++
+        var lastError: Exception? = null
+        for (attempt in 1..PLAYLIST_ATTEMPTS) {
             try {
                 val builder = Request.Builder().url(url)
                 headers.forEach { (k, v) -> builder.header(k, v) }
                 client.newCall(builder.build()).execute().use { resp ->
-                    if (resp.isSuccessful) return resp.body?.bytes()
+                    if (!resp.isSuccessful) throw Exception("HTTP ${resp.code} for playlist")
+                    return resp.body?.string() ?: throw Exception("Empty playlist body")
                 }
+            } catch (e: DownloadAborted) {
+                throw e
             } catch (e: Exception) {
-                if (attempts >= 3) return null
-                Thread.sleep(800)
+                lastError = e
+                Log.w(TAG, "playlist attempt $attempt failed: ${e.message}")
             }
+            if (attempt < PLAYLIST_ATTEMPTS) Thread.sleep(1200L * attempt)
         }
+        throw Exception("Could not read the stream playlist (${lastError?.message ?: "network error"})")
+    }
+
+    /**
+     * Fetches one resource, honouring an `EXT-X-BYTERANGE` range. Returns null after three
+     * attempts so the caller can fail with the segment number instead of a generic IO error.
+     */
+    private fun fetchBytes(url: String, headers: Map<String, String>, range: HlsByteRange?): ByteArray? {
+        var attempt = 0
+        var lastError: Exception? = null
+        val wantsRange = range != null && range.length > 0
+        while (attempt < SEGMENT_ATTEMPTS) {
+            attempt++
+            try {
+                val builder = Request.Builder().url(url)
+                headers.forEach { (k, v) -> builder.header(k, v) }
+                if (wantsRange) {
+                    builder.header("Range", "bytes=${range!!.offset}-${range.offset + range.length - 1}")
+                }
+                client.newCall(builder.build()).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        lastError = Exception("HTTP ${resp.code}")
+                        // 4xx means the signed URL died, not a flaky link: let the caller
+                        // refresh the playlist instead of hammering the same dead URL.
+                        if (resp.code in 400..499) return null
+                        return@use
+                    }
+                    val body = resp.body ?: run {
+                        lastError = Exception("empty body")
+                        return@use
+                    }
+                    val bytes = body.bytes()
+                    if (wantsRange && bytes.size > range!!.length) {
+                        // The CDN ignored the range header and sent the whole resource.
+                        val start = range.offset.toInt().coerceIn(0, bytes.size)
+                        val end = (start + range.length).toInt().coerceAtMost(bytes.size)
+                        return bytes.copyOfRange(start, end)
+                    }
+                    return bytes
+                }
+            } catch (e: DownloadAborted) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+            }
+            if (attempt < SEGMENT_ATTEMPTS) Thread.sleep(800L * attempt)
+        }
+        Log.w(TAG, "fetch failed: ${lastError?.message} ($url)")
         return null
     }
 
@@ -558,9 +992,33 @@ class DownloadService : Service() {
 
     private fun sanitize(title: String): String = title.replace(Regex("[^a-zA-Z0-9.-]"), "_")
 
+    /**
+     * The single `.part` file a title downloads into.
+     *
+     * Earlier builds named it after a guessed extension (`Title.ts.part`), so an existing
+     * partial is adopted instead of being abandoned when the guess changes between attempts.
+     */
+    private fun partFileFor(dir: File, safeTitle: String): File {
+        val canonical = File(dir, "$safeTitle.part")
+        if (canonical.exists()) return canonical
+        val legacy = dir.listFiles()?.firstOrNull {
+            it.isFile && it.name.startsWith("$safeTitle.") && it.name.endsWith(".part")
+        }
+        if (legacy != null && legacy.absolutePath != canonical.absolutePath) {
+            if (legacy.renameTo(canonical)) return canonical
+            return legacy
+        }
+        return canonical
+    }
+
     private fun deletePartFile(task: DownloadTask) {
         try {
-            File(storageDir(), "${sanitize(task.title)}.mp4.part").delete()
+            val prefix = sanitize(task.title)
+            storageDir().listFiles()?.forEach { file ->
+                if (file.isFile && file.name.startsWith("$prefix.") && file.name.endsWith(".part")) {
+                    file.delete()
+                }
+            }
         } catch (_: Throwable) {}
     }
 
@@ -585,18 +1043,35 @@ class DownloadService : Service() {
                     put("cookies", t.cookies)
                     put("isHls", t.isHls)
                     put("posterUrl", t.posterUrl)
+                    put("subjectId", t.subjectId)
                     put("downloadedBytes", t.downloadedBytes)
                     put("totalBytes", t.totalBytes)
                     put("status", if (t.status == DownloadStatus.RUNNING) DownloadStatus.QUEUED else t.status)
+                    put("quality", t.quality)
+                    put("allowMetered", t.allowMetered)
                     put("mediaUrl", t.mediaUrl)
                     put("segmentIndex", t.segmentIndex)
                     put("totalSegments", t.totalSegments)
+                    put("error", t.error.orEmpty())
+                    put("savedExtension", t.savedExtension)
+                    put("safeOffset", t.safeOffset)
                 })
             }
             File(filesDir, STATE_FILE).writeText(arr.toString())
         } catch (e: Exception) {
             Log.w(TAG, "persist failed: ${e.message}")
         }
+    }
+
+    /**
+     * Drops rows that a finished download of the same title already covers. A failed attempt
+     * that was later downloaded successfully used to stay in the queue forever, so one episode
+     * showed up as both "Failed" and "Completed" after every restart.
+     */
+    private fun List<DownloadTask>.withoutShadowedRows(): List<DownloadTask> {
+        val finished = filter { it.status == DownloadStatus.COMPLETED }.map { it.title }.toSet()
+        if (finished.isEmpty()) return this
+        return filterNot { it.status != DownloadStatus.COMPLETED && it.title in finished }
     }
 
     private fun loadPersisted(): List<DownloadTask> {
@@ -607,14 +1082,14 @@ class DownloadService : Service() {
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.getJSONObject(i)
                 val storedStatus = o.optInt("status")
-                if (storedStatus == DownloadStatus.COMPLETED) return@mapNotNull null
                 // A task that was mid-download when the process died is stored as
                 // QUEUED and resumes automatically; an explicitly paused or failed
-                // task stays paused so it does not start on its own.
-                val restoredStatus = if (storedStatus == DownloadStatus.PAUSED || storedStatus == DownloadStatus.FAILED) {
-                    DownloadStatus.PAUSED
-                } else {
-                    DownloadStatus.QUEUED
+                // task stays paused so it does not start on its own; a completed
+                // task is restored as-is so the Downloads list survives restarts.
+                val restoredStatus = when (storedStatus) {
+                    DownloadStatus.COMPLETED -> DownloadStatus.COMPLETED
+                    DownloadStatus.PAUSED, DownloadStatus.FAILED -> DownloadStatus.PAUSED
+                    else -> DownloadStatus.QUEUED
                 }
                 DownloadTask(
                     id = o.optLong("id"),
@@ -623,13 +1098,24 @@ class DownloadService : Service() {
                     cookies = o.optString("cookies"),
                     isHls = o.optBoolean("isHls"),
                     posterUrl = o.optString("posterUrl"),
+                    subjectId = o.optString("subjectId"),
                     downloadedBytes = o.optLong("downloadedBytes"),
                     totalBytes = o.optLong("totalBytes"),
                     status = restoredStatus,
+                    quality = o.optString("quality"),
+                    savedExtension = o.optString("savedExtension"),
+                    safeOffset = o.optLong("safeOffset"),
+                    allowMetered = o.optBoolean("allowMetered"),
                     mediaUrl = o.optString("mediaUrl"),
                     segmentIndex = o.optInt("segmentIndex"),
                     totalSegments = o.optInt("totalSegments")
-                )
+                ).also { task ->
+                    // Keep the "parked for Wi-Fi" marker: a restored task that lost it
+                    // looked like a user pause and never resumed on its own.
+                    if (restoredStatus == DownloadStatus.PAUSED) {
+                        task.error = o.optString("error").takeIf { it == WAITING_FOR_WIFI }
+                    }
+                }
             }
         } catch (e: Exception) {
             Log.w(TAG, "loadPersisted failed: ${e.message}")
@@ -641,7 +1127,9 @@ class DownloadService : Service() {
 
     private fun buildNotification(task: DownloadTask?): Notification {
         val active = task ?: taskList.firstOrNull { it.status == DownloadStatus.RUNNING }
+        val parked = taskList.firstOrNull { it.error == WAITING_FOR_WIFI }
         val text = when {
+            active == null && parked != null -> "Waiting for Wi-Fi · ${parked.title}"
             active == null -> "Preparing downloads…"
             active.totalBytes > 0 -> "${active.progress}% • ${active.title}"
             else -> "Downloading ${active.title}"

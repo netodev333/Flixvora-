@@ -148,23 +148,27 @@ object DataBridge {
 
     fun tvChannelToLiveChannel(tv: TvChannel, index: Int): LiveChannel {
         val chNum = (index + 1).toString().padStart(2, '0')
-        val nowTitle = "Live · ${tv.title}"
-        val nextTitle = "Next on ${tv.countryName.ifBlank { "Live TV" }}"
+        val format = when {
+            tv.streams.any { it.urlType.contains("hls", true) || it.url.contains(".m3u8", true) } -> "HLS"
+            tv.streams.any { it.url.contains(".mpd", true) } -> "DASH"
+            tv.streams.any { it.url.contains(".mp4", true) } -> "MP4"
+            tv.streams.isNotEmpty() -> "LIVE"
+            else -> "OFFLINE"
+        }
+        // The live-TV API carries channel metadata and stream URLs only; it
+        // publishes no programme guide, so no now/next titles are invented here.
         return LiveChannel(
             id = tv.channelId,
             number = chNum,
             name = tv.title.ifBlank { "Channel $chNum" },
             category = tv.countryName.ifBlank { tv.countryCode.ifBlank { "Live" } },
-            currentProgram = nowTitle,
-            nextProgram = nextTitle,
-            timeWindow = "Now Live",
-            streamFormat = "LIVE",
+            currentProgram = "",
+            nextProgram = "",
+            timeWindow = "",
+            streamFormat = format,
             progressPercent = 0,
             previewUrl = "",
-            epgSlots = listOf(
-                EpgSlot("Now", nowTitle, isNow = true),
-                EpgSlot("Next", nextTitle, isNow = false)
-            )
+            epgSlots = emptyList()
         )
     }
 }

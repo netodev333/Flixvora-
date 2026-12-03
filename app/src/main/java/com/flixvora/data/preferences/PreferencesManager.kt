@@ -15,6 +15,7 @@ class PreferencesManager(context: Context) {
         const val KEY_LOCAL_ISO = "custom_local_iso"
         const val KEY_LOCAL_COUNTRY = "custom_local_country"
         const val KEY_COUNTRY_CODE = "custom_country_code"
+        const val KEY_TV_COUNTRY_ISO = "tv_country_iso"
         const val KEY_IS_DEVELOPER = "is_developer"
         const val KEY_MOCK_HOST = "mock_host_key"
         const val KEY_SESSION_ID_COOKIE = "session_id_cookie"
@@ -23,6 +24,23 @@ class PreferencesManager(context: Context) {
         const val KEY_LAST_UPDATE_DISMISSED = "last_update_dismissed_timestamp"
         const val KEY_ADULT_CONTENT = "adult_content_enabled"
         const val KEY_SUBTITLE_LANGUAGE = "subtitle_language"
+        const val KEY_PARENTAL_PIN_HASH = "parental_pin_hash"
+        const val KEY_AUTOPLAY_NEXT = "autoplay_next"
+        const val KEY_DATA_SAVER = "data_saver"
+        const val KEY_SUBTITLE_SIZE = "subtitle_size_sp"
+        const val KEY_ACCENT_THEME = "accent_theme_id"
+        const val KEY_LAST_PROFILE = "last_profile"
+        const val KEY_PROFILE_UNLOCKS = "profile_unlocks"
+        const val KEY_RECENT_SEARCHES = "recent_searches"
+        const val KEY_TV_STREAMS = "tv_stream_urls"
+        const val KEY_API_HOST = "api_host_override"
+        const val KEY_RESTRICTED_IDS = "restricted_title_ids"
+        const val KEY_MEDIA_HOST = "media_host_override"
+        const val KEY_STORAGE_WIFI_ONLY = "storage_wifi_only"
+        const val KEY_STORAGE_AUTO_DELETE = "storage_auto_delete"
+        const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
+        const val KEY_LAST_NOTIFIED_MESSAGE = "last_notified_message"
+        const val KEY_APP_LANGUAGE = "app_language"
     }
 
     // Both catalogues are merged into one feed, so there is no provider to
@@ -74,13 +92,14 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString(KEY_LOCAL_COUNTRY, "India") ?: "India"
         set(value) = prefs.edit().putString(KEY_LOCAL_COUNTRY, value).apply()
         
-    var activeCategories: String?
-        get() = getActiveCategories()
-        set(value) = setActiveCategories(value)
 
     var countryCode: String
         get() = prefs.getString(KEY_COUNTRY_CODE, "91") ?: "91"
         set(value) = prefs.edit().putString(KEY_COUNTRY_CODE, value).apply()
+
+    var tvCountryIso: String
+        get() = prefs.getString(KEY_TV_COUNTRY_ISO, "IN") ?: "IN"
+        set(value) = prefs.edit().putString(KEY_TV_COUNTRY_ISO, value).apply()
 
     var isDeveloper: Boolean
         get() = prefs.getBoolean(KEY_IS_DEVELOPER, false)
@@ -125,6 +144,101 @@ class PreferencesManager(context: Context) {
     var defaultDownloadQuality: String
         get() = prefs.getString("default_download_quality", "Highest") ?: "Highest"
         set(value) = prefs.edit().putString("default_download_quality", value).apply()
+
+    var parentalPinHash: String?
+        get() = prefs.getString(KEY_PARENTAL_PIN_HASH, null)
+        set(value) {
+            val editor = prefs.edit()
+            if (value == null) editor.remove(KEY_PARENTAL_PIN_HASH) else editor.putString(KEY_PARENTAL_PIN_HASH, value)
+            editor.apply()
+        }
+
+    var autoplayNext: Boolean
+        get() = prefs.getBoolean(KEY_AUTOPLAY_NEXT, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTOPLAY_NEXT, value).apply()
+
+    var dataSaver: Boolean
+        get() = prefs.getBoolean(KEY_DATA_SAVER, false)
+        set(value) = prefs.edit().putBoolean(KEY_DATA_SAVER, value).apply()
+
+    var subtitleSizeSp: Int
+        get() = prefs.getInt(KEY_SUBTITLE_SIZE, 16)
+        set(value) = prefs.edit().putInt(KEY_SUBTITLE_SIZE, value.coerceIn(12, 28)).apply()
+
+    var accentThemeId: String
+        get() = prefs.getString(KEY_ACCENT_THEME, "emerald-neon") ?: "emerald-neon"
+        set(value) = prefs.edit().putString(KEY_ACCENT_THEME, value).apply()
+
+    var lastProfileId: String
+        get() = prefs.getString(KEY_LAST_PROFILE, "main") ?: "main"
+        set(value) = prefs.edit().putString(KEY_LAST_PROFILE, value).apply()
+
+    /** Profiles the user has already unlocked with the parental PIN this session. */
+    var unlockedProfiles: MutableSet<String>
+        get() = prefs.getStringSet(KEY_PROFILE_UNLOCKS, emptySet())?.toMutableSet() ?: mutableSetOf()
+        set(value) = prefs.edit().putStringSet(KEY_PROFILE_UNLOCKS, value).apply()
+
+    /**
+     * Off by default: with `true` every download started on mobile data was claimed and parked
+     * as "Waiting for Wi-Fi" with no progress, which read as "downloads do not work at all".
+     * The gate is still available in Settings for users who want it.
+     */
+    var storageWifiOnly: Boolean
+        get() = prefs.getBoolean(KEY_STORAGE_WIFI_ONLY, false)
+        set(value) = prefs.edit().putBoolean(KEY_STORAGE_WIFI_ONLY, value).apply()
+
+    var storageAutoDeleteWatched: Boolean
+        get() = prefs.getBoolean(KEY_STORAGE_AUTO_DELETE, false)
+        set(value) = prefs.edit().putBoolean(KEY_STORAGE_AUTO_DELETE, value).apply()
+
+    var notificationsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, value).apply()
+
+    var lastNotifiedMessageId: String
+        get() = prefs.getString(KEY_LAST_NOTIFIED_MESSAGE, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_LAST_NOTIFIED_MESSAGE, value).apply()
+
+    /** Empty means "follow the device locale". */
+    var appLanguage: String
+        get() = prefs.getString(KEY_APP_LANGUAGE, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_APP_LANGUAGE, value).apply()
+
+    /** Empty means "use the built-in host". */
+    var apiHostOverride: String
+        get() = prefs.getString(KEY_API_HOST, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_API_HOST, value.trim()).apply()
+
+    var mediaHostOverride: String
+        get() = prefs.getString(KEY_MEDIA_HOST, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_MEDIA_HOST, value.trim()).apply()
+
+    /**
+     * Ids the catalogue has ever flagged as adult. Kept across launches so the
+     * watchlist, history and downloads stay filtered for a Kids profile even
+     * when the title is no longer in the loaded feed.
+     */
+    var restrictedTitleIds: Set<String>
+        get() = prefs.getStringSet(KEY_RESTRICTED_IDS, emptySet()).orEmpty()
+        set(value) = prefs.edit().putStringSet(KEY_RESTRICTED_IDS, value).apply()
+
+    /** channelId -> resolved stream URL, so tuning survives a process restart. */
+    var tvStreamUrls: Map<String, String>
+        get() = prefs.getString(KEY_TV_STREAMS, "")
+            .orEmpty()
+            .split("\n")
+            .mapNotNull { line ->
+                val cut = line.indexOf('=')
+                if (cut <= 0) null else line.substring(0, cut) to line.substring(cut + 1)
+            }
+            .toMap()
+        set(value) = prefs.edit()
+            .putString(KEY_TV_STREAMS, value.entries.take(120).joinToString("\n") { "${it.key}=${it.value}" })
+            .apply()
+
+    var recentSearches: List<String>
+        get() = prefs.getString(KEY_RECENT_SEARCHES, "")?.split("|")?.filter { it.isNotBlank() } ?: emptyList()
+        set(value) = prefs.edit().putString(KEY_RECENT_SEARCHES, value.take(8).joinToString("|")).apply()
 
     fun clearDeveloperBypass() {
         prefs.edit()

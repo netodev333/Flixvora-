@@ -130,3 +130,48 @@ class StreamUrlPolicyTest {
         assertTrue(StreamUrlPolicy.isCacheableBody("""{"subjectId":"1","title":"x"}"""))
     }
 }
+
+class CacheableBodyTest {
+
+    @Test
+    fun `error code bodies are never cached`() {
+        assertFalse(StreamUrlPolicy.isCacheableBody("""{"code":500,"message":"boom"}"""))
+        assertFalse(StreamUrlPolicy.isCacheableBody(""))
+    }
+
+    @Test
+    fun `play info without any media url is not cached`() {
+        val emptyPlayInfo = """{"code":0,"data":{"streamList":[]}}"""
+        assertFalse(StreamUrlPolicy.isCacheableBody(emptyPlayInfo))
+    }
+
+    @Test
+    fun `play info with a media url is cached`() {
+        val playInfo = """{"code":0,"data":{"streamList":[{"url":"https://cdn.example.com/a.m3u8"}]}}"""
+        assertTrue(StreamUrlPolicy.isCacheableBody(playInfo))
+    }
+
+    @Test
+    fun `catalogue bodies without stream keys are cached`() {
+        assertTrue(StreamUrlPolicy.isCacheableBody("""{"code":0,"data":{"items":[{"title":"X"}]}}"""))
+    }
+}
+
+class UpstreamConfigTest {
+
+    @Test
+    fun `apply strips scheme, path and trailing slash`() {
+        UpstreamConfig.apply("https://api.example.com/v2/", "http://media.example.com/edge")
+        assertEquals("api.example.com", UpstreamConfig.apiHost)
+        assertEquals("media.example.com", UpstreamConfig.mediaHost)
+        assertEquals("https://api.example.com/", UpstreamConfig.apiBaseUrl)
+    }
+
+    @Test
+    fun `blank or malformed overrides are ignored`() {
+        UpstreamConfig.apply("api.example.com", "media.example.com")
+        UpstreamConfig.apply("  ", "not-a-host")
+        assertEquals("api.example.com", UpstreamConfig.apiHost)
+        assertEquals("media.example.com", UpstreamConfig.mediaHost)
+    }
+}

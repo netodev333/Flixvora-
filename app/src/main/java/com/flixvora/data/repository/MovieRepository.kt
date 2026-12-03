@@ -1,5 +1,6 @@
 package com.flixvora.data.repository
 
+import com.flixvora.core.SportStreamCandidates
 import com.flixvora.data.local.FavoriteEntity
 import com.flixvora.data.local.HistoryEntity
 import com.flixvora.data.local.MovieDao
@@ -7,6 +8,11 @@ import com.flixvora.data.model.*
 import com.flixvora.data.network.AniFamApi
 import com.flixvora.data.network.AniFamRetrofitClient
 import com.flixvora.data.network.ExtendedApi
+import com.flixvora.data.model.AppTab
+import com.flixvora.data.model.GuideEntry
+import com.flixvora.data.model.Promotion
+import com.flixvora.data.model.VipStatus
+import com.flixvora.data.parse.JsonDigger
 import com.flixvora.data.network.GetListRequest
 import com.flixvora.data.network.MovieBoxApi
 import com.flixvora.data.network.MovieBoxRetrofitClient
@@ -60,6 +66,13 @@ class MovieRepository(
 
     suspend fun getHistoryById(id: String): HistoryEntity? = withContext(Dispatchers.IO) {
         dao.getHistoryById(id)
+    }
+
+    /** Most recently watched episode of a series, used to resume from the detail Play button. */
+    suspend fun lastWatchedEpisode(subjectId: String): Pair<Int, Int>? = withContext(Dispatchers.IO) {
+        dao.lastEpisodeFor(subjectId)?.let { row ->
+            if (row.season > 0 && row.episode > 0) row.season to row.episode else null
+        }
     }
 
     // AniFam API & Helper
@@ -275,7 +288,8 @@ class MovieRepository(
     suspend fun getAnimeRails(): List<CategorySection> = withContext(Dispatchers.IO) {
         val cached = memoryAnimeRails
         if (cached.isNotEmpty()) return@withContext cached.filterAdultSections()
-        val home = runCatching { retryWithBackoff { aniFamApi.getHome() } }.getOrNull()
+        val homeResult = runCatching { retryWithBackoff { aniFamApi.getHome() } }
+        val home = homeResult.getOrNull()
         val rails = mutableListOf<CategorySection>()
         if (home != null) {
             if (home.trending.isNotEmpty()) {
@@ -310,7 +324,17 @@ class MovieRepository(
             memoryAnimeRails.clear()
             memoryAnimeRails.addAll(rails)
         }
-        rails.filterAdultSections()
+        val visible = rails.filterAdultSections()
+        android.util.Log.i(
+            "MovieRepository",
+            "anime rails: homeOk=${homeResult.isSuccess} built=${rails.size} visible=${visible.size} items=${visible.sumOf { it.items.size }}"
+        )
+        if (visible.isEmpty()) {
+            // Nothing came back and both endpoints failed with a reason the caller never used
+            // to see: the home screen reported "no titles" instead of the real cause.
+            homeResult.exceptionOrNull()?.let { throw it }
+        }
+        visible
     }
 
     /** Real AniFam rows for when /app/home is unavailable or empty. */
@@ -329,6 +353,17 @@ class MovieRepository(
         }
         return sections
     }
+
+    /**
+     * AniFam rows of one type ("Movie", "TV", "ONA"). The MovieBox tab route is region-blocked on
+     * some networks, and anime films/series are still real films/series for the Movies and TV
+     * Shows chips.
+     */
+    suspend fun getAniFamByType(type: String, page: Int = 1): List<MovieSubject> =
+        withContext(Dispatchers.IO) {
+            runCatching { aniFamApi.browse(type = type, sort = "popular", page = page) }
+                .getOrNull()?.data?.map { it.toMovieSubject() }.orEmpty()
+        }
 
     suspend fun getTrending(page: Int = 1, pageSize: Int = 20): List<MovieSubject> = withContext(Dispatchers.IO) {
         val providerKey = if (isAniFam) "anifam" else "moviebox"
@@ -550,25 +585,31 @@ class MovieRepository(
     /**
      * Fetches ALL episodes for an AniFam anime by walking through every page.
      * The API may return paginated results (last_page > 1); this collects them all.
+     *
+     * The live API ignores `page` for some titles (288 episodes answered identically for
+     * pages 1..3), so a full page is only treated as "more to come" while the response
+     * actually advertises a last page, or while paging still yields unseen episodes.
      */
     private suspend fun fetchAllAniFamEpisodes(numId: Int): List<com.flixvora.data.model.AniFamEpisodeItem> {
         val allEpisodes = mutableListOf<com.flixvora.data.model.AniFamEpisodeItem>()
+        val seenIds = HashSet<Int>()
         try {
             var page = 1
             while (true) {
                 val response = aniFamApi.getEpisodes(numId, page)
-                allEpisodes.addAll(response.data)
-                // If the API signals pagination via last_page/current_page, use that.
-                // Otherwise fall back: if the page had data and we got a full page (~100),
-                // try fetching the next page until we get an empty response.
-                val hasNext = when {
-                    response.last_page != null -> page < (response.last_page ?: 1)
-                    response.data.size >= 100 -> true  // assume paginated at 100
-                    else -> false
+                var added = 0
+                response.data.forEach { ep ->
+                    if (seenIds.add(ep.id)) {
+                        allEpisodes.add(ep)
+                        added++
+                    }
                 }
+                val lastPage = response.last_page
+                // AniFam ignores `page` and repeats the same 288-item payload, so a page that
+                // adds nothing new is the end even when `last_page` claims otherwise.
+                val hasNext = added > 0 && (lastPage?.let { page < it } ?: (response.data.isNotEmpty() && page < 50))
                 if (!hasNext) break
                 page++
-                if (page > 50) break  // safety cap: never fetch more than 50 pages
             }
         } catch (e: Exception) {
             android.util.Log.w("MovieRepository", "fetchAllAniFamEpisodes failed for $numId: ${e.message}")
@@ -652,6 +693,9 @@ class MovieRepository(
                 saveDetailToDisk(subjectId, movieSubject)
                 movieSubject
             } catch (e: Exception) {
+                // Returning null silently made a broken detail call look like a title
+                // that simply has no episodes (F-17).
+                android.util.Log.w("MovieRepository", "AniFam detail failed for $subjectId: ${e.javaClass.simpleName}: ${e.message}")
                 null
             }
         } else {
@@ -775,15 +819,42 @@ class MovieRepository(
                     val mainUrl = directSource.url
                     val cookies = directSource.media_headers?.entries?.joinToString("; ") { "${it.key}=${it.value}" } ?: ""
 
-                    if (directSource.qualities.isNotEmpty()) {
-                        directSource.qualities.forEach { q ->
-                            val height = q.height ?: 1080
-                            val qLabel = "${height}p"
-                            streams.add(StreamItem(quality = qLabel, url = mainUrl, cookie = cookies))
-                        }
-                    } else {
-                        streams.add(StreamItem(quality = "1080p", url = mainUrl, cookie = cookies))
-                        streams.add(StreamItem(quality = "720p", url = mainUrl, cookie = cookies))
+                    // One entry per distinct URL: the API repeats the same manifest for every
+                    // advertised height, so emitting one row per height produced duplicate
+                    // "sources" that all failed together.
+                    val label = directSource.qualities
+                        .mapNotNull { it.height }
+                        .maxOrNull()
+                        ?.let { "${it}p" }
+                        ?: "Auto"
+                    streams.add(
+                        StreamItem(
+                            quality = label,
+                            url = mainUrl,
+                            cookie = cookies,
+                            track = if (track == "dub") "Dub" else "Sub"
+                        )
+                    )
+
+                    // A title with a dub track also gets the dubbed audio as its own source, so
+                    // the language is a real choice instead of a hidden fallback.
+                    if (track == "sub" && playResp.tracks.contains("dub")) {
+                        runCatching { aniFamApi.playEpisode(epId, mapOf("track" to "dub")) }
+                            .getOrNull()
+                            ?.sources
+                            ?.firstOrNull { it.kind == "hls" && !it.url.isNullOrEmpty() }
+                            ?.let { dubSource ->
+                                streams.add(
+                                    StreamItem(
+                                        quality = dubSource.qualities.mapNotNull { it.height }.maxOrNull()
+                                            ?.let { "${it}p" } ?: "Auto",
+                                        url = dubSource.url.orEmpty(),
+                                        cookie = dubSource.media_headers?.entries
+                                            ?.joinToString("; ") { "${it.key}=${it.value}" } ?: "",
+                                        track = "Dub"
+                                    )
+                                )
+                            }
                     }
 
                     directSource.subtitles.forEach { sub ->
@@ -838,6 +909,7 @@ class MovieRepository(
                 }
                 primary
             } catch (e: Exception) {
+                lastPlayError = "play-info failed: ${e.javaClass.simpleName}: ${e.message ?: "no message"}"
                 PlayInfo(emptyList(), emptyList())
             }
         }
@@ -932,13 +1004,30 @@ class MovieRepository(
         get() = prefs?.let { MovieBoxRetrofitClient.getExtendedApi(it) }
 
     private suspend fun <T> safeExt(block: suspend (ExtendedApi) -> T): T? = withContext(Dispatchers.IO) {
-        val api = extApi ?: return@withContext null
+        val api = extApi ?: run {
+            android.util.Log.w("MovieRepository", "ext call skipped: local proxy is not running")
+            return@withContext null
+        }
         if (isAniFam) return@withContext null
         try {
             block(api)
         } catch (e: Exception) {
+            // Swallowing the reason made a broken request indistinguishable from an empty
+            // catalogue: Shorts and Sports showed "nothing published" for a failed call and
+            // left logcat empty, so nothing could be diagnosed in the field.
+            android.util.Log.w("MovieRepository", "ext call failed: ${e.javaClass.simpleName}: ${e.message}")
             null
         }
+    }
+
+    /**
+     * Same call as [safeExt] but surfaces the failure to the caller, for surfaces that have a
+     * real error state (Shorts, Sports) and must not lie about an empty list.
+     */
+    private suspend fun <T> strictExt(block: suspend (ExtendedApi) -> T): T = withContext(Dispatchers.IO) {
+        val api = extApi ?: throw IllegalStateException("Local proxy is not running")
+        if (isAniFam) throw IllegalStateException("Extended catalogue is not active")
+        block(api)
     }
 
     suspend fun getRankingCategories(): List<RankingCategory> =
@@ -949,19 +1038,24 @@ class MovieRepository(
 
     suspend fun getGenreTop(genre: String, page: Int = 1): List<MovieSubject> = withContext(Dispatchers.IO) {
         if (isAniFam) {
-            val slug = runCatching {
-                aniFamApi.getGenres().firstOrNull { it.name.equals(genre, true) }?.slug
-            }.getOrNull() ?: genre
-            runCatching {
-                aniFamApi.browse(genre = slug, sort = "popular", page = page)
-                    .data.map { it.toMovieSubject() }.filterAdultMovies()
-            }.getOrDefault(emptyList())
+            aniFamGenreTop(genre, page)
         } else {
-            safeExt {
+            // The MovieBox genre route answers 403 in most regions, and the home rails fall
+            // back to AniFam there — so a genre query has to fall back with them.
+            val fromExt = safeExt {
                 it.getGenreTop(mapOf("type" to "0", "genre" to genre, "page" to page, "pageSize" to 30))
                     .data?.list?.filterAdultMovies()
             } ?: emptyList()
+            if (fromExt.isNotEmpty()) fromExt else aniFamGenreTop(genre, page)
         }
+    }
+
+    private suspend fun aniFamGenreTop(genre: String, page: Int): List<MovieSubject> {
+        val slug = getAniFamGenres().firstOrNull { it.name.equals(genre, true) }?.slug ?: genre.lowercase()
+        return runCatching {
+            aniFamApi.browse(genre = slug, sort = "popular", page = page)
+                .data.map { it.toMovieSubject() }.filterAdultMovies()
+        }.getOrDefault(emptyList())
     }
 
     suspend fun getFilterOptions(categoryId: Int = 2): List<FilterOption> =
@@ -988,8 +1082,8 @@ class MovieRepository(
      * catalogue sends instead of one flattened list. Promo rows are dropped by
      * exact title; matching substrings removed real content rails.
      */
-    suspend fun getTabOperatingModules(tabId: Int, page: Int = 1): List<CategorySection> =
-        safeExt {
+    suspend fun getTabOperatingModules(tabId: Int, page: Int = 1): List<CategorySection> {
+        val typed = safeExt {
             it.getTabOperating(tabId, page, 30).data?.items
                 ?.mapNotNull { module ->
                     val items = module.subjects +
@@ -1003,12 +1097,244 @@ class MovieRepository(
                     )
                 }
         } ?: emptyList()
+        if (typed.isNotEmpty()) return typed
+
+        // `tab-operating-page` is the paged variant of the same feed. Its payload
+        // is untyped, so rows are dug out and mapped onto the subject shape; it
+        // only runs when the typed route produced nothing.
+        val raw = safeExt { it.getTabOperatingPage(tabId, page, 30).string() } ?: return emptyList()
+        val root = JsonDigger.parse(raw) ?: return emptyList()
+        val subjects = JsonDigger.objectsWith(root, listOf("subjectId", "cover", "poster"))
+            .mapNotNull { obj ->
+                val id = firstNonBlank(obj.optString("subjectId"), obj.optString("id"))
+                val name = firstNonBlank(obj.optString("title"), obj.optString("name"), obj.optString("subjectName"))
+                if (id.isBlank() || name.isBlank()) return@mapNotNull null
+                MovieSubject(
+                    id = id,
+                    name = name,
+                    poster = firstNonBlank(obj.optString("cover"), obj.optString("poster"), obj.optString("image")),
+                    rating = firstNonBlank(obj.optString("rating"), obj.optString("score")).ifBlank { null },
+                    year = firstNonBlank(obj.optString("year"), obj.optString("releaseYear")).ifBlank { null }
+                )
+            }
+            .distinctBy { it.id }
+            .filterAdultMovies()
+        return if (subjects.isEmpty()) emptyList()
+        else listOf(CategorySection(title = "Tab $tabId", type = "SUBJECTS_MOVIE", items = subjects))
+    }
 
     suspend fun getShortsFeed(page: Int = 1): List<PostItem> =
         safeExt { it.getShortsFeed(page, 20).data?.items } ?: emptyList()
 
+    /** Shorts with an honest failure: the caller decides empty vs broken. */
+    suspend fun getShortsFeedStrict(page: Int = 1): List<PostItem> =
+        strictExt { it.getShortsFeed(page, 20).data?.items ?: emptyList() }
+
+    suspend fun getSportMatchesStrict(page: Int = 1): List<SportMatch> =
+        strictExt { it.getSportMatchList(page, 20).data?.list ?: emptyList() }
+
+    suspend fun getSportMatchesUpcomingStrict(page: Int = 1): List<SportMatch> =
+        strictExt { it.getSportMatchRangeList(page, 20).data?.list ?: emptyList() }
+
+    suspend fun getSportNewsStrict(page: Int = 1): List<SportNewsItem> =
+        strictExt { it.getSportNewsTrending(page, 20).data?.items ?: emptyList() }
+
     suspend fun getSportMatches(page: Int = 1): List<SportMatch> =
         safeExt { it.getSportMatchList(page, 20).data?.list } ?: emptyList()
+
+    /**
+     * Cast & crew straight from `subject-api/staff-info`. The payload shape is
+     * untyped, so JsonDigger picks the person records out of whatever nesting
+     * the API uses.
+     */
+    suspend fun getStaffInfo(subjectId: String): List<CastMember> {
+        val raw = safeExt { it.getStaffInfo(subjectId).string() } ?: return emptyList()
+        val root = JsonDigger.parse(raw) ?: return emptyList()
+        val people = JsonDigger.objectsWith(root, listOf("character", "role", "staffType", "job", "staffRole"))
+        return people.mapNotNull { obj ->
+            val name = obj.optString("name").ifBlank { obj.optString("staffName") }
+            if (name.isBlank()) return@mapNotNull null
+            CastMember(
+                name = name,
+                role = obj.optString("character").ifBlank {
+                    obj.optString("role").ifBlank { obj.optString("job").ifBlank { obj.optString("staffType") } }
+                },
+                avatar = obj.optString("avatar").ifBlank { obj.optString("cover") }
+            )
+        }.distinctBy { it.name }.take(60)
+    }
+
+    /** Extra fixture rows for the sports sheet; keys are whatever the API sends. */
+    suspend fun getMatchDetail(matchId: String): Map<String, String> {
+        val raw = safeExt { it.getMatchDetail(matchId).string() } ?: return emptyMap()
+        val root = JsonDigger.parse(raw) ?: return emptyMap()
+        val detail = JsonDigger.objectsWith(root, listOf("team1", "team2", "matchStatus", "playPath"))
+            .maxByOrNull { it.length() } ?: return emptyMap()
+        return JsonDigger.scalarFields(
+            detail,
+            skip = setOf("team1", "team2", "cover", "poster", "icon", "id")
+        ).mapKeys { (k, _) -> k }
+    }
+
+    /** Season/episode counts per season for a series. */
+    suspend fun getSeasonInfo(subjectId: String): List<Pair<String, String>> {
+        val raw = safeExt { it.getSeasonInfo(subjectId).string() } ?: return emptyList()
+        val root = JsonDigger.parse(raw) ?: return emptyList()
+        return JsonDigger.objectsWith(root, listOf("season", "seasonNumber", "seasonName"))
+            .mapNotNull { obj ->
+                val label = obj.optString("seasonName").ifBlank {
+                    obj.optString("season").ifBlank {
+                        obj.optInt("seasonNumber", 0).takeIf { it > 0 }?.let { "Season $it" } ?: ""
+                    }
+                }
+                if (label.isBlank()) return@mapNotNull null
+                val count = obj.optInt("episodeCount", obj.optInt("episodes", 0))
+                label to if (count > 0) "$count episodes" else obj.optString("desc")
+            }.distinctBy { it.first }
+    }
+
+    /**
+     * VIP membership status from `vip/member/detail`.
+     *
+     * The route answers with an untyped envelope, so every field is discovered
+     * rather than assumed: the richest object that mentions a level or a
+     * benefit list wins, and a region-gated 403 degrades to an empty status.
+     */
+    suspend fun getVipStatus(): VipStatus {
+        val raw = safeExt { it.getVipMemberDetail().string() } ?: return VipStatus()
+        val root = JsonDigger.parse(raw) ?: return VipStatus()
+        val holder = JsonDigger.objectsWith(
+            root,
+            listOf("vipLevel", "memberLevel", "isVip", "vipStatus", "expireTime", "vipEndTime", "benefits", "rights")
+        ).maxByOrNull { it.length() } ?: return VipStatus()
+
+        val level = firstNonBlank(
+            holder.optString("vipLevel"),
+            holder.optString("memberLevel"),
+            holder.optString("levelName"),
+            holder.optString("level")
+        )
+        val expires = firstNonBlank(
+            holder.optString("expireTime"),
+            holder.optString("vipEndTime"),
+            holder.optString("endTime"),
+            holder.optString("expireDate")
+        )
+        val points = firstNonBlank(
+            holder.optString("points"),
+            holder.optString("integral"),
+            holder.optString("coin")
+        )
+        val benefits = mutableListOf<String>()
+        val arrays = listOf("benefits", "rights", "privilegeList", "privileges")
+        for (key in arrays) {
+            val array = holder.optJSONArray(key) ?: continue
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i)
+                val label = if (obj != null) {
+                    firstNonBlank(
+                        obj.optString("name"),
+                        obj.optString("title"),
+                        obj.optString("desc"),
+                        obj.optString("rightName")
+                    )
+                } else {
+                    array.optString(i)
+                }
+                if (label.isNotBlank() && label !in benefits) benefits += label
+            }
+        }
+        val member = holder.optBoolean("isVip", false) ||
+            holder.optInt("vipStatus", 0) > 0 ||
+            level.isNotBlank()
+        return VipStatus(
+            isMember = member,
+            level = level,
+            expiresAt = expires,
+            points = points,
+            benefits = benefits.take(12)
+        )
+    }
+
+    /**
+     * SKU promotions from `activity/marketing/sku-promotion`.
+     *
+     * Prices stay display strings on purpose: the payload never states a
+     * currency per row reliably, and computing a price would invent one.
+     */
+    suspend fun getPromotions(): List<Promotion> {
+        val raw = safeExt { it.getSkuPromotions().string() } ?: return emptyList()
+        val root = JsonDigger.parse(raw) ?: return emptyList()
+        return JsonDigger.objectsWith(
+            root,
+            listOf("skuName", "skuTitle", "productName", "salePrice", "price", "actualPrice")
+        ).mapNotNull { obj ->
+            val title = firstNonBlank(
+                obj.optString("skuName"),
+                obj.optString("skuTitle"),
+                obj.optString("productName"),
+                obj.optString("name"),
+                obj.optString("title")
+            )
+            if (title.isBlank()) return@mapNotNull null
+            val price = priceText(obj.opt("salePrice"))
+                .ifBlank { priceText(obj.opt("actualPrice")) }
+                .ifBlank { priceText(obj.opt("price")) }
+            Promotion(
+                id = firstNonBlank(obj.optString("skuId"), obj.optString("id"), title),
+                title = title,
+                subtitle = firstNonBlank(obj.optString("desc"), obj.optString("subTitle"), obj.optString("description")),
+                price = price,
+                badge = firstNonBlank(obj.optString("tag"), obj.optString("badge"), obj.optString("label")),
+                image = firstNonBlank(obj.optString("cover"), obj.optString("image"), obj.optString("picUrl")),
+                endsAt = firstNonBlank(obj.optString("endTime"), obj.optString("expireTime"), obj.optString("validEnd"))
+            )
+        }.distinctBy { it.id }.take(40)
+    }
+
+    /**
+     * Catalogue tabs declared by `subject-api/bottom-tab`.
+     *
+     * Used to label the Home tab strip from the server's own list instead of a
+     * hardcoded array; an empty answer keeps the built-in strip.
+     */
+    suspend fun getAppTabs(): List<AppTab> {
+        val raw = safeExt { it.getBottomTabs().string() } ?: return emptyList()
+        val root = JsonDigger.parse(raw) ?: return emptyList()
+        return JsonDigger.objectsWith(root, listOf("tabId", "cid", "tabName"))
+            .mapNotNull { obj ->
+                val id = obj.optInt("tabId", obj.optInt("cid", 0))
+                val name = firstNonBlank(obj.optString("tabName"), obj.optString("name"), obj.optString("title"))
+                if (id <= 0 || name.isBlank()) null
+                else AppTab(id = id, name = name, type = firstNonBlank(obj.optString("tabType"), obj.optString("type")))
+            }.distinctBy { it.id }.take(24)
+    }
+
+    private fun firstNonBlank(vararg values: String): String =
+        values.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+
+    private fun priceText(value: Any?): String = when (value) {
+        null -> ""
+        is Number -> value.toString()
+        is String -> value
+        is org.json.JSONObject -> {
+            val amount = firstNonBlank(
+                value.optString("amount"),
+                value.optString("price"),
+                value.optString("value")
+            )
+            val currency = firstNonBlank(value.optString("currencySymbol"), value.optString("currency"))
+            if (amount.isBlank()) "" else {
+                val symbol = when (currency.uppercase()) {
+                    "INR", "RS", "₹" -> "₹"
+                    "USD", "$" -> "$"
+                    else -> ""
+                }
+                if (symbol.isBlank()) "$amount $currency".trim() else "$symbol$amount"
+            }
+        }
+        else -> ""
+    }
 
     suspend fun getSportNews(page: Int = 1): List<SportNewsItem> =
         safeExt { it.getSportNewsTrending(page, 20).data?.items } ?: emptyList()
@@ -1065,13 +1391,111 @@ class MovieRepository(
             all.values.toList()
         }
 
-    suspend fun getTvChannelStream(channelId: String): String? =
-        safeExt { it.getTvChannel(channelId).data?.streams?.firstOrNull { s -> s.url.isNotBlank() }?.url }
+    suspend fun getTvChannelStream(channelId: String): String? = getTvChannelStreams(channelId).firstOrNull()
+
+    /** Every mirror the catalogue lists for a channel, so a dead first entry can fall back. */
+    suspend fun getTvChannelStreams(channelId: String): List<String> =
+        safeExt {
+            it.getTvChannel(channelId).data?.streams
+                ?.mapNotNull { s -> s.url?.takeIf { url -> url.isNotBlank() } }
+                ?.distinct()
+        } ?: emptyList()
 
     /**
      * Public iptv-org playlist used when the catalogue's live-TV endpoints are
      * unavailable (guest sessions, region blocks, or AniFam mode).
      */
+    /**
+     * Programme guide for one channel.
+     *
+     * The channel route is untyped beyond its streams, so any schedule it
+     * carries is discovered by key name: an object needs a title plus a start
+     * time, and both times must parse before the entry is kept. A channel with
+     * no schedule returns an empty list rather than an invented lineup.
+     */
+    suspend fun getChannelGuide(channelId: String): List<GuideEntry> {
+        if (channelId.isBlank()) return emptyList()
+        val raw = safeExt { it.getTvChannelRaw(channelId).string() } ?: return emptyList()
+        val root = JsonDigger.parse(raw) ?: return emptyList()
+        val entries = JsonDigger.objectsWith(
+            root,
+            listOf("programName", "programTitle", "programmeName", "startTime", "beginTime", "startTimestamp")
+        ).mapNotNull { obj ->
+            val title = firstNonBlank(
+                obj.optString("programName"),
+                obj.optString("programTitle"),
+                obj.optString("programmeName"),
+                obj.optString("name"),
+                obj.optString("title")
+            )
+            if (title.isBlank()) return@mapNotNull null
+            val start = timeMs(obj.opt("startTime"))
+                .takeIf { it > 0L }
+                ?: timeMs(obj.opt("beginTime")).takeIf { it > 0L }
+                ?: timeMs(obj.opt("startTimestamp")).takeIf { it > 0L }
+                ?: return@mapNotNull null
+            val end = timeMs(obj.opt("endTime"))
+                .takeIf { it > 0L }
+                ?: timeMs(obj.opt("stopTime")).takeIf { it > 0L }
+                ?: timeMs(obj.opt("endTimestamp")).takeIf { it > 0L }
+                ?: 0L
+            GuideEntry(
+                title = title,
+                startMs = start,
+                endMs = if (end > start) end else start + 30 * 60_000L
+            )
+        }.distinctBy { it.startMs to it.title }.sortedBy { it.startMs }
+
+        if (entries.isEmpty()) return emptyList()
+        // A schedule that is entirely in the past is a stale cache, not a guide.
+        val now = System.currentTimeMillis()
+        return if (entries.last().endMs < now - 6 * 60 * 60_000L) emptyList() else entries.take(40)
+    }
+
+    /**
+     * Accepts epoch seconds, epoch millis, or a date string, because the
+     * endpoint's time fields change shape between regions.
+     */
+    private fun timeMs(value: Any?): Long = when (value) {
+        null -> 0L
+        is Number -> {
+            val raw = value.toLong()
+            if (raw <= 0L) 0L else if (raw < 100_000_000_000L) raw * 1000L else raw
+        }
+        is String -> {
+            val trimmed = value.trim()
+            if (trimmed.isEmpty()) 0L
+            else trimmed.toLongOrNull()?.let { timeMs(it) }
+                ?: run {
+                    val patterns = listOf(
+                        "yyyy-MM-dd HH:mm:ss",
+                        "yyyy-MM-dd'T'HH:mm:ss",
+                        "yyyy/MM/dd HH:mm:ss",
+                        "HH:mm"
+                    )
+                    var parsed = 0L
+                    for (pattern in patterns) {
+                        try {
+                            val format = java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
+                                isLenient = false
+                            }
+                            val date = format.parse(trimmed) ?: continue
+                            parsed = date.time
+                            break
+                        } catch (_: Exception) {
+                        }
+                    }
+                    parsed
+                }
+        }
+        else -> 0L
+    }
+
+    /** True when the last play-info attempt failed, for the diagnostics screen. */
+    @Volatile
+    var lastPlayError: String = ""
+        private set
+
     suspend fun getFallbackTvChannels(countryCode: String = "in"): List<TvChannel> =
         withContext(Dispatchers.IO) {
             val url = "https://iptv-org.github.io/iptv/countries/${countryCode.lowercase()}.m3u"
@@ -1143,6 +1567,60 @@ class MovieRepository(
 
     suspend fun getUnreadCounts(): UnreadCounts? =
         safeExt { it.getUnreadCounts().data }
+
+    suspend fun getInbox(page: Int = 1): List<MessageItem> =
+        safeExt { it.getNotifications(page, 30).data?.all } ?: emptyList()
+
+    suspend fun getSportMatchesUpcoming(page: Int = 1): List<SportMatch> =
+        safeExt { it.getSportMatchRangeList(page, 20).data?.list } ?: emptyList()
+
+    /**
+     * A match exposes a `playPath` rather than a ready media URL. Direct http(s)
+     * values are used as-is; anything else is treated as a path the local proxy
+     * can sign, and the first playable manifest in the answer wins.
+     */
+    suspend fun resolveSportStream(playPath: String): String? = resolveSportStreams(playPath).firstOrNull()
+
+    /**
+     * Every playable candidate for a match page, most likely first.
+     *
+     * The page is HTML/JSON with no schema, so all absolute media URLs are collected instead of
+     * the first one: mirrors are common, and a single dead CDN entry used to look like "no stream".
+     */
+    suspend fun resolveSportStreams(playPath: String): List<String> = withContext(Dispatchers.IO) {
+        val path = playPath.trim()
+        if (path.isEmpty()) return@withContext emptyList()
+        if (path.startsWith("http://", true) || path.startsWith("https://", true)) {
+            return@withContext listOf(path)
+        }
+        val relative = path.removePrefix("/").removePrefix("api-proxy/")
+        val url = "http://127.0.0.1:3000/api-proxy/$relative"
+        val body = runCatching {
+            val request = okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13)")
+                .header("Referer", "https://www.moviebox.ph/")
+                .header("Origin", "https://www.moviebox.ph")
+                .build()
+            okhttp3.OkHttpClient.Builder()
+                .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+                .newCall(request)
+                .execute()
+                .use { if (it.isSuccessful) it.body?.string() else null }
+        }.getOrNull()
+        if (body.isNullOrBlank()) {
+            lastPlayError = "sport page unreachable"
+            return@withContext emptyList()
+        }
+        val urls = SportStreamCandidates.candidates(body)
+        if (urls.isEmpty()) {
+            lastPlayError = "sport page carried no media URL"
+            return@withContext emptyList()
+        }
+        urls
+    }
 
     fun clearCaches() {
         detailCache.clear()

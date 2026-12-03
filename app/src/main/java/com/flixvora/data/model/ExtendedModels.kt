@@ -118,7 +118,12 @@ data class PostUser(
 @JsonClass(generateAdapter = true)
 data class PostMedia(
     @Json(name = "mediaType") val mediaType: String = "",
-    @Json(name = "cover") val cover: TabImage? = null
+    @Json(name = "cover") val cover: TabImage? = null,
+    @Json(name = "url") val url: String = "",
+    @Json(name = "playUrl") val playUrl: String = "",
+    @Json(name = "videoUrl") val videoUrl: String = "",
+    @Json(name = "hlsUrl") val hlsUrl: String = "",
+    @Json(name = "duration") val duration: Int = 0
 )
 
 @JsonClass(generateAdapter = true)
@@ -137,8 +142,32 @@ data class PostItem(
     @Json(name = "media") val media: PostMedia? = null,
     @Json(name = "stat") val stat: PostStat? = null,
     @Json(name = "user") val user: PostUser? = null,
-    @Json(name = "cover") val cover: TabImage? = null
-)
+    @Json(name = "cover") val cover: TabImage? = null,
+    @Json(name = "videoUrl") val videoUrl: String = "",
+    @Json(name = "playUrl") val playUrl: String = ""
+) {
+    /**
+     * The trending feed exposes a clip URL under one of several keys depending on
+     * the post type; only URLs that actually point at a video are accepted so an
+     * image cover can never be handed to the player.
+     */
+    val streamUrl: String
+        get() {
+            val candidates = listOf(
+                media?.playUrl, media?.videoUrl, media?.hlsUrl, media?.url, playUrl, videoUrl
+            )
+            return candidates.firstOrNull { looksLikeVideo(it) }.orEmpty()
+        }
+
+    fun isPlayable(): Boolean = streamUrl.isNotBlank()
+
+    private fun looksLikeVideo(url: String?): Boolean {
+        val value = url?.trim().orEmpty()
+        if (!value.startsWith("http", ignoreCase = true)) return false
+        val path = value.substringBefore('?').lowercase()
+        return path.endsWith(".mp4") || path.endsWith(".m3u8") || path.endsWith(".webm") || path.endsWith(".m4v")
+    }
+}
 
 @JsonClass(generateAdapter = true)
 data class PostListData(
@@ -300,4 +329,37 @@ data class UnreadCounts(
 data class UnreadCountsResponse(
     @Json(name = "code") val code: Int = 0,
     @Json(name = "data") val data: UnreadCounts? = null
+)
+
+
+// ---- System messages / inbox ----
+
+@JsonClass(generateAdapter = true)
+data class MessageItem(
+    @Json(name = "id") val id: String = "",
+    @Json(name = "messageId") val messageId: String = "",
+    @Json(name = "title") val title: String = "",
+    @Json(name = "content") val content: String = "",
+    @Json(name = "body") val body: String = "",
+    @Json(name = "cover") val cover: TabImage? = null,
+    @Json(name = "image") val image: TabImage? = null,
+    @Json(name = "createTime") val createTime: Long = 0L,
+    @Json(name = "timeDesc") val timeDesc: String = "",
+    @Json(name = "isRead") val isRead: Boolean = true,
+    @Json(name = "jumpUrl") val jumpUrl: String = "",
+    @Json(name = "redirectUrl") val redirectUrl: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class MessageListData(
+    @Json(name = "items") val items: List<MessageItem> = emptyList(),
+    @Json(name = "list") val list: List<MessageItem> = emptyList()
+) {
+    val all: List<MessageItem> get() = if (items.isNotEmpty()) items else list
+}
+
+@JsonClass(generateAdapter = true)
+data class MessageListResponse(
+    @Json(name = "code") val code: Int = 0,
+    @Json(name = "data") val data: MessageListData? = null
 )

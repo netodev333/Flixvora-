@@ -11,7 +11,7 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 cd "$(dirname "$0")"
 
 # The in-app updater polls this endpoint. Change it with UPDATE_URL=... ./build_release.sh
-UPDATE_URL="${UPDATE_URL:-https://work-1-vjjhalkhxmwfcrus.prod-runtime.all-hands.dev/flixvora/version.json}"
+UPDATE_URL="${UPDATE_URL:-https://work-1-bxivtdybxcfvevdx.prod-runtime.all-hands.dev/flixvora/version.json}"
 
 ./gradlew :app:assembleRelease -PupdateManifestUrl="$UPDATE_URL" "$@"
 

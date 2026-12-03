@@ -1,5 +1,7 @@
 package com.flixvora.data
 
+import com.flixvora.data.model.SubtitleItem
+
 enum class MediaCategory(val label: String) {
     MOVIE("Movies"),
     SERIES("TV Shows"),
@@ -90,6 +92,12 @@ data class MoodCollection(
     val accentTag: String
 )
 
+data class DiagnosticRow(
+    val label: String,
+    val detail: String,
+    val ok: Boolean,
+)
+
 data class ComingSoonRelease(
     val id: String,
     val title: String,
@@ -121,7 +129,35 @@ data class LiveChannel(
     val epgSlots: List<EpgSlot>
 )
 
-enum class DownloadStatus { DOWNLOADING, PAUSED, COMPLETED }
+enum class DownloadStatus { DOWNLOADING, PAUSED, COMPLETED, FAILED }
+
+/** One clip of the vertical community feed (Shorts). */
+data class ShortClip(
+    val id: String,
+    val title: String,
+    val author: String,
+    val authorAvatar: String,
+    val coverUrl: String,
+    val streamUrl: String,
+    val likeCount: Int,
+    val commentCount: Int,
+    val shareCount: Int,
+    val subjectId: String
+) {
+    val hasVideo: Boolean get() = streamUrl.isNotBlank()
+    val linkedTitleId: String? get() = subjectId.takeIf { it.isNotBlank() && it != "0" }
+}
+
+/** One row of the in-app notification inbox. */
+data class AppNotification(
+    val id: String,
+    val title: String,
+    val body: String,
+    val imageUrl: String,
+    val timeLabel: String,
+    val unread: Boolean,
+    val linkUrl: String?
+)
 
 data class DownloadChunk(
     val chunkIndex: Int,
@@ -142,7 +178,8 @@ data class DownloadTask(
     val progress: Int,
     val quality: String,
     val status: DownloadStatus,
-    val chunks: List<DownloadChunk>
+    val chunks: List<DownloadChunk>,
+    val failureReason: String? = null
 )
 
 data class StreamSource(
@@ -170,11 +207,11 @@ data class CommentItem(
 data class SmartStorageConfig(
     val wifiOnly: Boolean = true,
     val autoDeleteWatched: Boolean = false,
-    val watchMinutesTotal: Int = 384,
-    val mediaBufferMb: Int = 112,
-    val thumbCacheMb: Int = 148,
-    val feedCacheMb: Int = 64,
-    val dbCacheMb: Int = 28
+    val watchMinutesTotal: Int = 0,
+    val mediaBufferMb: Int = 0,
+    val thumbCacheMb: Int = 0,
+    val feedCacheMb: Int = 0,
+    val dbCacheMb: Int = 0
 ) {
     val totalTempCacheMb: Int
         get() = mediaBufferMb + thumbCacheMb + feedCacheMb + dbCacheMb
@@ -191,12 +228,17 @@ data class PlayerSession(
     val introEndSeconds: Int = 85,
     /** Resolved, playable media URL (HLS/DASH/MP4). Empty means unresolved. */
     val streamUrl: String = "",
+    /** Primary track, kept for callers that only need one. */
     val subtitleUrl: String? = null,
+    /** Every subtitle track the catalogue published, in API order. */
+    val subtitleTracks: List<SubtitleItem> = emptyList(),
     /** Extra HTTP headers required by the CDN (Cookie, Referer, Origin...). */
     val headers: Map<String, String> = emptyMap(),
     val subjectId: String = "",
     val season: Int = 0,
-    val episode: Int = 0
+    val episode: Int = 0,
+    /** Music/audio-first title: the player shows artwork and a track transport, not a video surface. */
+    val audioOnly: Boolean = false
 )
 
 /** One real, titled row of the home feed (e.g. "Trending Movies"). */
@@ -215,5 +257,12 @@ data class AppUpdateState(
     val releaseUrl: String? = null,
     val apkUrl: String? = null,
     val notes: String? = null,
-    val message: String? = null
+    val message: String? = null,
+    /** SHA-256 of the published APK, from the manifest. Null when the source does not publish one. */
+    val sha256: String? = null,
+    val sizeBytes: Long = 0L,
+    val latestVersionCode: Int = 0,
+    val forceUpdate: Boolean = false,
+    val isDownloading: Boolean = false,
+    val downloadProgress: Int = 0
 )

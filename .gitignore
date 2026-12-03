@@ -14,3 +14,7 @@ key.properties
 # Local configuration
 local.properties
 
+
+# Local agent tooling and large third-party jars
+.agents/
+jadx-headless-mcp-*.jar

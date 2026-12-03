@@ -58,6 +58,21 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
         private var guestToken: String? = null
 
         /**
+         * visitor-login answers 403 in a blocked region, and every proxied request used to
+         * retry it (2.5 s each) before failing. The failure is now remembered for a minute
+         * and only one attempt runs at a time.
+         */
+        @Volatile
+
+        private var bootstrapFailedAt = 0L
+
+        @Volatile
+
+        private var bootstrapInFlight = false
+
+        private const val BOOTSTRAP_COOLDOWN_MS = 60_000L
+
+        /**
          * Promotional rows the catalogue injects between real rails. Matched by
          * exact title so content rails that merely contain these words survive.
          */
@@ -87,16 +102,12 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
             return !expected.isNullOrBlank() && suppliedToken == expected
         }
 
-        /** Builds a /cast-proxy URL carrying the LAN access token for the TV. */
-        fun buildCastProxyUrl(
-            wifiIp: String,
-            port: Int,
-            encodedTargetUrl: String,
-            encodedCookie: String
-        ): String {
-            val token = lanAccessToken ?: ""
-            return "http://$wifiIp:$port/cast-proxy?url=$encodedTargetUrl&cookie=$encodedCookie&token=$token"
-        }
+        /**
+         * Token the receiver must present. Cast URL building lives in
+         * [com.flixvora.core.CastMediaPolicy] so the encoding is unit-tested; the
+         * server only owns the secret.
+         */
+        fun lanToken(): String = lanAccessToken.orEmpty()
 
     }
 
@@ -106,10 +117,18 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
         }
     }
 
+    @Volatile
     private var serverSocket: ServerSocket? = null
 
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    /**
+     * Recreated on every start: `stop()` cancels the scope, and a cancelled scope
+     * never runs the accept loop again, so restarting used to leave a server that
+     * reported "running" while nothing listened on the port.
+     */
+    @Volatile
+    private var scope: CoroutineScope? = null
 
+    @Volatile
     private var isRunning = false
 
     private val moshi = Moshi.Builder().build()
@@ -119,22 +138,43 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
     private val okHttpClient = OkHttpClient.Builder()
 
         .connectionPool(okhttp3.ConnectionPool(10, 5, java.util.concurrent.TimeUnit.MINUTES))
-        .connectTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
 
         .build()
 
-    private val responseCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
+    private val responseCache = com.flixvora.core.LruResponseCache()
 
     private val diskCachePrefs = context.getSharedPreferences("flixvora_api_cache", Context.MODE_PRIVATE)
 
-    fun start() {
-        if (isRunning) return
+    private val diskCache = com.flixvora.core.DiskResponseCache(
+        store = object : com.flixvora.core.KeyValueStore {
+            override fun readAll(): Map<String, String> = diskCachePrefs.all.mapNotNull { (k, v) ->
+                (v as? String)?.let { k to it }
+            }.toMap()
+
+            override fun read(key: String): String? = diskCachePrefs.getString(key, null)
+
+            override fun write(key: String, value: String) = diskCachePrefs.edit().putString(key, value).apply()
+
+            override fun remove(key: String) {
+                diskCachePrefs.edit().remove(key).apply()
+            }
+        }
+    )
+
+    /** Starts listening. The bind happens on IO; poll [isListening] before relying on it. */
+    @Synchronized
+    fun start(): Boolean {
+        if (isRunning) return true
+
+        val runScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        scope = runScope
 
         isRunning = true
 
-        scope.launch {
+        runScope.launch {
             try {
                 val prefs = context.getSharedPreferences("flixvora_prefs", Context.MODE_PRIVATE)
 
@@ -166,16 +206,33 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
         }
 
-        scope.launch {
+        runScope.launch {
             try {
-                serverSocket = ServerSocket().apply {
-                    reuseAddress = true
+                var bound: ServerSocket? = null
 
-                    bind(java.net.InetSocketAddress(port))
+                // A previous process can still hold the port for a moment after a
+                // restart; retry briefly instead of leaving the app with a dead
+                // proxy while isRunning claims otherwise.
+                repeat(5) { attempt ->
+                    if (bound != null) return@repeat
+                    bound = try {
+                        ServerSocket().apply {
+                            reuseAddress = true
 
+                            bind(java.net.InetSocketAddress(port))
+                        }
+                    } catch (e: Exception) {
+                        if (attempt == 4) throw e
+                        kotlinx.coroutines.delay(200)
+                        null
+                    }
                 }
 
-                Log.i("LocalMovieBoxServer", "Server started on 127.0.0.1:$port")
+                serverSocket = bound
+
+                // The socket listens on the wildcard address, not loopback: LAN
+                // playback from a TV is supported and gated by lanAccessToken.
+                Log.i("LocalMovieBoxServer", "Server listening on 0.0.0.0:$port (loopback + LAN with token)")
 
                 while (isActive && isRunning) {
                     val socket = serverSocket?.accept() ?: break
@@ -194,14 +251,21 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                 }
 
             } catch (e: Exception) {
+                isRunning = false
+
                 Log.e("LocalMovieBoxServer", "Error in server socket loop", e)
 
             }
 
         }
 
+        return true
     }
 
+    /** True only while the socket is actually bound, not merely while start was requested. */
+    fun isListening(): Boolean = isRunning && serverSocket?.isBound == true
+
+    @Synchronized
     fun stop() {
         isRunning = false
 
@@ -213,7 +277,11 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
         }
 
-        scope.cancel()
+        serverSocket = null
+
+        scope?.cancel()
+
+        scope = null
 
     }
 
@@ -545,7 +613,7 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                 path == "/clear-cache" -> {
                     responseCache.clear()
 
-                    diskCachePrefs.edit().clear().apply()
+                    diskCache.clear()
 
                     // Keep guestToken and auth_token untouched
 
@@ -1132,6 +1200,9 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                         val startSubPage = (page - 1) * 4 + 1
                         val endSubPage = startSubPage + 3
 
+                        // A dedicated pool per search is fine as long as it is always
+                        // shut down: the old code only reached shutdown() on the happy
+                        // path, so a thrown future leaked four threads per search.
                         val executor = java.util.concurrent.Executors.newFixedThreadPool(4)
                         val futures = (startSubPage..endSubPage).map { p ->
                             executor.submit(java.util.concurrent.Callable {
@@ -1160,12 +1231,15 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                                 }
                             })
                         }
-                        futures.forEach { fut ->
-                            try {
-                                allRawItems.addAll(fut.get())
-                            } catch (_: Exception) {}
+                        try {
+                            futures.forEach { fut ->
+                                try {
+                                    allRawItems.addAll(fut.get())
+                                } catch (_: Exception) {}
+                            }
+                        } finally {
+                            executor.shutdown()
                         }
-                        executor.shutdown()
 
                         val mapped = allRawItems.mapNotNull { mapItem(it) }
                         val distinctMapped = mapped.distinctBy { it["id"] ?: it["subjectId"] }
@@ -1739,7 +1813,7 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
                             "subjectId" to finalSubjectId,
 
-                            "host" to "api6.aoneroom.com"
+                            "host" to UpstreamConfig.apiHost
 
                         )
 
@@ -1765,7 +1839,7 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                             try {
                                 val legacyParams = mutableMapOf(
                                     "subjectId" to finalSubjectId,
-                                    "host" to "api6.aoneroom.com"
+                                    "host" to UpstreamConfig.apiHost
                                 )
                                 if (resSe != null) legacyParams["se"] = resSe
                                 if (resEp != null) legacyParams["ep"] = resEp
@@ -3248,38 +3322,14 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
         val cacheKey = "$method|$endpoint|${queryParams.entries.sortedBy { it.key }.joinToString("&") { "${it.key}=${it.value}" }}|$bodyString|$region|$spCode"
 
         if (isCacheable) {
-            val now = System.currentTimeMillis()
+            responseCache.get(cacheKey)?.let { return it }
 
-            val cached = responseCache[cacheKey]
+            diskCache.get(cacheKey)?.let { body ->
+                responseCache.put(cacheKey, body)
 
-            if (cached != null && (now - cached.first) < 300000) {
-                return cached.second
-
-            }
-
-            val cachedDiskStr = diskCachePrefs.getString(cacheKey, null)
-
-            if (cachedDiskStr != null) {
-                val pipeIndex = cachedDiskStr.indexOf('|')
-
-                if (pipeIndex != -1) {
-                    val timeStr = cachedDiskStr.substring(0, pipeIndex)
-
-                    val body = cachedDiskStr.substring(pipeIndex + 1)
-
-                    val timeVal = timeStr.toLongOrNull() ?: 0L
-
-                    if ((now - timeVal) < 300000) {
-                        responseCache[cacheKey] = Pair(timeVal, body)
-
-                        return body
-
-                    }
-
-                }
+                return body
 
             }
-
         }
 
         val timestamp = System.currentTimeMillis().toString()
@@ -3565,16 +3615,9 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
         }
 
         if (isCacheable && isSuccessBody(resBody)) {
-            val now = System.currentTimeMillis()
+            responseCache.put(cacheKey, resBody)
 
-            responseCache[cacheKey] = Pair(now, resBody)
-
-            diskCachePrefs.edit()
-
-                .putString(cacheKey, "$now|$resBody")
-
-                .apply()
-
+            if (responseCache.shouldPersist(resBody)) diskCache.put(cacheKey, resBody)
         }
 
         return resBody
@@ -3619,6 +3662,19 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
     }
 
     private fun bootstrapGuestToken() {
+        val sinceFailure = System.currentTimeMillis() - bootstrapFailedAt
+        if (bootstrapFailedAt > 0 && sinceFailure in 0 until BOOTSTRAP_COOLDOWN_MS) {
+            android.util.Log.i(
+                "LocalMovieBoxServer",
+                "Skipping visitor-login, last attempt failed ${sinceFailure}ms ago"
+            )
+            return
+        }
+        if (bootstrapInFlight) {
+            android.util.Log.i("LocalMovieBoxServer", "visitor-login already in flight")
+            return
+        }
+        bootstrapInFlight = true
         try {
             android.util.Log.i("LocalMovieBoxServer", "Bootstrapping dynamic guest token via visitor-login...")
 
@@ -3650,15 +3706,24 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
                 }
 
+                bootstrapFailedAt = 0L
+
                 android.util.Log.i("LocalMovieBoxServer", "Successfully bootstrapped dynamic visitor token: $token")
 
             } else {
+                bootstrapFailedAt = System.currentTimeMillis()
+
                 android.util.Log.e("LocalMovieBoxServer", "visitor-login did not return a token: $rawResponse")
 
             }
 
         } catch (e: Exception) {
+            bootstrapFailedAt = System.currentTimeMillis()
+
             android.util.Log.e("LocalMovieBoxServer", "Error bootstrapping visitor token", e)
+
+        } finally {
+            bootstrapInFlight = false
 
         }
 

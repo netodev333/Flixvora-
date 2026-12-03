@@ -39,7 +39,7 @@ interface MovieBoxApi {
     @GET("wefeed-mobile-bff/subject-api/get")
     suspend fun getDetail(
         @Query("subjectId") subjectId: String,
-        @Query("host") host: String = "api6.aoneroom.com"
+        @Query("host") host: String = UpstreamConfig.apiHost
     ): SubjectDetailResponse
 
     @GET("wefeed-mobile-bff/subject-api/play-info")
@@ -679,7 +679,7 @@ class CookieInterceptor(private val prefs: PreferencesManager) : Interceptor {
 }
 
 object MovieBoxRetrofitClient {
-    private const val BASE_URL = "https://api6.aoneroom.com/"
+    private val BASE_URL: String get() = UpstreamConfig.apiBaseUrl
 
     // Routes through the on-device proxy so the generic passthrough signs it.
     private const val PROXY_BASE_URL = "http://127.0.0.1:3000/"
@@ -703,8 +703,8 @@ object MovieBoxRetrofitClient {
     private fun buildApi(prefs: PreferencesManager): MovieBoxApi {
         val client = OkHttpClient.Builder()
             .connectionPool(okhttp3.ConnectionPool(10, 5, TimeUnit.MINUTES))
-            .connectTimeout(25, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(25, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .addInterceptor(CookieInterceptor(prefs))
@@ -738,8 +738,8 @@ object MovieBoxRetrofitClient {
     private fun buildExtendedApi(): ExtendedApi {
         val client = OkHttpClient.Builder()
             .connectionPool(okhttp3.ConnectionPool(10, 5, TimeUnit.MINUTES))
-            .connectTimeout(25, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
 
