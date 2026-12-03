@@ -82,11 +82,26 @@ jobs:
       # Runs before the APK build on purpose: a failing unit test must not be
       # followed by a release. No -P credential flags are passed, which is also
       # the path CredentialConfigTest checks (empty keys must still build).
+      #
+      # The failure handling below is not decoration: a compiler or test error is
+      # only useful if it is readable, and a job log is not reachable from every
+      # environment (proxies, sandboxes). Annotations are, so the first errors are
+      # re-emitted as ::error:: lines instead of being buried in the log.
       - name: Unit tests
         run: |
-          ./gradlew :app:testReleaseUnitTest \
+          set +e
+          ./gradlew :app:testDebugUnitTest \
             --no-daemon \
-            -Dorg.gradle.jvmargs="-Xmx4g"
+            -Dorg.gradle.jvmargs="-Xmx4g" 2>&1 | tee unit-tests.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            grep -E "^e: |^w: .*deprecat|FAILED|error:|Execution failed|Task .* not found|No tests found" unit-tests.log \
+              | head -25 | while IFS= read -r line; do
+                  echo "::error title=Unit tests::$line"
+                done
+            echo "::error title=Unit tests::gradle exited $status"
+            exit "$status"
+          fi
 
       - name: Build Release APK
         run: |
@@ -101,7 +116,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-report
-          path: app/build/reports/tests/testReleaseUnitTest
+          path: app/build/reports/tests/testDebugUnitTest
           if-no-files-found: ignore
 
       - name: Get APK path
