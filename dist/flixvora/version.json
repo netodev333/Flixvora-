@@ -1,9 +1,7 @@
 {
-  "versionName": "13.6",
-  "versionCode": 85,
+  "versionName": "13.7",
+  "versionCode": 86,
   "forceUpdate": false,
-  "changelog": "v13.6: first build cut from main after the design-system and playback line landed (v12.0 to v13.5). Quality sheets show the renditions the CDN really serves, with dub audio on its own row; search answers topic words with related titles; Movies and TV Shows chips fall back to the loaded catalogue when the MovieBox route is region-blocked; HLS downloads keep their tier and survive timeouts; background audio runs on a MediaSessionService.",
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v13.6/Flixvora.apk",
-  "sha256": "1e22336a31b493e9da877d7eae2a8d780b3340c60aead16cd98cd0e7272541f0",
-  "sizeBytes": 7120895
+  "changelog": "v13.7: fixes from the v13.6 audit. The TMDB and OpenSubtitles keys are no longer compiled into the APK (they are supplied at build time); the live TV screen no longer crashes when a country switch empties the channel list; a missing download no longer silently streams online; unlocking the adult profile re-filters the cached rails immediately; 124 UI labels moved into string resources; the live TV lineup is no longer cut off after six result pages; widgets share one action table; CI now runs unit tests before every build.",
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v13.7/Flixvora.apk"
 }
