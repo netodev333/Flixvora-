@@ -19,7 +19,7 @@ class TrendingWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private const val ACTION_REFRESH = "com.flixvora.widget.ACTION_TRENDING_REFRESH"
+        private val ACTION_REFRESH = WidgetActions.TRENDING_REFRESH
 
         fun render(context: Context) = updateAll(
             context = context,

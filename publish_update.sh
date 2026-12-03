@@ -3,14 +3,17 @@
 # Usage: ./publish_update.sh
 #   1. Bump versionCode/versionName in app/build.gradle.kts
 #   2. Run this script
-#   3. Keep the update server running: /workspace/serve_updates.sh
+#   3. Serve dist/flixvora/ from wherever UPDATE_URL points.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}"
 export PATH="$JAVA_HOME/bin:$PATH"
 
-UPDATE_URL="${UPDATE_URL:-https://work-1-bxivtdybxcfvevdx.prod-runtime.all-hands.dev/flixvora/version.json}"
+# The host is deliberately not hardcoded: the old default pointed at a sandbox
+# preview URL that dies with the machine, which shipped a dead download link in
+# version.json. Pass the real manifest location in.
+UPDATE_URL="${UPDATE_URL:?set UPDATE_URL to the manifest URL, e.g. UPDATE_URL=https://example.com/flixvora/version.json}"
 UPDATE_BASE="${UPDATE_URL%/*}"   # strip /version.json
 
 ./build_release.sh

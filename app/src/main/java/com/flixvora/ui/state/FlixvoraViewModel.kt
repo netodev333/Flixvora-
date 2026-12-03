@@ -842,11 +842,12 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(tvCountryLoading = true, liveTvError = null) }
         viewModelScope.launch(Dispatchers.IO) {
             val preferred = prefs.tvCountryIso
+            val channelPageLimit = prefs.tvChannelPageLimit
             // Bounded: a silent upstream used to leave the Live TV spinner turning forever.
             val channels = withTimeoutOrNull(25_000) {
-                runCatching { repository.getAllTvChannels(preferred, maxPages = 6) }
+                runCatching { repository.getAllTvChannels(preferred, maxPages = channelPageLimit) }
                     .getOrDefault(emptyList())
-                    .ifEmpty { runCatching { repository.getAllTvChannels("US", maxPages = 6) }.getOrDefault(emptyList()) }
+                    .ifEmpty { runCatching { repository.getAllTvChannels("US", maxPages = channelPageLimit) }.getOrDefault(emptyList()) }
                     .ifEmpty { runCatching { repository.getFallbackTvChannels(preferred.lowercase()) }.getOrDefault(emptyList()) }
                     .ifEmpty { runCatching { repository.getFallbackTvChannels("in") }.getOrDefault(emptyList()) }
             }.orEmpty()
@@ -2477,12 +2478,17 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
         val file = task?.let { DownloadService.resolveLocalFile(getApplication(), it.title) }
         if (task == null || file == null) {
-            val catalogItem = _uiState.value.liveCatalog.firstOrNull { it.id == titleOrId }
-            if (catalogItem != null) {
-                playTitle(catalogItem)
-            } else {
-                showToast("Downloaded file not found on this device")
-            }
+            // The user tapped a finished download, so they expect the file. Silently
+            // streaming the same title from the network breaks that promise (and burns
+            // data in exactly the situation downloads exist for). Say what happened.
+            val hasTask = task != null
+            showToast(
+                if (hasTask) {
+                    "Download file is missing on this device — open the title to stream it instead"
+                } else {
+                    "Downloaded file not found on this device"
+                }
+            )
             return
         }
         val session = PlayerSession(
@@ -2850,8 +2856,12 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         if (needsPin && state.hasParentalPin && target.id !in prefs.unlockedProfiles) {
             _uiState.update { it.copy(showPinDialogFor = target) }
         } else {
-            applyProfile(target)
-            showToast("Switched to ${target.label}")
+            // applyProfile may purge feed caches (cacheDir listing + deletes), which is
+            // disk I/O and must not run on the main thread.
+            viewModelScope.launch(Dispatchers.IO) {
+                applyProfile(target)
+                showToast("Switched to ${target.label}")
+            }
         }
     }
 
@@ -2874,8 +2884,14 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                         toastMessage = "Adult profile unlocked"
                     )
                 }
+                // Feeds were fetched and cached under the previous rule (adult rows
+                // dropped). Without this purge the newly allowed rows stay hidden for
+                // the cache TTL, and the reverse case (turning adult off) keeps serving
+                // rows that should be gone. Reload so the rails match the new profile.
+                withContext(Dispatchers.IO) { repository.clearFeedCaches() }
+                loadHome(force = true)
             } else {
-                applyProfile(target, unlocked = true)
+                withContext(Dispatchers.IO) { applyProfile(target, unlocked = true) }
             }
         }
     }
@@ -2928,6 +2944,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     private fun applyProfile(target: ProfileType, unlocked: Boolean = false) {
         prefs.lastProfileId = target.id
+        val previousAdult = prefs.adultContentEnabled
         if (target != ProfileType.ADULT) prefs.adultContentEnabled = _uiState.value.adultUnlocked
         _uiState.update {
             it.copy(
@@ -2938,6 +2955,12 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 searchQuery = "",
                 searchResults = emptyList()
             )
+        }
+        // Only when the adult visibility rule actually changed: leaving the adult profile
+        // re-filters the cached rails, so drop them instead of letting the TTL decide.
+        if (previousAdult != prefs.adultContentEnabled) {
+            repository.clearFeedCaches()
+            loadHome(force = true)
         }
     }
 

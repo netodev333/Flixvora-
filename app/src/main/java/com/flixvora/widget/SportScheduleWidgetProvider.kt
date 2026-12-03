@@ -19,7 +19,7 @@ class SportScheduleWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private const val ACTION_REFRESH = "com.flixvora.widget.ACTION_SPORT_REFRESH"
+        private val ACTION_REFRESH = WidgetActions.SPORT_REFRESH
 
         fun render(context: Context) = updateAll(
             context = context,

@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
@@ -36,6 +37,7 @@ import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
 import java.util.Calendar
+import com.flixvora.R
 import com.flixvora.core.DurationText
 
 private const val POINTS_PER_MINUTE = 10
@@ -182,8 +184,7 @@ fun FlixRewardsScreen(
         }
 
         item("activity-title") {
-            Text(
-                "Recent activity",
+            Text(stringResource(R.string.recent_activity),
                 color = FlixColor.textPrimary,
                 fontSize = FlixType.bodyMd,
                 fontWeight = FontWeight.SemiBold,
@@ -193,8 +194,7 @@ fun FlixRewardsScreen(
 
         if (recent.isEmpty()) {
             item("empty") {
-                Text(
-                    "Watch something and your points show up here.",
+                Text(stringResource(R.string.watch_something_and_your_points_show_up_here),
                     color = FlixColor.textSecondary,
                     fontSize = FlixType.bodySm,
                     modifier = Modifier.padding(horizontal = FlixDimen.screenPadding),

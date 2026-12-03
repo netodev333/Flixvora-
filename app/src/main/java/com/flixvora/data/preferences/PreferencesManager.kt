@@ -16,6 +16,7 @@ class PreferencesManager(context: Context) {
         const val KEY_LOCAL_COUNTRY = "custom_local_country"
         const val KEY_COUNTRY_CODE = "custom_country_code"
         const val KEY_TV_COUNTRY_ISO = "tv_country_iso"
+        const val KEY_TV_PAGE_LIMIT = "tv_channel_page_limit"
         const val KEY_IS_DEVELOPER = "is_developer"
         const val KEY_MOCK_HOST = "mock_host_key"
         const val KEY_SESSION_ID_COOKIE = "session_id_cookie"
@@ -100,6 +101,15 @@ class PreferencesManager(context: Context) {
     var tvCountryIso: String
         get() = prefs.getString(KEY_TV_COUNTRY_ISO, "IN") ?: "IN"
         set(value) = prefs.edit().putString(KEY_TV_COUNTRY_ISO, value).apply()
+
+    /**
+     * How many result pages of live channels to pull per country. The provider
+     * paginates at ~30 channels per page; the old hardcoded 6 cut the lineup off
+     * at roughly 180 channels and skipped real ones further down the list.
+     */
+    var tvChannelPageLimit: Int
+        get() = prefs.getInt(KEY_TV_PAGE_LIMIT, 12).coerceIn(1, 100)
+        set(value) = prefs.edit().putInt(KEY_TV_PAGE_LIMIT, value.coerceIn(1, 100)).apply()
 
     var isDeveloper: Boolean
         get() = prefs.getBoolean(KEY_IS_DEVELOPER, false)

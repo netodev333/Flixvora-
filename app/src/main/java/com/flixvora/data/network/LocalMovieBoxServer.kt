@@ -3627,8 +3627,6 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
     private fun isTokenExpired(jwt: String?): Boolean {
         if (jwt.isNullOrEmpty()) return true
 
-        if (jwt == "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1aWQiOjcwNjU5NDg0MTAyMTM4MTYyMzIsInV0cCI6MSwiZXhwIjoxNzkxNzMyMjMzLCJpYXQiOjE3ODM5NTU5MzN9.7iyEzTj4vWAbOF0oXwNnZ0p3Nc1QaO6K9eMiGFyVfGs") return true
-
         return try {
             val parts = jwt.split(".")
 

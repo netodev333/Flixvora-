@@ -29,9 +29,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.flixvora.data.LiveChannel
 import com.flixvora.data.MediaTitle
+import com.flixvora.R
 import com.flixvora.ui.theme.*
 
 @Composable
@@ -109,8 +111,8 @@ fun TvLeanbackScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Default.Tv, contentDescription = null, tint = accent.primary, modifier = Modifier.size(28.dp))
                     Column {
-                        Text("FLIXVORA 10-FOOT TV", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("D-Pad Remote Focus & Quick Channel Zapping", color = TextSecondary, fontSize = 12.sp)
+                        Text(stringResource(R.string.flixvora_10_foot_tv), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(stringResource(R.string.d_pad_remote_focus_quick_channel_zapping), color = TextSecondary, fontSize = 12.sp)
                     }
                 }
                 OutlinedButton(
@@ -120,7 +122,7 @@ fun TvLeanbackScreen(
                 ) {
                     Icon(Icons.Default.Close, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Exit TV Mode", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.exit_tv_mode), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -161,7 +163,7 @@ fun TvLeanbackScreen(
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Play on TV (OK / Enter)", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.play_on_tv_ok_enter), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -187,21 +189,21 @@ fun TvLeanbackScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
                         activeChannelIdx = (activeChannelIdx - 1 + liveChannels.size) % liveChannels.size
-                    }) { Text("CH -", color = Color.White) }
+                    }) { Text(stringResource(R.string.ch), color = Color.White) }
                     OutlinedButton(onClick = {
                         activeChannelIdx = (activeChannelIdx + 1) % liveChannels.size
-                    }) { Text("CH +", color = Color.White) }
+                    }) { Text(stringResource(R.string.ch_2), color = Color.White) }
                     Button(
                         onClick = { onWatchChannel(currentChannel) },
                         colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary)
-                    ) { Text("Tune", fontWeight = FontWeight.Bold) }
+                    ) { Text(stringResource(R.string.tune), fontWeight = FontWeight.Bold) }
                 }
             }
         }
 
         // Focusable 10-Foot Carousel Cards
         item {
-            Text("D-Pad Focus Row", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.d_pad_focus_row), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

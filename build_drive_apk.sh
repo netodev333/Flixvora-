@@ -1,21 +1,33 @@
 #!/bin/sh
-# Rebuilds and publishes the /flixvora-drive/ channel.
+# Rebuilds the legacy /flixvora-drive/ channel (the pre-rebuild v7.x lineage).
 #
-# Usage: ./build_drive_apk.sh [versionName] [versionCode]
+# Usage: SRC=/path/to/AnyFilm-main [DIST=/path/to/out] ./build_drive_apk.sh [versionName] [versionCode]
 #
-# The APK must always be signed with keys_drive_build/release-key.jks. Signing
-# with any other key makes Android reject the install over an existing copy
-# (INSTALL_FAILED_UPDATE_INCOMPATIBLE), which is unrecoverable for the user
-# short of uninstalling.
+# This script used to hardcode /workspace/... paths from the machine that
+# produced v7.x, so it failed on any other checkout. Source tree, output folder,
+# JDK and Android SDK now come from the environment.
+#
+# The APK must be signed with the same key as the published build. Signing with a
+# different key makes Android reject the install over an existing copy
+# (INSTALL_FAILED_UPDATE_INCOMPATIBLE), which the user can only fix by
+# uninstalling.
 set -e
+
+if [ -z "${SRC:-}" ]; then
+  echo "SRC is not set. Point it at the AnyFilm-main checkout, e.g.:" >&2
+  echo "  SRC=~/src/AnyFilm-main ./build_drive_apk.sh 7.4 23" >&2
+  exit 2
+fi
+
+: "${DIST:=dist/flixvora-drive}"
+: "${JAVA_HOME:=/usr/lib/jvm/java-21-openjdk-amd64}"
+: "${ANDROID_HOME:?set ANDROID_HOME to your Android SDK}"
 
 NAME=${1:-7.4}
 CODE=${2:-23}
-SRC=/workspace/drive_build/AnyFilm-main
-DIST=/workspace/project/dist/flixvora-drive
 
-export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
-export ANDROID_HOME=/workspace/android-sdk
+export JAVA_HOME
+export ANDROID_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 
 cd "$SRC"

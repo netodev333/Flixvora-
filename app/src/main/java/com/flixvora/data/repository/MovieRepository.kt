@@ -1523,7 +1523,7 @@ class MovieRepository(
                 when {
                     trimmed.startsWith("#EXTINF") -> {
                         pendingTitle = trimmed.substringAfterLast(',', "").trim().ifBlank { null }
-                        pendingGroup = Regex("""group-title="([^"]*)"""")
+                        pendingGroup = Regex("group-title=\"([^\"]*)\"")
                             .find(trimmed)?.groupValues?.get(1)?.ifBlank { null }
                     }
                     trimmed.isNotEmpty() && !trimmed.startsWith("#") && pendingTitle != null -> {

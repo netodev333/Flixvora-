@@ -173,8 +173,7 @@ fun FlixSettingsScreen(
                 )
                 Column(Modifier.fillMaxWidth().padding(vertical = FlixDimen.s2)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Subtitle size",
+                        Text(stringResource(R.string.subtitle_size),
                             color = FlixColor.textPrimary,
                             fontSize = FlixType.bodyMd,
                             modifier = Modifier.weight(1f),
@@ -226,7 +225,7 @@ fun FlixSettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Cache", color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
+                        Text(stringResource(R.string.cache), color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
                         Text(
                             ByteSize.fromMb(uiState.cacheSizeMb) + " used · " +
                                 ByteSize.fromMb(uiState.safeDownloads.sumOf { it.sizeMb }) + " downloads",
@@ -237,7 +236,7 @@ fun FlixSettingsScreen(
                     TextButton(onClick = onClearCache) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = FlixColor.error, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(FlixDimen.s1))
-                        Text("Clear", color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.clear), color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -295,7 +294,7 @@ fun FlixSettingsScreen(
                     }
                     if (uiState.hasParentalPin) {
                         TextButton(onClick = { pinDialog = PinDialogMode.REMOVE }) {
-                            Text("Remove PIN", color = FlixColor.error, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.remove_pin), color = FlixColor.error, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -397,8 +396,7 @@ fun FlixSettingsScreen(
                     actionLabel = "Change",
                     onAction = { countrySheet = true },
                 )
-                Text(
-                    "Flixvora stores these lists only on this device. Nothing here is uploaded; the API only receives the requests needed to play a title.",
+                Text(stringResource(R.string.flixvora_stores_these_lists_only_on_this_device_),
                     color = FlixColor.textTertiary,
                     fontSize = FlixType.caption,
                     modifier = Modifier.padding(top = FlixDimen.s2),
@@ -425,7 +423,7 @@ fun FlixSettingsScreen(
                         )
                     }
                     TextButton(onClick = onCheckUpdates) {
-                        Text("Check", color = accent.primary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.check), color = accent.primary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                     }
                 }
                 TextButton(
@@ -440,7 +438,7 @@ fun FlixSettingsScreen(
                         }
                     },
                 ) {
-                    Text("Source and releases", color = FlixColor.textSecondary, fontSize = FlixType.bodySm)
+                    Text(stringResource(R.string.source_and_releases), color = FlixColor.textSecondary, fontSize = FlixType.bodySm)
                 }
             }
         }
@@ -482,8 +480,7 @@ fun FlixSettingsScreen(
                     .padding(horizontal = FlixDimen.screenPadding)
                     .padding(bottom = FlixDimen.s8),
             ) {
-                Text(
-                    "Country and dial code",
+                Text(stringResource(R.string.country_and_dial_code),
                     color = FlixColor.textPrimary,
                     fontSize = FlixType.titleSm,
                     fontWeight = FontWeight.Bold,
@@ -677,7 +674,7 @@ private fun PinEntryDialog(
                 PinField("Confirm new PIN", confirm) { confirm = it }
                 if (mismatch) {
                     Spacer(Modifier.height(FlixDimen.s1))
-                    Text("PINs do not match", color = FlixColor.error, fontSize = FlixType.caption)
+                    Text(stringResource(R.string.pins_do_not_match), color = FlixColor.error, fontSize = FlixType.caption)
                 }
             }
         },
@@ -690,7 +687,7 @@ private fun PinEntryDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = FlixColor.textSecondary) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = FlixColor.textSecondary) }
         },
     )
 }

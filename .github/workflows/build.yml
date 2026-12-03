@@ -79,6 +79,15 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      # Runs before the APK build on purpose: a failing unit test must not be
+      # followed by a release. No -P credential flags are passed, which is also
+      # the path CredentialConfigTest checks (empty keys must still build).
+      - name: Unit tests
+        run: |
+          ./gradlew :app:testReleaseUnitTest \
+            --no-daemon \
+            -Dorg.gradle.jvmargs="-Xmx4g"
+
       - name: Build Release APK
         run: |
           ./gradlew :app:assembleRelease \
@@ -86,6 +95,14 @@ jobs:
             -PversionCode="${{ steps.version.outputs.code }}" \
             --no-daemon \
             -Dorg.gradle.jvmargs="-Xmx4g"
+
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testReleaseUnitTest
+          if-no-files-found: ignore
 
       - name: Get APK path
         id: apk

@@ -32,12 +32,25 @@ android {
     )
   }
 
-  // Third-party API credentials can be rotated without touching code: override
-  // them in gradle.properties or with -PtmdbApiKey1=... at build time. The
-  // fallbacks below keep local and CI builds working out of the box.
-  val tmdbApiKey1 = (project.findProperty("tmdbApiKey1") as String?) ?: "3e20e76d6d210b6cb128d17d233b64dc"
-  val tmdbApiKey2 = (project.findProperty("tmdbApiKey2") as String?) ?: "203f18d6bdc16a8e9a1fa73a6c6da6bc"
-  val openSubtitlesApiKey = (project.findProperty("openSubtitlesApiKey") as String?) ?: "ZRN9QpqcTxje5UH3bV1RuugwitxkqB53"
+  // Third-party API credentials are never hardcoded here: a literal ends up in
+  // BuildConfig, which is trivially extractable from the APK and was committed to
+  // this public repository (so those values must be treated as leaked and
+  // rotated). Supply them at build time either with -PtmdbApiKey1=... or by
+  // putting them in gradle.properties on the build machine (gitignored). A
+  // missing key yields an empty BuildConfig field and the feature that needs it
+  // degrades instead of shipping a credential.
+  fun credential(name: String): String =
+    (project.findProperty(name) as String?)?.trim().orEmpty()
+
+  if (credential("tmdbApiKey1").isEmpty()) {
+    logger.lifecycle("TMDB API key not configured (tmdbApiKey1); OTT/TMDB discovery is disabled in this build.")
+  }
+  if (credential("openSubtitlesApiKey").isEmpty()) {
+    logger.lifecycle("OpenSubtitles API key not configured (openSubtitlesApiKey); OpenSubtitles fallback is disabled.")
+  }
+  val tmdbApiKey1 = credential("tmdbApiKey1")
+  val tmdbApiKey2 = credential("tmdbApiKey2")
+  val openSubtitlesApiKey = credential("openSubtitlesApiKey")
 
   // Self-hosted (non-GitHub) endpoint that serves the update manifest. Override
   // with -PupdateManifestUrl=https://... at build time; no code change needed.

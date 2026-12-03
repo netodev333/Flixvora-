@@ -28,12 +28,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.flixvora.data.AppNotification
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
+import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -60,8 +62,7 @@ fun FlixNotificationsScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = FlixColor.textPrimary)
             }
-            Text(
-                "Notifications",
+            Text(stringResource(R.string.notifications),
                 color = FlixColor.textPrimary,
                 fontSize = FlixType.titleMd,
                 fontWeight = FontWeight.ExtraBold,
@@ -199,7 +200,7 @@ fun FlixNotificationsScreen(
                             onOpen(message)
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Open link", fontWeight = FontWeight.Bold) }
+                    ) { Text(stringResource(R.string.open_link), fontWeight = FontWeight.Bold) }
                 }
             }
         }

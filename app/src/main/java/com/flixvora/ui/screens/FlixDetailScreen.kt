@@ -72,6 +72,8 @@ import com.flixvora.ui.design.FlixSectionHeader
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.theme.LocalAccentTheme
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.flixvora.R
 import com.flixvora.core.ByteSize
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -360,7 +362,7 @@ fun FlixDetailScreen(
                     onValueChange = { commentDraft = it },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = {
-                        Text("Add a comment", color = FlixColor.textTertiary, fontSize = FlixType.bodySm)
+                        Text(stringResource(R.string.add_a_comment), color = FlixColor.textTertiary, fontSize = FlixType.bodySm)
                     },
                     textStyle = androidx.compose.ui.text.TextStyle(
                         color = FlixColor.textPrimary,
@@ -397,7 +399,7 @@ fun FlixDetailScreen(
                             contentColor = accent.onPrimary,
                         ),
                     ) {
-                        Text("Post", fontWeight = FontWeight.Bold, fontSize = FlixType.bodySm)
+                        Text(stringResource(R.string.post), fontWeight = FontWeight.Bold, fontSize = FlixType.bodySm)
                     }
                 }
                 Spacer(Modifier.height(FlixDimen.s3))
@@ -494,8 +496,7 @@ fun FlixDetailScreen(
                     .padding(bottom = FlixDimen.s8),
                 verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
             ) {
-                Text(
-                    "Cast and crew",
+                Text(stringResource(R.string.cast_and_crew),
                     color = FlixColor.textPrimary,
                     fontSize = FlixType.titleSm,
                     fontWeight = FontWeight.Bold,

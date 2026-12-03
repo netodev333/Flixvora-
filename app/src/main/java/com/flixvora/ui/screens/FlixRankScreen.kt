@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.flixvora.data.MediaTitle
 import com.flixvora.data.model.RankingCategory
@@ -41,6 +42,7 @@ import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
+import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
 
 @Composable
@@ -68,8 +70,7 @@ fun FlixRankScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = FlixColor.textPrimary)
             }
-            Text(
-                "Rankings",
+            Text(stringResource(R.string.rankings),
                 color = FlixColor.textPrimary,
                 fontSize = FlixType.titleMd,
                 fontWeight = FontWeight.ExtraBold,
