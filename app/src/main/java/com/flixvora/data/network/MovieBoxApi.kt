@@ -4,6 +4,7 @@ import android.util.Base64
 import com.flixvora.data.model.*
 import com.flixvora.data.preferences.PreferencesManager
 import com.squareup.moshi.JsonClass
+import com.squareup.moshi.Moshi
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
