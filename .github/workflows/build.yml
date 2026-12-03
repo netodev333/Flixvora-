@@ -111,6 +111,32 @@ jobs:
             --no-daemon \
             -Dorg.gradle.jvmargs="-Xmx4g"
 
+      # A green run only proves gradle exited 0: a task that silently skipped would
+      # look identical. Assert the three suites this branch adds actually executed
+      # and record the totals, then fail loudly if they did not.
+      - name: Assert new test suites ran
+        run: |
+          RES=app/build/test-results/testDebugUnitTest
+          total=0; suites=0
+          for f in "$RES"/*.xml; do
+            [ -e "$f" ] || continue
+            suites=$((suites + 1))
+            n=$(sed -n 's/.*<testsuite[^>]*tests="\([0-9]*\)".*/\1/p' "$f" | head -1)
+            total=$((total + ${n:-0}))
+          done
+          echo "suites=$suites tests=$total"
+          for cls in LiveTvSelectionTest CredentialConfigTest StringResourceCoverageTest; do
+            if ! ls "$RES"/*"$cls".xml >/dev/null 2>&1; then
+              echo "::error title=Missing suite::$cls did not run"
+              exit 1
+            fi
+            echo "ran: $cls"
+          done
+          if [ "$total" -lt 200 ]; then
+            echo "::error title=Test count::only $total tests ran, expected 200+"
+            exit 1
+          fi
+
       - name: Upload unit test report
         if: always()
         uses: actions/upload-artifact@v4
