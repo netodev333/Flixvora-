@@ -79,6 +79,30 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      # Runs before the APK build on purpose: a failing unit test must not be
+      # followed by a release. No -P credential flags are passed, which is also
+      # the path CredentialConfigTest checks (empty keys must still build).
+      #
+      # The failure handling below is not decoration: a compiler or test error is
+      # only useful if it is readable, and a job log is not reachable from every
+      # environment (proxies, sandboxes). Annotations are, so the first errors are
+      # re-emitted as ::error:: lines instead of being buried in the log.
+      - name: Unit tests
+        run: |
+          set +e
+          ./gradlew :app:testDebugUnitTest \
+            --no-daemon \
+            -Dorg.gradle.jvmargs="-Xmx4g" 2>&1 | tee unit-tests.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            grep -E "^e: |^w: .*deprecat|FAILED|error:|Execution failed|Task .* not found|No tests found" unit-tests.log \
+              | head -25 | while IFS= read -r line; do
+                  echo "::error title=Unit tests::$line"
+                done
+            echo "::error title=Unit tests::gradle exited $status"
+            exit "$status"
+          fi
+
       - name: Build Release APK
         run: |
           ./gradlew :app:assembleRelease \
@@ -86,6 +110,40 @@ jobs:
             -PversionCode="${{ steps.version.outputs.code }}" \
             --no-daemon \
             -Dorg.gradle.jvmargs="-Xmx4g"
+
+      # A green run only proves gradle exited 0: a task that silently skipped would
+      # look identical. Assert the three suites this branch adds actually executed
+      # and record the totals, then fail loudly if they did not.
+      - name: Assert new test suites ran
+        run: |
+          RES=app/build/test-results/testDebugUnitTest
+          total=0; suites=0
+          for f in "$RES"/*.xml; do
+            [ -e "$f" ] || continue
+            suites=$((suites + 1))
+            n=$(sed -n 's/.*<testsuite[^>]*tests="\([0-9]*\)".*/\1/p' "$f" | head -1)
+            total=$((total + ${n:-0}))
+          done
+          echo "suites=$suites tests=$total"
+          for cls in LiveTvSelectionTest CredentialConfigTest StringResourceCoverageTest; do
+            if ! ls "$RES"/*"$cls".xml >/dev/null 2>&1; then
+              echo "::error title=Missing suite::$cls did not run"
+              exit 1
+            fi
+            echo "ran: $cls"
+          done
+          if [ "$total" -lt 200 ]; then
+            echo "::error title=Test count::only $total tests ran, expected 200+"
+            exit 1
+          fi
+
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
 
       - name: Get APK path
         id: apk
@@ -107,6 +165,7 @@ jobs:
           echo "size=$SIZE" >> "$GITHUB_OUTPUT"
 
       - name: Create version.json
+        if: github.ref == 'refs/heads/main'
         run: |
           cat > version.json << EOV
           {
@@ -120,7 +179,24 @@ jobs:
           EOV
           cat version.json
 
+      # action-gh-release adds files but never removes them, so a release
+      # republished from a different build keeps the previous APK next to the new
+      # one. Two different binaries under one version is a support nightmare and
+      # the app links to Flixvora.apk specifically: delete any APK asset first.
+      - name: Remove stale APK assets
+        if: github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${{ steps.version.outputs.name }}"
+          gh api "repos/${{ github.repository }}/releases/tags/$TAG" \
+            -q '.assets[] | select(.name|endswith(".apk")) | select(.name != "Flixvora.apk") | .id' \
+            2>/dev/null | while read -r id; do
+              [ -n "$id" ] && gh api -X DELETE "repos/${{ github.repository }}/releases/assets/$id" && echo "deleted asset $id"
+            done || true
+
       - name: Create or update Release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.name }}
@@ -141,6 +217,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # A workflow_dispatch from a feature branch still resolves to the same tag,
+      # so without this guard a test run overwrites the live release assets with a
+      # build nobody reviewed. Publishing stays a main-only action; other branches
+      # still get the compile, the tests and the artifact.
       - name: Upload APK as artifact
         uses: actions/upload-artifact@v4
         with:

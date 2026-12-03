@@ -21,9 +21,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.flixvora.data.AudioTrackMetadata
 import com.flixvora.data.PlayerSession
+import com.flixvora.R
 import com.flixvora.ui.theme.*
 import kotlinx.coroutines.delay
 
@@ -158,7 +160,7 @@ fun VideoPlayerOverlay(
                 ) {
                     Icon(Icons.Default.SkipNext, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Skip Intro", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.skip_intro), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -189,12 +191,12 @@ fun VideoPlayerOverlay(
                         TextButton(onClick = { activeSheet = if (activeSheet == "subtitles") "none" else "subtitles" }) {
                             Icon(Icons.Default.Subtitles, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Subtitles", color = Color.White, fontSize = 12.sp)
+                            Text(stringResource(R.string.subtitles), color = Color.White, fontSize = 12.sp)
                         }
                         TextButton(onClick = { activeSheet = if (activeSheet == "tracks") "none" else "tracks" }) {
                             Icon(Icons.Default.Tune, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Quality & Audio", color = Color.White, fontSize = 12.sp)
+                            Text(stringResource(R.string.quality_audio), color = Color.White, fontSize = 12.sp)
                         }
                     }
 
@@ -214,7 +216,7 @@ fun VideoPlayerOverlay(
             ) {
                 Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Unlock", fontSize = 12.sp)
+                Text(stringResource(R.string.unlock), fontSize = 12.sp)
             }
         }
 
@@ -291,7 +293,7 @@ fun VideoPlayerOverlay(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("OpenSubtitles & Timing Sync", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.opensubtitles_timing_sync), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 listOf("English (OpenSubtitles)", "Hindi (OpenSubtitles)", "Japanese", "Off").forEach { sub ->
                     Text(
                         text = sub,
@@ -310,11 +312,11 @@ fun VideoPlayerOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = { subtitleOffsetMs = (subtitleOffsetMs - 250).coerceAtLeast(-2000) }) {
-                        Text("-250ms", color = Color.White)
+                        Text(stringResource(R.string.lbl_250ms), color = Color.White)
                     }
                     Text("${subtitleOffsetMs} ms", color = accent.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     TextButton(onClick = { subtitleOffsetMs = (subtitleOffsetMs + 250).coerceAtMost(2000) }) {
-                        Text("+250ms", color = Color.White)
+                        Text(stringResource(R.string.lbl_250ms_2), color = Color.White)
                     }
                 }
             }

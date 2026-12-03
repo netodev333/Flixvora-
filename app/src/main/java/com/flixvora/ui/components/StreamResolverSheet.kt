@@ -23,7 +23,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.res.stringResource
 import com.flixvora.data.StreamSource
+import com.flixvora.R
 import com.flixvora.ui.theme.*
 
 @Composable
@@ -54,8 +56,8 @@ fun StreamResolverSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("MULTI-SOURCE RESOLVER", color = accent.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text("Backup Stream Mirrors", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.multi_source_resolver), color = accent.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.backup_stream_mirrors), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text("$mediaTitle · TMDB #$tmdbId", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = onClose) {
@@ -71,7 +73,7 @@ fun StreamResolverSheet(
             ) {
                 Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Simulate Auto-Failover", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.simulate_auto_failover), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
 
             LazyColumn(modifier = Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

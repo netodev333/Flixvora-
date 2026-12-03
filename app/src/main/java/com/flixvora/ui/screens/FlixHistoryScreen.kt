@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
@@ -49,6 +50,7 @@ import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.state.HistoryRow
 import com.flixvora.ui.theme.LocalAccentTheme
 import java.util.concurrent.TimeUnit
+import com.flixvora.R
 import com.flixvora.core.TextPlural
 
 @Composable
@@ -67,10 +69,9 @@ fun FlixHistoryScreen(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Clear watch history?", color = FlixColor.textPrimary) },
+            title = { Text(stringResource(R.string.clear_watch_history), color = FlixColor.textPrimary) },
             text = {
-                Text(
-                    "This removes every resume point and Continue Watching entry. Downloads are not affected.",
+                Text(stringResource(R.string.this_removes_every_resume_point_and_continue_wat),
                     color = FlixColor.textSecondary,
                     fontSize = FlixType.bodySm
                 )
@@ -79,10 +80,10 @@ fun FlixHistoryScreen(
                 TextButton(onClick = {
                     confirmClear = false
                     onClearAll()
-                }) { Text("Clear", color = FlixColor.error, fontWeight = FontWeight.Bold) }
+                }) { Text(stringResource(R.string.clear), color = FlixColor.error, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("Cancel", color = FlixColor.textSecondary) }
+                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel), color = FlixColor.textSecondary) }
             },
             containerColor = FlixColor.card
         )
@@ -96,7 +97,7 @@ fun FlixHistoryScreen(
             actions = {
                 if (rows.isNotEmpty()) {
                     TextButton(onClick = { confirmClear = true }) {
-                        Text("Clear all", color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.clear_all), color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                     }
                 }
             },
@@ -107,10 +108,9 @@ fun FlixHistoryScreen(
                 Modifier.fillMaxWidth().padding(FlixDimen.s8),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Nothing watched yet", color = FlixColor.textPrimary, fontSize = FlixType.titleSm, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.nothing_watched_yet), color = FlixColor.textPrimary, fontSize = FlixType.titleSm, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(FlixDimen.s2))
-                Text(
-                    "Playback progress is saved here after 10 seconds of playback.",
+                Text(stringResource(R.string.playback_progress_is_saved_here_after_10_seconds),
                     color = FlixColor.textSecondary,
                     fontSize = FlixType.bodySm,
                 )
@@ -119,7 +119,7 @@ fun FlixHistoryScreen(
                     onClick = onBrowse,
                     shape = RoundedCornerShape(FlixDimen.radiusSm),
                     colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
-                ) { Text("Browse catalogue", fontWeight = FontWeight.Bold) }
+                ) { Text(stringResource(R.string.browse_catalogue), fontWeight = FontWeight.Bold) }
             }
             return@Column
         }

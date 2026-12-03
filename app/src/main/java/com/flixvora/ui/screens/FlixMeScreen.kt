@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.flixvora.data.ProfileType
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
@@ -62,6 +63,7 @@ import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.FlixvoraAccentTheme
 import com.flixvora.ui.theme.LocalAccentTheme
+import com.flixvora.R
 import com.flixvora.core.ByteSize
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -233,8 +235,7 @@ fun FlixMeScreen(
                     }
                     Spacer(Modifier.height(FlixDimen.s1))
                     Row {
-                        Text(
-                            "See offers",
+                        Text(stringResource(R.string.see_offers),
                             color = if (member) accent.onPrimary else accent.primary,
                             fontSize = FlixType.bodySm,
                             fontWeight = FontWeight.SemiBold,
@@ -245,8 +246,7 @@ fun FlixMeScreen(
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                         Spacer(Modifier.width(FlixDimen.s2))
-                        Text(
-                            "Refresh",
+                        Text(stringResource(R.string.refresh),
                             color = if (member) accent.onPrimary else accent.primary,
                             fontSize = FlixType.bodySm,
                             fontWeight = FontWeight.SemiBold,
@@ -280,8 +280,7 @@ fun FlixMeScreen(
                         fontWeight = FontWeight.ExtraBold,
                     )
                     Spacer(Modifier.weight(1f))
-                    Text(
-                        "Daily task",
+                    Text(stringResource(R.string.daily_task),
                         color = accent.onPrimary.copy(alpha = 0.8f),
                         fontSize = FlixType.caption,
                         fontWeight = FontWeight.SemiBold,
@@ -305,8 +304,7 @@ fun FlixMeScreen(
 
         item("profiles") {
             Column(Modifier.padding(horizontal = FlixDimen.screenPadding)) {
-                Text(
-                    "Switch profile",
+                Text(stringResource(R.string.switch_profile),
                     color = FlixColor.textPrimary,
                     fontSize = FlixType.bodyMd,
                     fontWeight = FontWeight.SemiBold,
@@ -338,8 +336,7 @@ fun FlixMeScreen(
 
         item("theme") {
             Column(Modifier.padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s4)) {
-                Text(
-                    "Accent theme",
+                Text(stringResource(R.string.accent_theme),
                     color = FlixColor.textPrimary,
                     fontSize = FlixType.bodyMd,
                     fontWeight = FontWeight.SemiBold,
@@ -474,8 +471,7 @@ fun FlixMeScreen(
                             .clickable(onClick = onClearTempCache),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            "Clear cache",
+                        Text(stringResource(R.string.clear_cache),
                             color = FlixColor.textPrimary,
                             fontSize = FlixType.bodySm,
                             modifier = Modifier.weight(1f),
@@ -502,8 +498,7 @@ fun FlixMeScreen(
                     color = FlixColor.textTertiary,
                     fontSize = FlixType.caption,
                 )
-                Text(
-                    "Design system v12 · tokens applied",
+                Text(stringResource(R.string.design_system_v12_tokens_applied),
                     color = FlixColor.textTertiary,
                     fontSize = FlixType.micro,
                 )

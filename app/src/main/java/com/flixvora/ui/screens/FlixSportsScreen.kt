@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.flixvora.data.model.SportMatch
 import com.flixvora.data.model.SportNewsItem
@@ -33,6 +34,7 @@ import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
+import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -68,8 +70,7 @@ fun FlixSportsScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = FlixColor.textPrimary)
             }
-            Text(
-                "Sports",
+            Text(stringResource(R.string.sports),
                 color = FlixColor.textPrimary,
                 fontSize = FlixType.titleMd,
                 fontWeight = FontWeight.ExtraBold,
@@ -216,8 +217,7 @@ fun FlixSportsScreen(
                                                     .clip(CircleShape)
                                                     .background(FlixColor.error)
                                             )
-                                            Text(
-                                                "LIVE",
+                                            Text(stringResource(R.string.live),
                                                 color = FlixColor.error,
                                                 fontSize = FlixType.micro,
                                                 fontWeight = FontWeight.ExtraBold,
@@ -273,8 +273,7 @@ fun FlixSportsScreen(
                 val live = matchDetails[match.id].orEmpty()
                     .filterKeys { it !in setOf("timeDesc", "status", "startTime") }
                 if (live.isNotEmpty()) {
-                    Text(
-                        "From the match feed",
+                    Text(stringResource(R.string.from_the_match_feed),
                         color = FlixColor.textTertiary,
                         fontSize = FlixType.caption,
                         fontWeight = FontWeight.Bold,
@@ -287,8 +286,7 @@ fun FlixSportsScreen(
                         )
                     }
                 } else if (match.status.isNotBlank() && !match.status.equals("live", true)) {
-                    Text(
-                        "Scores and line-ups are not published by this feed; only the live stream is available.",
+                    Text(stringResource(R.string.scores_and_line_ups_are_not_published_by_this_fe),
                         color = FlixColor.textTertiary,
                         fontSize = FlixType.caption,
                     )
@@ -302,7 +300,7 @@ fun FlixSportsScreen(
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = accent.onPrimary)
                     Spacer(Modifier.width(FlixDimen.s2))
-                    Text("Watch stream", color = accent.onPrimary, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.watch_stream), color = accent.onPrimary, fontWeight = FontWeight.Bold)
                 }
             }
         }

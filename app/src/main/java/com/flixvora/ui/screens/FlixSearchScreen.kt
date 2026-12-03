@@ -42,6 +42,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixPosterCard
@@ -50,6 +51,7 @@ import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
+import com.flixvora.R
 import com.flixvora.core.TextPlural
 
 @Composable
@@ -78,7 +80,7 @@ fun FlixSearchScreen(
             value = query,
             onValueChange = onQueryChange,
             modifier = Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding),
-            placeholder = { Text("Titles, genres, years", color = FlixColor.textTertiary, fontSize = FlixType.bodySm) },
+            placeholder = { Text(stringResource(R.string.titles_genres_years), color = FlixColor.textTertiary, fontSize = FlixType.bodySm) },
             leadingIcon = {
                 Icon(Icons.Filled.Search, contentDescription = null, tint = FlixColor.textTertiary, modifier = Modifier.size(20.dp))
             },
@@ -117,15 +119,13 @@ fun FlixSearchScreen(
                         Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            "Recent searches",
+                        Text(stringResource(R.string.recent_searches),
                             color = FlixColor.textPrimary,
                             fontSize = FlixType.bodyMd,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
-                        Text(
-                            "Clear",
+                        Text(stringResource(R.string.clear),
                             color = FlixColor.textTertiary,
                             fontSize = FlixType.caption,
                             fontWeight = FontWeight.Bold,
@@ -154,8 +154,7 @@ fun FlixSearchScreen(
                     }
                     Spacer(Modifier.height(FlixDimen.s3))
                 }
-                Text(
-                    "Popular right now",
+                Text(stringResource(R.string.popular_right_now),
                     color = FlixColor.textPrimary,
                     fontSize = FlixType.bodyMd,
                     fontWeight = FontWeight.SemiBold,
@@ -188,8 +187,7 @@ fun FlixSearchScreen(
             ) {
                 Text("No matches for \"$query\"", color = FlixColor.textPrimary, fontSize = FlixType.titleSm, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(FlixDimen.s2))
-                Text(
-                    "Try a shorter title, a genre like Action, or a year.",
+                Text(stringResource(R.string.try_a_shorter_title_a_genre_like_action_or_a_yea),
                     color = FlixColor.textSecondary,
                     fontSize = FlixType.bodySm,
                 )

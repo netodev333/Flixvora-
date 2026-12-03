@@ -54,7 +54,7 @@ class ContinueWatchingWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        const val ACTION_HISTORY_CHANGED = "com.flixvora.widget.ACTION_HISTORY_CHANGED"
+        val ACTION_HISTORY_CHANGED = WidgetActions.HISTORY_CHANGED
 
         fun refresh(context: Context) {
             runCatching {

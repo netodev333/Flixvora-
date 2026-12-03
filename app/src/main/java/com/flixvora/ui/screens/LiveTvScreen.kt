@@ -40,7 +40,9 @@ import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
+import com.flixvora.R
 import com.flixvora.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -88,7 +90,7 @@ fun LiveTvScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(color = accent.primary)
                     Spacer(Modifier.height(FlixDimen.s3))
-                    Text("Loading channels…", color = TextSecondary, fontSize = FlixType.bodySm)
+                    Text(stringResource(R.string.loading_channels), color = TextSecondary, fontSize = FlixType.bodySm)
                 }
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -106,7 +108,7 @@ fun LiveTvScreen(
                         ),
                         shape = RoundedCornerShape(FlixDimen.radiusSm)
                     ) {
-                        Text("Retry", fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.retry), fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -115,8 +117,10 @@ fun LiveTvScreen(
     }
 
     // Keyed by id, not by the list instance: a refresh used to snap the user back to channel 1.
-    var selectedId by remember { mutableStateOf(liveList.first().id) }
-    val selectedChannel = liveList.firstOrNull { it.id == selectedId } ?: liveList.first()
+    // firstOrNull instead of first(): a country switch briefly empties liveList while the new
+    // list is being mapped, and recomposing through that state used to throw.
+    var selectedId by remember { mutableStateOf(liveList.firstOrNull()?.id.orEmpty()) }
+    val selectedChannel = liveList.firstOrNull { it.id == selectedId } ?: liveList.firstOrNull()
     var clock by remember { mutableStateOf(currentClock()) }
 
     LaunchedEffect(Unit) {
@@ -126,10 +130,25 @@ fun LiveTvScreen(
         }
     }
 
-    LaunchedEffect(selectedChannel.id) {
-        selectedId = selectedChannel.id
-        onSelectChannel(selectedChannel)
+    LaunchedEffect(selectedChannel?.id) {
+        val channel = selectedChannel ?: return@LaunchedEffect
+        selectedId = channel.id
+        onSelectChannel(channel)
     }
+
+    if (selectedChannel == null) {
+        // The list drained to empty between the guard above and this frame; render an
+        // empty shelf rather than dereferencing null.
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.no_live_channels_available), color = TextSecondary, fontSize = FlixType.bodySm)
+        }
+        return
+    }
+
+    // Non-null from here on. A plain `val` makes the smart cast hold inside the lambdas
+    // below, where `selectedChannel` alone would be treated as nullable again.
+    @Suppress("NAME_SHADOWING")
+    val selected = selectedChannel
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -148,8 +167,8 @@ fun LiveTvScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("LIVE TV", color = LiveCrimson, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
-                    Text("Broadcast & Simulcast", color = Color.White, fontSize = FlixType.titleMd, fontWeight = FontWeight.ExtraBold)
+                    Text(stringResource(R.string.live_tv), color = LiveCrimson, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.broadcast_simulcast), color = Color.White, fontSize = FlixType.titleMd, fontWeight = FontWeight.ExtraBold)
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -202,7 +221,7 @@ fun LiveTvScreen(
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
-                placeholder = { Text("Search channels, categories, programmes", fontSize = FlixType.bodySm) },
+                placeholder = { Text(stringResource(R.string.search_channels_categories_programmes), fontSize = FlixType.bodySm) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary) },
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = FlixColor.card,
@@ -238,7 +257,7 @@ fun LiveTvScreen(
                         )
                 )
                 ChannelAvatar(
-                    channel = selectedChannel,
+                    channel = selected,
                     size = 56.dp,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -252,17 +271,17 @@ fun LiveTvScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        "CH ${selectedChannel.number} · ${selectedChannel.streamFormat} · ${selectedChannel.category}",
+                        "CH ${selected.number} · ${selected.streamFormat} · ${selected.category}",
                         color = accent.primary,
                         fontSize = FlixType.caption,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(selectedChannel.name, color = Color.White, fontSize = FlixType.titleSm, fontWeight = FontWeight.ExtraBold)
+                    Text(selected.name, color = Color.White, fontSize = FlixType.titleSm, fontWeight = FontWeight.ExtraBold)
                     Text(
-                        if (selectedChannel.currentProgram.isBlank()) "Live now · guide not published by provider"
-                        else "Now: ${selectedChannel.currentProgram}",
+                        if (selected.currentProgram.isBlank()) "Live now · guide not published by provider"
+                        else "Now: ${selected.currentProgram}",
                         color = TextSecondary,
                         fontSize = FlixType.bodySm,
                         maxLines = 1,
@@ -270,23 +289,23 @@ fun LiveTvScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2), modifier = Modifier.padding(top = 4.dp)) {
                         Button(
-                            onClick = { onWatchChannel(selectedChannel) },
+                            onClick = { onWatchChannel(selected) },
                             colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
                             shape = RoundedCornerShape(FlixDimen.radiusSm),
                             modifier = Modifier.weight(1f).height(40.dp)
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Watch Live", fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.watch_live), fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                         }
                         OutlinedButton(
-                            onClick = { onPlayAudioCommentary(selectedChannel) },
+                            onClick = { onPlayAudioCommentary(selected) },
                             shape = RoundedCornerShape(FlixDimen.radiusSm),
                             modifier = Modifier.height(40.dp)
                         ) {
                             Icon(Icons.Default.Headphones, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Audio only", color = Color.White, fontSize = FlixType.bodySm)
+                            Text(stringResource(R.string.audio_only), color = Color.White, fontSize = FlixType.bodySm)
                         }
                     }
                     Text(
@@ -315,35 +334,34 @@ fun LiveTvScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("EPG · ${selectedChannel.name}", color = Color.White, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                    Text("EPG · ${selected.name}", color = Color.White, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Now $clock", color = FlixColor.textTertiary, fontSize = FlixType.micro)
                         Spacer(Modifier.width(FlixDimen.s2))
-                        Text(
-                            "Refresh",
+                        Text(stringResource(R.string.refresh),
                             color = accent.primary,
                             fontSize = FlixType.micro,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(FlixDimen.pill))
-                                .clickable { onRefreshGuide(selectedChannel) }
+                                .clickable { onRefreshGuide(selected) }
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
                 }
-                if (selectedChannel.epgSlots.isEmpty() && selectedChannel.id in guideLoadingIds) {
+                if (selected.epgSlots.isEmpty() && selected.id in guideLoadingIds) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(color = accent.primary, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Loading guide…", color = TextSecondary, fontSize = FlixType.caption)
+                        Text(stringResource(R.string.loading_guide), color = TextSecondary, fontSize = FlixType.caption)
                     }
-                } else if (selectedChannel.epgSlots.isEmpty()) {
-                    val nowTitle = selectedChannel.currentProgram
-                    val nextTitle = selectedChannel.nextProgram
+                } else if (selected.epgSlots.isEmpty()) {
+                    val nowTitle = selected.currentProgram
+                    val nextTitle = selected.nextProgram
                     if (nowTitle.isNotBlank() || nextTitle.isNotBlank()) {
                         if (nowTitle.isNotBlank()) {
                             GuideRow(
-                                label = selectedChannel.timeWindow.ifBlank { "On air" },
+                                label = selected.timeWindow.ifBlank { "On air" },
                                 title = nowTitle,
                                 highlight = accent.primary,
                                 onAir = true,
@@ -352,20 +370,18 @@ fun LiveTvScreen(
                         if (nextTitle.isNotBlank()) {
                             GuideRow(label = "Next", title = nextTitle, highlight = Color.White, onAir = false)
                         }
-                        Text(
-                            "The provider publishes only now/next for this channel; tap Refresh to ask again for a full schedule.",
+                        Text(stringResource(R.string.the_provider_publishes_only_now_next_for_this_ch),
                             color = TextSecondary,
                             fontSize = FlixType.micro,
                         )
                     } else {
-                        Text(
-                            "This channel has no published schedule right now. The stream plays without a guide.",
+                        Text(stringResource(R.string.this_channel_has_no_published_schedule_right_now),
                             color = TextSecondary,
                             fontSize = FlixType.caption
                         )
                     }
                 } else {
-                    selectedChannel.epgSlots.forEach { slot ->
+                    selected.epgSlots.forEach { slot ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -380,7 +396,7 @@ fun LiveTvScreen(
                                 Text(slot.title, color = Color.White, fontSize = FlixType.bodySm, fontWeight = FontWeight.SemiBold)
                             }
                             if (slot.isNow) {
-                                Text("ON AIR", color = LiveCrimson, fontSize = FlixType.micro, fontWeight = FontWeight.ExtraBold)
+                                Text(stringResource(R.string.on_air), color = LiveCrimson, fontSize = FlixType.micro, fontWeight = FontWeight.ExtraBold)
                             }
                         }
                     }
@@ -389,7 +405,7 @@ fun LiveTvScreen(
         }
 
         item {
-            Text("All channels", color = Color.White, fontSize = FlixType.titleSm, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.all_channels), color = Color.White, fontSize = FlixType.titleSm, fontWeight = FontWeight.Bold)
         }
 
         if (visibleChannels.isEmpty()) {
@@ -405,7 +421,7 @@ fun LiveTvScreen(
         }
 
         items(visibleChannels, key = { it.id }) { ch ->
-            val active = ch.id == selectedChannel.id
+            val active = ch.id == selected.id
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -499,7 +515,7 @@ private fun GuideRow(
             Text(title, color = Color.White, fontSize = FlixType.bodySm, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (onAir) {
-            Text("ON AIR", color = LiveCrimson, fontSize = FlixType.micro, fontWeight = FontWeight.ExtraBold)
+            Text(stringResource(R.string.on_air), color = LiveCrimson, fontSize = FlixType.micro, fontWeight = FontWeight.ExtraBold)
         }
     }
 }

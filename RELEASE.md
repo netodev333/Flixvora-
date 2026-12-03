@@ -2,12 +2,15 @@
 
 ## Version source of truth
 
-The app version lives in `version.properties`:
+The app version lives in `version.properties` (current values shown here):
 
 ```
-versionName=11.5
-versionCode=64
+versionName=13.6
+versionCode=85
 ```
+
+> This snippet goes stale every release. When bumping, update the block above in
+> the same commit — or just read `version.properties`, which is authoritative.
 
 `app/build.gradle.kts` reads that file, so `BuildConfig.VERSION_NAME` (shown in
 the **Me** tab) and the GitHub release tag always match. Do not edit the version

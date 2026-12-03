@@ -35,6 +35,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.flixvora.core.MetaLine
 import com.flixvora.data.MediaTitle
@@ -42,6 +43,7 @@ import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
+import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
 
 /**
@@ -244,8 +246,7 @@ fun FlixBrowseScreen(
             containerColor = FlixColor.card,
         ) {
             Column(Modifier.padding(horizontal = FlixDimen.screenPadding).padding(bottom = FlixDimen.s8)) {
-                Text(
-                    "Sort",
+                Text(stringResource(R.string.sort),
                     color = FlixColor.textPrimary,
                     fontSize = FlixType.bodyMd,
                     fontWeight = FontWeight.Bold,
@@ -264,8 +265,7 @@ fun FlixBrowseScreen(
 
                 if (genres.isNotEmpty()) {
                     Spacer(Modifier.height(FlixDimen.s4))
-                    Text(
-                        "Genre",
+                    Text(stringResource(R.string.genre),
                         color = FlixColor.textPrimary,
                         fontSize = FlixType.bodyMd,
                         fontWeight = FontWeight.Bold,
@@ -293,8 +293,7 @@ fun FlixBrowseScreen(
 
                 if (years.isNotEmpty()) {
                     Spacer(Modifier.height(FlixDimen.s4))
-                    Text(
-                        "Year",
+                    Text(stringResource(R.string.year),
                         color = FlixColor.textPrimary,
                         fontSize = FlixType.bodyMd,
                         fontWeight = FontWeight.Bold,

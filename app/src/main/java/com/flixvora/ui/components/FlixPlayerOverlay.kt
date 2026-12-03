@@ -98,6 +98,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.res.stringResource
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -122,6 +123,7 @@ import com.flixvora.data.StreamSource
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
+import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -527,8 +529,7 @@ fun FlixPlayerOverlay(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(
-                            "AUDIO",
+                        Text(stringResource(R.string.audio),
                             color = accent.primary,
                             fontSize = FlixType.caption,
                             fontWeight = FontWeight.Bold,
@@ -595,7 +596,7 @@ fun FlixPlayerOverlay(
                             onClick = { player.seekTo((player.currentPosition - 15_000L).coerceAtLeast(0)) },
                             modifier = Modifier.semantics { contentDescription = "Rewind 15 seconds" },
                         ) {
-                            Text("-15s", color = Color.White, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.lbl_15s), color = Color.White, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
                         }
                         IconButton(
                             onClick = {
@@ -617,7 +618,7 @@ fun FlixPlayerOverlay(
                             onClick = { player.seekTo(player.currentPosition + 15_000L) },
                             modifier = Modifier.semantics { contentDescription = "Forward 15 seconds" },
                         ) {
-                            Text("+15s", color = Color.White, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.lbl_15s_2), color = Color.White, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
                         }
                         IconButton(
                             onClick = onPlayNextTrack,
@@ -654,8 +655,7 @@ fun FlixPlayerOverlay(
                             }) {
                                 Icon(Icons.Filled.Tv, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(
-                                    "Watch video",
+                                Text(stringResource(R.string.watch_video),
                                     color = accent.primary,
                                     fontSize = FlixType.caption,
                                     fontWeight = FontWeight.Bold,
@@ -665,8 +665,7 @@ fun FlixPlayerOverlay(
                         TextButton(onClick = onMinimizeToAudio) {
                             Icon(Icons.Filled.Headphones, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(
-                                "Background",
+                            Text(stringResource(R.string.background),
                                 color = accent.primary,
                                 fontSize = FlixType.caption,
                                 fontWeight = FontWeight.Bold,
@@ -750,7 +749,7 @@ fun FlixPlayerOverlay(
                     .background(Color.Black.copy(alpha = 0.6f))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
-                Text("2× speed", color = FlixColor.textPrimary, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.lbl_2_speed), color = FlixColor.textPrimary, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -763,7 +762,7 @@ fun FlixPlayerOverlay(
                     .padding(FlixDimen.s5),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Playback error", color = FlixColor.textPrimary, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.playback_error), color = FlixColor.textPrimary, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(FlixDimen.s2))
                 Text(message, color = FlixColor.textSecondary, fontSize = FlixType.bodySm)
                 Spacer(Modifier.height(FlixDimen.s3))
@@ -778,7 +777,7 @@ fun FlixPlayerOverlay(
                         containerColor = accent.primary,
                         contentColor = accent.onPrimary,
                     ),
-                ) { Text("Retry") }
+                ) { Text(stringResource(R.string.retry)) }
             }
         }
 
@@ -852,8 +851,7 @@ fun FlixPlayerOverlay(
                         Modifier.align(Alignment.Center),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            "Playing on TV",
+                        Text(stringResource(R.string.playing_on_tv),
                             color = FlixColor.textPrimary,
                             fontSize = FlixType.bodyMd,
                             fontWeight = FontWeight.Bold,
@@ -883,8 +881,7 @@ fun FlixPlayerOverlay(
                             }
                         }
                         Spacer(Modifier.height(FlixDimen.s3))
-                        Text(
-                            "Use the TV remote to seek. Stop casting to play on this phone.",
+                        Text(stringResource(R.string.use_the_tv_remote_to_seek_stop_casting_to_play_o),
                             color = FlixColor.textSecondary,
                             fontSize = FlixType.caption,
                         )
@@ -898,7 +895,7 @@ fun FlixPlayerOverlay(
                         player.seekTo((player.currentPosition - SEEK_STEP_MS).coerceAtLeast(0))
                         interactionTick++
                     }) {
-                        Text("-10", color = FlixColor.textPrimary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.lbl_10), color = FlixColor.textPrimary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                     }
                     CircleControl(size = 64.dp, filled = true, onClick = {
                         if (player.isPlaying) player.pause() else player.play()
@@ -915,7 +912,7 @@ fun FlixPlayerOverlay(
                         player.seekTo(player.currentPosition + SEEK_STEP_MS)
                         interactionTick++
                     }) {
-                        Text("+10", color = FlixColor.textPrimary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.lbl_10_2), color = FlixColor.textPrimary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -950,8 +947,7 @@ fun FlixPlayerOverlay(
                             )
                             Text(formatTime(durationMs), color = FlixColor.textSecondary, fontSize = FlixType.caption)
                         } else {
-                            Text(
-                                "LIVE",
+                            Text(stringResource(R.string.live),
                                 color = accent.primary,
                                 fontSize = FlixType.caption,
                                 fontWeight = FontWeight.Bold,
@@ -1042,7 +1038,7 @@ fun FlixPlayerOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.width(150.dp)) {
-                    Text("Up next", color = FlixColor.textTertiary, fontSize = FlixType.micro)
+                    Text(stringResource(R.string.up_next), color = FlixColor.textTertiary, fontSize = FlixType.micro)
                     Text(
                         nextEpisode?.second?.title ?: "",
                         color = FlixColor.textPrimary,
@@ -1076,7 +1072,7 @@ fun FlixPlayerOverlay(
                             containerColor = accent.primary,
                             contentColor = accent.onPrimary,
                         ),
-                    ) { Text("Play", fontSize = FlixType.caption, fontWeight = FontWeight.Bold) }
+                    ) { Text(stringResource(R.string.play), fontSize = FlixType.caption, fontWeight = FontWeight.Bold) }
                 }
             }
         }
@@ -1121,7 +1117,7 @@ fun FlixPlayerOverlay(
                 TextButton(onClick = {
                     player.seekTo(0)
                     showResumeNotice = false
-                }) { Text("Start over", color = accent.primary, fontWeight = FontWeight.Bold) }
+                }) { Text(stringResource(R.string.start_over), color = accent.primary, fontWeight = FontWeight.Bold) }
             }
         }
         }
@@ -1187,7 +1183,7 @@ fun FlixPlayerOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Subtitles", color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
+                            Text(stringResource(R.string.subtitles), color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
                             Text(
                                 when {
                                     !subtitlesOn -> "Off"
@@ -1211,15 +1207,13 @@ fun FlixPlayerOverlay(
                         )
                     }
                     if (!session.subtitleUrl.isNullOrBlank() && textTracks.none { it.label == "External" }) {
-                        Text(
-                            "External subtitle track loaded from this source",
+                        Text(stringResource(R.string.external_subtitle_track_loaded_from_this_source),
                             color = FlixColor.textTertiary,
                             fontSize = FlixType.micro,
                         )
                     }
                     if (textTracks.isEmpty()) {
-                        Text(
-                            "This stream has no embedded subtitle tracks",
+                        Text(stringResource(R.string.this_stream_has_no_embedded_subtitle_tracks),
                             color = FlixColor.textSecondary,
                             fontSize = FlixType.bodySm,
                             modifier = Modifier.padding(vertical = FlixDimen.s2),
@@ -1244,7 +1238,7 @@ fun FlixPlayerOverlay(
                 }
                 SheetTab.QUALITY -> Column(Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding)) {
                     if (sources.isEmpty()) {
-                        Text("Quality list unavailable for this stream", color = FlixColor.textSecondary, fontSize = FlixType.bodySm)
+                        Text(stringResource(R.string.quality_list_unavailable_for_this_stream), color = FlixColor.textSecondary, fontSize = FlixType.bodySm)
                         Spacer(Modifier.height(FlixDimen.s6))
                     } else {
                         sources.forEach { source ->
@@ -1303,7 +1297,7 @@ fun FlixPlayerOverlay(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             )
                             Spacer(Modifier.weight(1f))
-                            if (selected) Text("Current", color = accent.primary, fontSize = FlixType.micro)
+                            if (selected) Text(stringResource(R.string.current), color = accent.primary, fontSize = FlixType.micro)
                         }
                     }
                     Spacer(Modifier.height(FlixDimen.s4))
@@ -1379,8 +1373,7 @@ private fun EpisodesSheet(
     val accent = LocalAccentTheme.current
     val seasons = title?.seasons.orEmpty()
     if (seasons.isEmpty()) {
-        Text(
-            "No episode list for this title",
+        Text(stringResource(R.string.no_episode_list_for_this_title),
             color = FlixColor.textSecondary,
             fontSize = FlixType.bodySm,
             modifier = Modifier.padding(horizontal = FlixDimen.screenPadding),

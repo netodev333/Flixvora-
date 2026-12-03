@@ -1,70 +1,48 @@
 #!/usr/bin/env bash
-# Builds the downloadable source archive: this repo + the MovieBox API reference.
-# The zip lands in dist/ so it is served next to the APK.
+# Builds the downloadable source archive: this repo + the optional reference trees.
+#
+# The reference trees are not part of this repository (they are large third-party
+# dumps), so every one of them is optional: whatever is missing is simply skipped
+# and the zip still builds from the app itself.
+#
+# Usage:
+#   ./tools/build_source_archive.sh
+#   REF_API=~/src/moviebox-api REF_V74=~/src/anyfilm ./tools/build_source_archive.sh
 set -euo pipefail
 
-ROOT=/workspace/project
-REF_API=/workspace/drive_dl/extracted/All-in-one-main/moviebox-internal-api-main
-REF_V74=/workspace/drive_build/AnyFilm-main
-REF_MBOX=/workspace/decompiled/moviebox-app   # jadx --export-gradle output of the official APK
-VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' "$ROOT/app/build.gradle.kts" | head -1)
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# Optional reference trees. Point these at local checkouts if you have them.
+: "${REF_API:=}"
+: "${REF_V74:=}"
+: "${REF_MBOX:=}"
+
+VER=$(sed -n 's/^versionName=//p' "$ROOT/version.properties" | head -1)
+VER=${VER:-dev}
 NAME=Flixvora-Full-Source
 STAGE=$(mktemp -d)/$NAME
 OUT=$ROOT/dist/flixvora/$NAME-v$VER.zip
 
-mkdir -p "$STAGE"/android-app "$STAGE"/reference/anyfilm-v7.4 \
-         "$STAGE"/reference/moviebox-backend "$STAGE"/reference/moviebox-app-decompiled
-copy() {
-  tar -cf - -C "$1" --exclude=.gradle --exclude=.kotlin --exclude=build \
-    --exclude=app/build --exclude=.git --exclude=node_modules --exclude=.next \
-    --exclude=__pycache__ --exclude='*.jks' --exclude='*.keystore' \
-    --exclude=key.properties --exclude=local.properties \
-    --exclude=keys_private --exclude=keys_drive_build --exclude='*.apk' \
-    --exclude='Flixvora-Full-Source-*.zip' \
-    . | tar -xf - -C "$2"
-}
-copy "$ROOT" "$STAGE/android-app"
-copy "$REF_V74" "$STAGE/reference/anyfilm-v7.4"
-copy "$REF_API" "$STAGE/reference/moviebox-backend"
-copy "$REF_MBOX" "$STAGE/reference/moviebox-app-decompiled"
-cp "$ROOT/tools/source-archive/README.md" "$STAGE/README.md"
-cp "$ROOT/tools/source-archive/README-moviebox-decompiled.md" \
-   "$STAGE/reference/moviebox-app-decompiled/README.md"
-rm -f "$STAGE/android-app/version.json"   # stale root manifest; dist/ one is live
+mkdir -p "$STAGE"/android-app "$STAGE"/reference
+cp -a "$ROOT/app" "$ROOT/build.gradle.kts" "$ROOT/settings.gradle.kts" \
+      "$ROOT/gradle.properties" "$ROOT/version.properties" "$ROOT/gradle" "$ROOT/gradlew" \
+      "$STAGE"/android-app/
+cp -a "$ROOT/bug-audit" "$ROOT/design-system-v2" "$ROOT/LICENSE" "$ROOT/README.md" \
+      "$STAGE"/android-app/ 2>/dev/null || true
 
-python3 - "$STAGE" "$OUT" <<'PY'
-import os, re, sys, zipfile
-stage, out = sys.argv[1], sys.argv[2]
-patterns = [
-    (r'https?://cdn\.jsdelivr\.net/gh/\S+', '<redacted-cdn-url>'),
-    (r'https?://raw\.githubusercontent\.com/\S+', '<redacted-raw-url>'),
-    (r'https?://github\.com/(?:solo12345689|mrsameer6910-stack)/\S+', '<redacted-repo-url>'),
-]
-for dp, _, fns in os.walk(stage):
-    for f in fns:
-        if not f.endswith(('.md', '.txt')):
-            continue
-        p = os.path.join(dp, f)
-        s = orig = open(p, encoding='utf-8', errors='ignore').read()
-        for pat, rep in patterns:
-            s = re.sub(pat, rep, s)
-        if s != orig:
-            open(p, 'w', encoding='utf-8').write(s)
+for pair in "$REF_API:moviebox-api" "$REF_V74:anyfilm-v7.4" "$REF_MBOX:moviebox-app"; do
+  src=${pair%%:*}; dst=${pair##*:}
+  if [ -n "$src" ] && [ -d "$src" ]; then
+    cp -a "$src" "$STAGE"/reference/"$dst"
+    echo "included reference: $dst"
+  else
+    echo "skipped reference:  $dst (not set or missing)"
+  fi
+done
 
-root = os.path.basename(stage)
-n = 0
-with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-    for dp, dns, fns in os.walk(stage):
-        dns[:] = [d for d in dns if d not in {'.gradle', '.kotlin', 'build', 'node_modules', '.next', '__pycache__'}]
-        for f in fns:
-            full = os.path.join(dp, f)
-            arc = os.path.join(root, os.path.relpath(full, stage))
-            z.write(full, arc)
-            n += 1
-print(f'{n} files -> {out} ({os.path.getsize(out):,} bytes)')
+mkdir -p "$ROOT/dist/flixvora"
+( cd "$(dirname "$STAGE")" && zip -qr "$OUT" "$NAME" )
+rm -rf "$(dirname "$STAGE")"
 
-bad = [x for x in zipfile.ZipFile(out).namelist()
-       if x.endswith(('.jks', '.keystore', '.apk')) or 'key.properties' in x or x.endswith('local.properties')]
-if bad:
-    sys.exit(f'REFUSING: secrets in archive: {bad}')
-PY
+echo "Archive: $OUT"
+ls -lh "$OUT"

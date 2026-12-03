@@ -19,7 +19,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.res.stringResource
 import com.flixvora.data.MediaTitle
+import com.flixvora.R
 import com.flixvora.ui.theme.*
 
 @Composable
@@ -43,8 +45,8 @@ fun PinLockDialog(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(Icons.Default.Lock, contentDescription = null, tint = accent.primary, modifier = Modifier.size(28.dp))
-            Text("Unlock Adult (18+) Profile", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text("Enter 4-digit Parental PIN (default: 1234)", color = TextSecondary, fontSize = 12.sp)
+            Text(stringResource(R.string.unlock_adult_18_profile), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.enter_4_digit_parental_pin_default_1234), color = TextSecondary, fontSize = 12.sp)
             OutlinedTextField(
                 value = pin,
                 onValueChange = { if (it.length <= 4) { pin = it.filter(Char::isDigit); error = false } },
@@ -54,18 +56,18 @@ fun PinLockDialog(
                 isError = error
             )
             if (error) {
-                Text("Incorrect PIN. Try 1234.", color = LiveCrimson, fontSize = 11.sp)
+                Text(stringResource(R.string.incorrect_pin_try_1234), color = LiveCrimson, fontSize = 11.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text("Cancel", color = TextSecondary)
+                    Text(stringResource(R.string.cancel), color = TextSecondary)
                 }
                 Button(
                     onClick = { if (!onVerify(pin)) error = true },
                     colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Unlock", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.unlock), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -89,19 +91,19 @@ fun WatchPartyDialog(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Watch Party Room · FX-8492", color = accent.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.watch_party_room_fx_8492), color = accent.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text("Sync playback of \"${title.title}\" with friends.", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("Subtitles & playback timestamps sync automatically across participants.", color = TextSecondary, fontSize = 12.sp)
+            Text(stringResource(R.string.subtitles_playback_timestamps_sync_automatically), color = TextSecondary, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text("Close", color = TextSecondary)
+                    Text(stringResource(R.string.close), color = TextSecondary)
                 }
                 Button(
                     onClick = onStartWatchParty,
                     colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Start Sync", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.start_sync), fontWeight = FontWeight.Bold)
                 }
             }
         }

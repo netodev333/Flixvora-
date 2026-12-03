@@ -60,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.flixvora.data.DownloadStatus
 import com.flixvora.data.DownloadTask
@@ -69,6 +70,7 @@ import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.core.ByteSize
+import com.flixvora.R
 import com.flixvora.core.TextPlural
 
 private const val STORAGE_BUDGET_MB = 8192
@@ -113,10 +115,9 @@ fun FlixDownloadsScreen(
     if (confirmClearAll) {
         AlertDialog(
             onDismissRequest = { confirmClearAll = false },
-            title = { Text("Delete all downloads?", color = FlixColor.textPrimary) },
+            title = { Text(stringResource(R.string.delete_all_downloads), color = FlixColor.textPrimary) },
             text = {
-                Text(
-                    "Every downloaded file is deleted from this device. This cannot be undone.",
+                Text(stringResource(R.string.every_downloaded_file_is_deleted_from_this_devic),
                     color = FlixColor.textSecondary,
                     fontSize = FlixType.bodySm
                 )
@@ -125,10 +126,10 @@ fun FlixDownloadsScreen(
                 TextButton(onClick = {
                     confirmClearAll = false
                     onClearAll()
-                }) { Text("Delete", color = FlixColor.error, fontWeight = FontWeight.Bold) }
+                }) { Text(stringResource(R.string.delete), color = FlixColor.error, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClearAll = false }) { Text("Cancel", color = FlixColor.textSecondary) }
+                TextButton(onClick = { confirmClearAll = false }) { Text(stringResource(R.string.cancel), color = FlixColor.textSecondary) }
             },
             containerColor = FlixColor.card
         )
@@ -160,20 +161,19 @@ fun FlixDownloadsScreen(
                         }
                         selected = emptySet()
                     }) {
-                        Text("Pause", color = FlixColor.textSecondary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.pause), color = FlixColor.textSecondary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                     }
                     TextButton(onClick = {
                         selected.forEach { onRemoveTask(it) }
                         selected = emptySet()
                     }) {
-                        Text("Delete", color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.delete), color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                     }
                     IconButton(onClick = { selected = emptySet() }) {
                         Icon(Icons.Filled.Close, contentDescription = "Cancel selection", tint = FlixColor.textSecondary)
                     }
                 } else {
-                    Text(
-                        "Downloads",
+                    Text(stringResource(R.string.downloads),
                         color = FlixColor.textPrimary,
                         fontSize = FlixType.titleLg,
                         fontWeight = FontWeight.ExtraBold,
@@ -207,8 +207,7 @@ fun FlixDownloadsScreen(
                         .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s4),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Storage",
+                        Text(stringResource(R.string.storage),
                             color = FlixColor.textPrimary,
                             fontSize = FlixType.bodyMd,
                             fontWeight = FontWeight.SemiBold,
@@ -229,8 +228,7 @@ fun FlixDownloadsScreen(
                     )
                     if (usedFraction > 0.9f) {
                         Spacer(Modifier.height(FlixDimen.s1))
-                        Text(
-                            "Storage almost full — delete a few titles",
+                        Text(stringResource(R.string.storage_almost_full_delete_a_few_titles),
                             color = FlixColor.warning,
                             fontSize = FlixType.caption,
                         )
@@ -273,7 +271,7 @@ fun FlixDownloadsScreen(
                             containerColor = accent.primary,
                             contentColor = accent.onPrimary,
                         ),
-                    ) { Text("Browse catalogue", fontWeight = FontWeight.Bold) }
+                    ) { Text(stringResource(R.string.browse_catalogue), fontWeight = FontWeight.Bold) }
                 }
             }
         } else {
@@ -354,7 +352,7 @@ fun FlixDownloadsScreen(
                     )
                     if (!selectionMode) {
                         TextButton(onClick = { confirmClearAll = true }) {
-                            Text("Delete all", color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.delete_all), color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

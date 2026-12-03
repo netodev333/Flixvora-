@@ -36,12 +36,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.flixvora.data.model.Promotion
 import com.flixvora.data.model.VipStatus
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixType
+import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
 
 /**
@@ -128,7 +130,7 @@ fun FlixOffersScreen(
                 ) {
                     CircularProgressIndicator(color = accent.primary, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.height(FlixDimen.s2))
-                    Text("Loading offers…", color = FlixColor.textTertiary, fontSize = FlixType.caption)
+                    Text(stringResource(R.string.loading_offers), color = FlixColor.textTertiary, fontSize = FlixType.caption)
                 }
             }
 
@@ -150,8 +152,7 @@ fun FlixOffersScreen(
                         fontSize = FlixType.bodySm,
                     )
                     Spacer(Modifier.height(FlixDimen.s3))
-                    Text(
-                        "Retry",
+                    Text(stringResource(R.string.retry),
                         color = accent.onPrimary,
                         fontSize = FlixType.bodySm,
                         fontWeight = FontWeight.SemiBold,
@@ -237,8 +238,7 @@ fun FlixOffersScreen(
                     }
                     if (open) {
                         Spacer(Modifier.height(FlixDimen.s2))
-                        Text(
-                            "Published plan detail. Checkout is not part of this build, so nothing is charged here.",
+                        Text(stringResource(R.string.published_plan_detail_checkout_is_not_part_of_th),
                             color = FlixColor.textSecondary,
                             fontSize = FlixType.bodySm,
                         )
@@ -259,8 +259,7 @@ fun FlixOffersScreen(
 
         if (promotions.isNotEmpty() && isLoading) {
             item("refreshing") {
-                Text(
-                    "Refreshing offers…",
+                Text(stringResource(R.string.refreshing_offers),
                     color = FlixColor.textTertiary,
                     fontSize = FlixType.micro,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(FlixDimen.s2),

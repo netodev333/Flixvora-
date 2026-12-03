@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
@@ -44,6 +45,7 @@ import com.flixvora.ui.design.FlixPosterCard
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
+import com.flixvora.R
 import com.flixvora.core.TextPlural
 
 @Composable
@@ -68,8 +70,7 @@ fun FlixWatchlistScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    "My list",
+                Text(stringResource(R.string.my_list),
                     color = FlixColor.textPrimary,
                     fontSize = FlixType.titleLg,
                     fontWeight = FontWeight.ExtraBold,
@@ -82,7 +83,7 @@ fun FlixWatchlistScreen(
             }
             if (saved.isNotEmpty()) {
                 TextButton(onClick = onClearAll) {
-                    Text("Clear", color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.clear), color = FlixColor.error, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                 }
             }
             IconButton(onClick = { gridView = !gridView }) {
@@ -100,15 +101,13 @@ fun FlixWatchlistScreen(
                 Modifier.fillMaxWidth().padding(FlixDimen.s8),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    "Your list is empty",
+                Text(stringResource(R.string.your_list_is_empty),
                     color = FlixColor.textPrimary,
                     fontSize = FlixType.titleSm,
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(FlixDimen.s2))
-                Text(
-                    "Save titles with the My list button on any detail page.",
+                Text(stringResource(R.string.save_titles_with_the_my_list_button_on_any_detai),
                     color = FlixColor.textSecondary,
                     fontSize = FlixType.bodySm,
                 )
@@ -120,7 +119,7 @@ fun FlixWatchlistScreen(
                         containerColor = accent.primary,
                         contentColor = accent.onPrimary,
                     ),
-                ) { Text("Browse catalogue", fontWeight = FontWeight.Bold) }
+                ) { Text(stringResource(R.string.browse_catalogue), fontWeight = FontWeight.Bold) }
             }
             return@Column
         }
@@ -161,7 +160,7 @@ fun FlixWatchlistScreen(
                             onClick = { onOpenDetail(item) },
                         )
                         TextButton(onClick = { onRemoveWatchlist(item.id) }) {
-                            Text("Remove", color = FlixColor.textTertiary, fontSize = FlixType.caption)
+                            Text(stringResource(R.string.remove), color = FlixColor.textTertiary, fontSize = FlixType.caption)
                         }
                     }
                 }

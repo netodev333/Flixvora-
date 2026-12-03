@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
@@ -60,6 +61,7 @@ import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.core.TextPlural
+import com.flixvora.R
 import com.flixvora.core.ContinueWatchingOrder
 
 private val HOME_CATEGORIES = listOf("Trending", "Movies", "TV Shows", "Anime", "Asian")
@@ -80,8 +82,7 @@ private fun FlixOfflineBanner() {
             modifier = Modifier.size(16.dp),
         )
         Spacer(Modifier.width(FlixDimen.s2))
-        Text(
-            "You're offline — showing saved results",
+        Text(stringResource(R.string.you_re_offline_showing_saved_results),
             color = FlixColor.textSecondary,
             fontSize = FlixType.caption,
         )

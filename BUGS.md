@@ -1,5 +1,12 @@
 # Flixvora — Bug Audit (v9.1 / versionCode 40)
 
+> **ARCHIVED — historical only.** This file describes the v9.1 tree. The app has
+> since been rebuilt (v12 → v13.6) and the tree it audits no longer exists. Do not
+> use it as a status board: several "Fixed" rows refer to files that were deleted.
+>
+> Current bug history lives in `bug-audit/` (FLX-001 … FLX-050). Findings that are
+> still open after that sweep are tracked in `BUG_AUDIT_v13.md`.
+
 Audit performed against the live official API (tabId catalogue dump) and a full read of
 `ui/`, `data/repository/`, `data/network/`, `data/model/`, `data/preferences/`.
 

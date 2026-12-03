@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -56,6 +57,7 @@ import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
+import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -246,8 +248,7 @@ fun FlixShortsScreen(
                                     tint = accent.onPrimary,
                                     modifier = Modifier.size(15.dp),
                                 )
-                                Text(
-                                    "Watch the title",
+                                Text(stringResource(R.string.watch_the_title),
                                     color = accent.onPrimary,
                                     fontSize = FlixType.micro,
                                     fontWeight = FontWeight.Bold,
@@ -328,8 +329,7 @@ fun FlixShortsScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "Shorts",
+            Text(stringResource(R.string.shorts),
                 color = Color.White,
                 fontSize = FlixType.titleSm,
                 fontWeight = FontWeight.ExtraBold,
@@ -337,7 +337,7 @@ fun FlixShortsScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search clips", color = Color.White.copy(alpha = 0.6f), fontSize = FlixType.caption) },
+                placeholder = { Text(stringResource(R.string.search_clips), color = Color.White.copy(alpha = 0.6f), fontSize = FlixType.caption) },
                 singleLine = true,
                 modifier = Modifier
                     .weight(1f)
@@ -371,8 +371,7 @@ fun FlixShortsScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     if (list.isEmpty()) {
-                        Text(
-                            "No comments on this clip's title yet.",
+                        Text(stringResource(R.string.no_comments_on_this_clip_s_title_yet),
                             color = FlixColor.textSecondary,
                             fontSize = FlixType.bodySm,
                         )
@@ -405,7 +404,7 @@ fun FlixShortsScreen(
                         OutlinedTextField(
                             value = commentDraft,
                             onValueChange = { commentDraft = it },
-                            placeholder = { Text("Add a comment", color = FlixColor.textTertiary) },
+                            placeholder = { Text(stringResource(R.string.add_a_comment), color = FlixColor.textTertiary) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -418,7 +417,7 @@ fun FlixShortsScreen(
                                 }
                             },
                             enabled = commentDraft.isNotBlank(),
-                        ) { Text("Send") }
+                        ) { Text(stringResource(R.string.send)) }
                     }
                 }
             }

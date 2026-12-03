@@ -46,6 +46,10 @@ object OpenSubtitlesHelper {
         language: String = "en"
     ): SubtitleResult? {
         if (title.isBlank()) return null
+        // No credential is compiled in any more (see app/build.gradle.kts). Without a
+        // key OpenSubtitles answers 401, so skip the two round trips entirely and let
+        // the caller fall back to the CDN subtitle tracks.
+        if (API_KEY.isBlank()) return null
 
         // Clean up title: strip non-alphanumeric noise, (Hindi Dub), brackets, etc.
         val cleanedTitle = title

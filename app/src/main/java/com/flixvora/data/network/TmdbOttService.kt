@@ -165,11 +165,16 @@ object TmdbOttService {
     }
 
     private fun queryTmdb(endpoint: String, params: String): List<MovieSubject> {
-        val url1 = "https://api.themoviedb.org/3/$endpoint?api_key=$API_KEY_1&$params"
-        var json = makeRequest(url1)
-        if (json == null) {
-            val url2 = "https://api.themoviedb.org/3/$endpoint?api_key=$API_KEY_2&$params"
-            json = makeRequest(url2)
+        // Keys live on the build machine only (see app/build.gradle.kts); when the
+        // build was made without them this service degrades to an empty list instead
+        // of sending a request with an empty api_key.
+        if (API_KEY_1.isBlank() && API_KEY_2.isBlank()) return emptyList()
+        var json: String? = null
+        if (API_KEY_1.isNotBlank()) {
+            json = makeRequest("https://api.themoviedb.org/3/$endpoint?api_key=$API_KEY_1&$params")
+        }
+        if (json == null && API_KEY_2.isNotBlank()) {
+            json = makeRequest("https://api.themoviedb.org/3/$endpoint?api_key=$API_KEY_2&$params")
         }
         if (json == null) return emptyList()
 

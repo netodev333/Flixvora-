@@ -27,11 +27,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.flixvora.data.DiagnosticRow
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixType
+import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
 
 /**
@@ -80,8 +82,7 @@ fun FlixDiagnosticsScreen(
                 if (running) {
                     CircularProgressIndicator(color = accent.primary, modifier = Modifier.size(18.dp))
                 } else {
-                    Text(
-                        "Run",
+                    Text(stringResource(R.string.run),
                         color = accent.onPrimary,
                         fontSize = FlixType.bodySm,
                         fontWeight = FontWeight.SemiBold,
@@ -133,8 +134,7 @@ fun FlixDiagnosticsScreen(
 
         if (rows.isEmpty() && !running) {
             item("hint") {
-                Text(
-                    "Tap Run to probe the proxy, catalogue, category tabs, search, live TV and VIP routes.",
+                Text(stringResource(R.string.tap_run_to_probe_the_proxy_catalogue_category_ta),
                     color = FlixColor.textTertiary,
                     fontSize = FlixType.caption,
                     modifier = Modifier.padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3),

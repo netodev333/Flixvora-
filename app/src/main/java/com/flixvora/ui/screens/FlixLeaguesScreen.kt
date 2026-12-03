@@ -36,12 +36,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.flixvora.data.model.SportMatch
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
+import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
 
 /** League/season browser over the live match feed (stands in for a standings table
@@ -75,8 +77,7 @@ fun FlixLeaguesScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = FlixColor.textPrimary)
             }
-            Text(
-                "Leagues",
+            Text(stringResource(R.string.leagues),
                 color = FlixColor.textPrimary,
                 fontSize = FlixType.titleMd,
                 fontWeight = FontWeight.ExtraBold,
