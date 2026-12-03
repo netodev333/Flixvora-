@@ -461,7 +461,7 @@ fun rewriteTrendingJson(jsonStr: String): String {
 }
 
 fun rewriteStreamJson(jsonStr: String): String {
-    val moshi = com.squareup.Moshi.Moshi.Builder().build()
+    val moshi = Moshi.Builder().build()
     val mapAdapter = moshi.adapter(Map::class.java)
     val top = mapAdapter.fromJson(jsonStr) as? Map<String, Any?> ?: return jsonStr
 
