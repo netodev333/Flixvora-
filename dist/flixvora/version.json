@@ -1,9 +1,9 @@
 {
-  "versionName": "13.8",
-  "versionCode": 87,
+  "versionName": "13.9",
+  "versionCode": 88,
   "forceUpdate": false,
-  "changelog": "v13.8: player and download fixes. Seeking no longer drops the picture (the audio-only surface used to take over when ExoPlayer re-read the track list); a chosen quality is now really decoded, because the adaptive selector is pinned to the picked tier; downloads land at the tier asked for instead of the first ladder entry; the download sheet offers audio language, a subtitle toggle with its language, and for series a season picker with all-episodes download; downloaded subtitles are saved next to the file and shown on offline playback.",
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v13.8/Flixvora.apk",
-  "sha256": "a8c2f36785e5bbcb618b354fc78b2f5a873a9a6e5bb0ea623367a41a49d58f13",
-  "sizeBytes": 7192251
+  "changelog": "v13.9: download sheet offers every format. The play-info answer states one stream with a resolution ladder (480,720,1080) and a byte size; the app read neither, so only one quality ever appeared. Formats, sizes and episodes now come from that ladder: each format shows what it costs, the size next to every episode follows the format you pick, audio language is always selectable, and episodes have checkboxes with a select-all so you download only what you want.",
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v13.9/Flixvora.apk",
+  "sha256": "bbe87d51fbd9365e5218c9aff982c6ae89271198c966dc84dc4d978101d4f471",
+  "sizeBytes": 7209991
 }
