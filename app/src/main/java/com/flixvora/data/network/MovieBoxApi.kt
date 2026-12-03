@@ -252,7 +252,11 @@ class MovieBoxSignatureInterceptor(private val prefs: PreferencesManager) : Inte
                                 flattenCategoryJson(rawJson)
                             } else if (path.contains("trending")) {
                                 rewriteTrendingJson(rawJson)
-                            } else if (path.contains("stream")) {
+                            } else if (path.contains("stream") || path.contains("play-info")) {
+                                // `play-info` answers the same single-stream shape as `stream`, but the
+                                // path never contains the word "stream" — that branch was unreachable
+                                // and every play-info response reached Moshi raw, which is why the
+                                // download sheet only ever saw one format.
                                 rewriteStreamJson(rawJson)
                             } else if (path.endsWith("search") || path.contains("/search")) {
                                 rewriteSearchJson(rawJson)
@@ -456,14 +460,22 @@ fun rewriteTrendingJson(jsonStr: String): String {
 }
 
 fun rewriteStreamJson(jsonStr: String): String {
-    val moshi = com.squareup.moshi.Moshi.Builder().build()
+    val moshi = com.squareup.Moshi.Moshi.Builder().build()
     val mapAdapter = moshi.adapter(Map::class.java)
-    val parsed = mapAdapter.fromJson(jsonStr) as? Map<String, Any?> ?: return jsonStr
-    
+    val top = mapAdapter.fromJson(jsonStr) as? Map<String, Any?> ?: return jsonStr
+
+    // Two shapes reach this function:
+    //  * the in-app proxy's own flat `{url, cookie, resolutions, streamList}`, and
+    //  * the real upstream `{code, data:{streams:[…], displayResolutions}}`.
+    // Reading only the flat one meant the nested catalogue answer was passed through untouched, so
+    // the app never saw `resolutions` and the download sheet offered a single format.
+    @Suppress("UNCHECKED_CAST")
+    val parsed: Map<String, Any?> = (top["data"] as? Map<String, Any?>) ?: top
+
     val url = parsed["url"] as? String ?: ""
     val cookie = parsed["cookie"] as? String ?: ""
-    val resolutions = parsed["resolutions"] as? String ?: ""
-    
+    val resolutions = (parsed["resolutions"] ?: parsed["displayResolutions"]) as? String ?: ""
+
     val streamList = mutableListOf<Map<String, Any?>>()
     val serverStreamList = (parsed["streamList"] ?: parsed["streams"]) as? List<Map<String, Any?>>
     
@@ -500,8 +512,11 @@ fun rewriteStreamJson(jsonStr: String): String {
             streamList.add(mapOf(
                 "quality" to "${res}p",
                 "url" to sUrl,
-                "size" to (matching?.get("size")?.toString() ?: "${res}p HD"),
-                "cookie" to sCookie
+                "size" to (matching?.get("size")?.toString() ?: ""),
+                "cookie" to sCookie,
+                // Every row still carries the full ladder: the download sheet needs it to offer the
+                // other formats when this row's own master cannot be probed.
+                "resolutions" to allRes.joinToString(",")
             ))
         }
     } else if (!serverStreamList.isNullOrEmpty()) {

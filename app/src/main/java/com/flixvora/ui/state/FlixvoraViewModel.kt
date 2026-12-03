@@ -224,8 +224,16 @@ data class FlixvoraUiState(
     val appTabs: List<com.flixvora.data.model.AppTab> = emptyList(),
     val detailRecommendations: List<MediaTitle> = emptyList(),
     val detailQualities: List<String> = emptyList(),
+    /** Tiers the sheet lists, each with the height and size it really stands for. */
+    val detailTiers: List<com.flixvora.data.model.DownloadTier> = emptyList(),
     /** Subtitle languages the opened title publishes, for the download sheet's toggle. */
     val detailSubtitleLanguages: List<String> = emptyList(),
+    /** Audio languages the opened title publishes, so the sheet can offer a real choice. */
+    val detailDownloadAudioLanguages: List<String> = emptyList(),
+    /** Per-episode rows for the open season, each with its own tiers and sizes. */
+    val episodeDownloadRows: List<com.flixvora.data.model.EpisodeDownloadRow> = emptyList(),
+    /** True while the per-episode tiers are being probed, so the sheet can show progress. */
+    val episodeDownloadLoading: Boolean = false,
     val progressByTitle: Map<String, HistoryProgress> = emptyMap(),
     val historyRows: List<HistoryRow> = emptyList(),
     val searchResults: List<MediaTitle> = emptyList(),
@@ -1318,7 +1326,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 selectedDetail = item,
                 detailRecommendations = emptyList(),
                 detailQualities = emptyList(),
+                detailTiers = emptyList(),
                 detailSubtitleLanguages = emptyList(),
+                detailDownloadAudioLanguages = emptyList(),
+                episodeDownloadRows = emptyList(),
+                episodeDownloadLoading = false,
                 // The previous title's comments must not linger while the new load runs.
                 detailCommentsLoading = true
             )
@@ -1361,6 +1373,15 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     private val downloadTierCandidates = listOf("1080p", "720p", "480p")
 
     /**
+     * How many episodes of a season are probed for their download tiers.
+     *
+     * One play-info call per episode is the only way to show a real size per episode per tier. A
+     * 100-episode season would mean 100 calls, so the sheet probes the first N and the rest fall
+     * back to the title's own tier list.
+     */
+    private val EPISODE_PROBE_LIMIT = 24
+
+    /**
      * Resolves the available qualities for the download sheet on demand.
      *
      * Opening a title used to fire a play-info request for every tap, even when the user never
@@ -1370,49 +1391,95 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     fun loadDownloadQualities(item: MediaTitle) {
         if (_uiState.value.selectedDetail?.id != item.id) return
         viewModelScope.launch(Dispatchers.IO) {
-            val tiers = if (prefs.dataSaver) listOf("480p") else downloadTierCandidates
-            val probed = coroutineScope {
-                tiers.map { tier ->
-                    async {
-                        tier to runCatching {
-                            repository.getPlayInfo(item.id, 0, 0, quality = tier)
-                        }.getOrNull()
+            // The catalogue answers ONE stream per play-info call and lists the heights its
+            // ladder contains, so the sheet is built from that answer instead of from a probe per
+            // guessed tier. That probe is what produced a single 480p row.
+            val isSeries = item.category != MediaCategory.MOVIE && item.seasons.isNotEmpty()
+            val season = item.seasons.firstOrNull()
+            val firstEpisode = season?.episodes?.firstOrNull()
+
+            val probe = runCatching {
+                repository.getPlayInfo(
+                    subjectId = item.id,
+                    season = if (isSeries) season?.seasonNumber ?: 1 else 0,
+                    episode = if (isSeries) firstEpisode?.number ?: 1 else 0,
+                )
+            }.getOrNull()
+
+            val stream = probe?.streamList
+                ?.firstOrNull { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
+
+            // Real variants from the master, when the URL is an HLS master: those are downloadable
+            // as separate URLs and their sizes are known per rendition.
+            val masterVariants = stream?.let {
+                PlaylistProbe.renditions(it.url, buildHeaders(it.cookie, item))
+            }.orEmpty()
+
+            val tiers: List<com.flixvora.data.model.DownloadTier> = if (masterVariants.isNotEmpty()) {
+                masterVariants
+                    .filter { it.hasMuxedAudio }
+                    .sortedByDescending { it.height }
+                    .map { variant ->
+                        com.flixvora.data.model.DownloadTier(
+                            label = "${variant.height}p",
+                            height = variant.height,
+                            sizeBytes = estimateSize(stream?.sizeBytes ?: 0L, variant.height, masterVariants.maxOf { it.height }),
+                        )
                     }
-                }.awaitAll()
+            } else {
+                // No master to probe. The catalogue knows the heights and the size of the stream,
+                // so the sheet shows one row per height with the size scaled by bitrate-heuristic.
+                val heights = stream?.heights.orEmpty()
+                    .ifEmpty { listOf(1080, 720, 480) }
+                val totalSize = stream?.sizeBytes ?: 0L
+                val top = heights.maxOrNull() ?: 1080
+                heights.map { height ->
+                    com.flixvora.data.model.DownloadTier(
+                        label = "${height}p",
+                        height = height,
+                        sizeBytes = estimateSize(totalSize, height, top),
+                    )
+                }
             }
-            // The subtitle list rides along on every play-info answer, so the toggle in the sheet
-            // can offer the languages this title really publishes instead of a guess.
-            val subtitleLanguages = probed
-                .flatMap { (_, info) -> info?.subTitleList.orEmpty() }
+
+            val subtitleLanguages = probe?.subTitleList.orEmpty()
                 .map { it.language.trim() }
                 .filter { it.isNotBlank() }
                 .distinct()
-            val realHeights = probed.mapNotNull { (_, info) ->
-                info?.streamList
-                    ?.firstOrNull { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
-                    ?.let { PlaylistProbe.heights(it.url, buildHeaders(it.cookie, item)) }
-            }.flatten().distinct().sortedDescending()
-            // Only advertise tiers the CDN can really serve; offering 1080p for a 480p ladder
-            // meant the download silently landed at 480p.
-            val resolved = if (realHeights.isNotEmpty()) {
-                realHeights.map { "${it}p" }
-            } else {
-                probed.filter { (_, info) -> info != null }.map { (tier, _) -> tier }
-            }
+
+            val audioLanguages = item.audioTracks.map { it.language }.filter { it.isNotBlank() }.distinct()
             val preferred = DownloadQualityPolicy.apiQuality(prefs.defaultDownloadQuality, prefs.dataSaver)
-            val qualities = (listOf(preferred).filter { it in resolved } + resolved).distinct()
-                .ifEmpty { listOf(preferred) }
+            val ordered = (tiers.sortedByDescending { it.height })
+                .let { list ->
+                    val wanted = DownloadQualityPolicy.heightOf(preferred)
+                    val closest = list.minByOrNull { kotlin.math.abs(it.height - wanted) }
+                    if (closest != null) listOf(closest) + list.filter { it != closest } else list
+                }
+                .distinctBy { it.height }
+
             withContext(Dispatchers.Main) {
                 _uiState.update { current ->
                     if (current.selectedDetail?.id != item.id) current
                     else current.copy(
-                        detailQualities = qualities,
+                        detailTiers = ordered,
+                        detailQualities = ordered.map { it.label },
                         detailSubtitleLanguages = subtitleLanguages,
+                        detailDownloadAudioLanguages = audioLanguages,
                     )
                 }
             }
         }
     }
+
+    /**
+     * Scales the catalogue's whole-stream size to one rendition.
+     *
+     * Bitrate tracks height roughly quadratically for the same content, so the area ratio is the
+     * honest approximation available without reading every segment's index. A zero total means the
+     * catalogue said nothing, and the row shows no size rather than an invented one.
+     */
+    private fun estimateSize(totalBytes: Long, height: Int, topHeight: Int): Long =
+        com.flixvora.data.model.estimateTierSize(totalBytes, height, topHeight)
 
     private fun ApiComment.toUiComment(): CommentItem = CommentItem(
         id = id,
@@ -1595,6 +1662,23 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     fun enqueueDownload(item: MediaTitle, request: com.flixvora.ui.screens.DownloadRequest) {
         val subtitle = request.subtitleLanguage
         val audio = request.audioLanguage
+        // The sheet's per-episode selection wins: each row carries its own tier, so a season is no
+        // longer flattened to one quality.
+        if (request.selectedEpisodes.isNotEmpty()) {
+            showToast("Queuing ${request.selectedEpisodes.size} episode(s)")
+            request.selectedEpisodes.forEach { pick ->
+                enqueueDownloadInternal(
+                    item = item,
+                    season = pick.season,
+                    episode = pick.episodeNumber,
+                    label = "S${pick.season} · Ep${pick.episodeNumber} · ${pick.title}",
+                    qualityLabel = pick.quality,
+                    audioLanguage = audio,
+                    subtitleLanguage = subtitle,
+                )
+            }
+            return
+        }
         if (request.wholeSeason) {
             val season = item.seasons.firstOrNull { it.seasonNumber == request.season }
                 ?: item.seasons.firstOrNull()
@@ -2196,19 +2280,34 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
-     * Splits an HLS master into one entry per rendition, so the quality sheet can really switch
-     * tiers. Masters whose variants sit behind an external audio group are left alone: ExoPlayer
-     * needs the master to attach that audio, and the single catalogue entry already plays.
+     * Turns the catalogue's single stream into one entry per selectable tier.
+     *
+     * Two sources of truth, in order:
+     *
+     * 1. **The master playlist.** An HLS master lists real variant URLs, so each entry can be
+     *    downloaded on its own. Best case.
+     * 2. **The catalogue's `resolutions` field** ("480,720,1080"). The API returns ONE url and
+     *    says which heights its ladder contains; the old code only ever produced one row from it,
+     *    which is exactly why the download sheet showed a single quality. The player pins the
+     *    requested height with `maxVideoSize`, and the download resolves the variant from the
+     *    master at fetch time, so a row per advertised height is honest.
+     *
+     * Masters whose variants sit behind an external audio group are left alone: ExoPlayer needs
+     * the master to attach that audio, and the single catalogue entry already plays.
      */
     private suspend fun expandRenditions(streams: List<StreamItem>, item: MediaTitle): List<StreamItem> {
         if (streams.size > 4) return streams
         return streams.flatMap { stream ->
             val variants = PlaylistProbe.renditions(stream.url, buildHeaders(stream.cookie, item))
             val selectable = RenditionOptions.selectable(variants)
-            if (selectable.isEmpty()) {
-                listOf(stream)
-            } else {
-                selectable.map { variant -> stream.copy(quality = "${variant.height}p", url = variant.url) }
+            when {
+                selectable.isNotEmpty() ->
+                    selectable.map { variant -> stream.copy(quality = "${variant.height}p", url = variant.url) }
+                // No probe-able master: use what the catalogue advertised. `heights` is already
+                // best-first and de-duplicated.
+                stream.heights.size > 1 ->
+                    stream.heights.map { height -> stream.copy(quality = "${height}p") }
+                else -> listOf(stream)
             }
         }
     }
@@ -2270,6 +2369,76 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             if (!hasHeader("Origin")) headers["Origin"] = "https://zokoanime.video"
         }
         return headers
+    }
+
+    /**
+     * Per-episode download rows: the tier list and the size of that tier for every episode in the
+     * selected season, plus which episodes the user ticked.
+     *
+     * The sheet used to show one quality for the whole title, so choosing 720p downloaded whatever
+     * the service happened to pick and the sizes in the episode rows came from a static field
+     * rather than from the stream. Probing each episode is the only way to show a real size per
+     * episode per tier, and it is bounded: one play-info call per episode of the open season, at
+     * most [EPISODE_PROBE_LIMIT] episodes.
+     *
+     * @param season season number to probe; the sheet re-calls this when the picker changes.
+     */
+    fun loadEpisodeDownloadOptions(item: MediaTitle, season: Int) {
+        if (_uiState.value.selectedDetail?.id != item.id) return
+        _uiState.update { it.copy(episodeDownloadLoading = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val seasonItem = item.seasons.firstOrNull { it.seasonNumber == season }
+                ?: item.seasons.firstOrNull()
+            val episodes = seasonItem?.episodes.orEmpty()
+                .sortedBy { it.number }
+                .take(EPISODE_PROBE_LIMIT)
+            val rows = episodes.map { episode ->
+                val info = runCatching {
+                    repository.getPlayInfo(item.id, season, episode.number)
+                }.getOrNull()
+                val stream = info?.streamList
+                    ?.firstOrNull { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
+                val master = stream?.let {
+                    PlaylistProbe.renditions(it.url, buildHeaders(it.cookie, item))
+                }.orEmpty()
+                val topHeight = master.maxOfOrNull { it.height } ?: stream?.heights?.maxOrNull() ?: 0
+                val totalSize = stream?.sizeBytes ?: 0L
+                val tiers = if (master.isNotEmpty()) {
+                    master.filter { it.hasMuxedAudio }
+                        .sortedByDescending { it.height }
+                        .map { v ->
+                            com.flixvora.data.model.DownloadTier(
+                                label = "${v.height}p",
+                                height = v.height,
+                                sizeBytes = estimateSize(totalSize, v.height, topHeight),
+                            )
+                        }
+                } else {
+                    (stream?.heights.orEmpty().ifEmpty { listOf(1080, 720, 480) }).map { h ->
+                        com.flixvora.data.model.DownloadTier(
+                            label = "${h}p",
+                            height = h,
+                            sizeBytes = estimateSize(totalSize, h, topHeight.takeIf { it > 0 } ?: h),
+                        )
+                    }
+                }
+                com.flixvora.data.model.EpisodeDownloadRow(
+                    season = season,
+                    episodeNumber = episode.number,
+                    title = episode.title,
+                    tiers = tiers,
+                )
+            }
+            withContext(Dispatchers.Main) {
+                _uiState.update { current ->
+                    if (current.selectedDetail?.id != item.id) current
+                    else current.copy(
+                        episodeDownloadRows = rows,
+                        episodeDownloadLoading = false,
+                    )
+                }
+            }
+        }
     }
 
     /**

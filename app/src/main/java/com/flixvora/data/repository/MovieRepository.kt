@@ -827,12 +827,20 @@ class MovieRepository(
                         .maxOrNull()
                         ?.let { "${it}p" }
                         ?: "Auto"
+                    // The heights AniFam advertised, carried through so the download sheet can offer
+                    // one row per tier instead of only the best one.
+                    val heightsRaw = directSource.qualities
+                        .mapNotNull { it.height }
+                        .distinct()
+                        .sortedDescending()
+                        .joinToString(",")
                     streams.add(
                         StreamItem(
                             quality = label,
                             url = mainUrl,
                             cookie = cookies,
-                            track = if (track == "dub") "Dub" else "Sub"
+                            track = if (track == "dub") "Dub" else "Sub",
+                            resolutionsRaw = heightsRaw,
                         )
                     )
 
@@ -851,7 +859,12 @@ class MovieRepository(
                                         url = dubSource.url.orEmpty(),
                                         cookie = dubSource.media_headers?.entries
                                             ?.joinToString("; ") { "${it.key}=${it.value}" } ?: "",
-                                        track = "Dub"
+                                        track = "Dub",
+                                        resolutionsRaw = dubSource.qualities
+                                            .mapNotNull { it.height }
+                                            .distinct()
+                                            .sortedDescending()
+                                            .joinToString(","),
                                     )
                                 )
                             }

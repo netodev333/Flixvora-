@@ -19,9 +19,25 @@ data class DownloadRequest(
      * choice — the sheet has an explicit "no subtitles" option, not just a missing one.
      */
     val subtitleLanguage: String = "",
-    /** Series only: when true, every episode of [season] is queued at once. */
+    /** Series only: when true, every ticked episode of [season] is queued. */
     val wholeSeason: Boolean = false,
     val season: Int = 0,
     /** Series only, when [wholeSeason] is false: the single episode to fetch. */
     val episode: EpisodeItem? = null,
-)
+    /**
+     * Series only: the episodes the user ticked, at the tier chosen for that episode.
+     *
+     * "Download the whole season" used to mean "all of it at one quality". The sheet now lists each
+     * episode with its own tier rows and lets the user pick, so the selection has to travel with
+     * the request: episode number -> tier label.
+     */
+    val selectedEpisodes: List<EpisodeSelection> = emptyList(),
+) {
+    /** One ticked episode and the tier chosen for it. */
+    data class EpisodeSelection(
+        val season: Int,
+        val episodeNumber: Int,
+        val title: String,
+        val quality: String,
+    )
+}

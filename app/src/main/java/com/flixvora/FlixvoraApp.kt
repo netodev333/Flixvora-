@@ -404,7 +404,18 @@ fun FlixvoraApp(
                             onBack = { viewModel.closeDetail() },
                             recommendations = uiState.safeDetailRecommendations,
                             downloadQualities = uiState.detailQualities,
-                            onRequestDownloadQualities = { viewModel.loadDownloadQualities(detail) },
+                            downloadTiers = uiState.detailTiers,
+                            episodeDownloadRows = uiState.episodeDownloadRows,
+                            onRequestDownloadQualities = {
+                                viewModel.loadDownloadQualities(detail)
+                                val season = detail.seasons.firstOrNull()
+                                if (season != null) {
+                                    viewModel.loadEpisodeDownloadOptions(detail, season.seasonNumber)
+                                }
+                            },
+                            onRequestEpisodeOptions = { seasonNumber ->
+                                viewModel.loadEpisodeDownloadOptions(detail, seasonNumber)
+                            },
                             downloadAudioLanguages = detail.audioTracks.map { it.language }.distinct(),
                             downloadSubtitleLanguages = uiState.detailSubtitleLanguages,
                             playbackSubtitleLanguage = uiState.subtitleLanguage,

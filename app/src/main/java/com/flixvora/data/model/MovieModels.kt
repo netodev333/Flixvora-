@@ -121,11 +121,58 @@ data class PlayInfo(
 data class StreamItem(
     val quality: String, // 720p, 1080p, 4K
     val url: String,
-    val size: String = "1.2 GB",
+    /** Human size label. Left for callers that only show text; [sizeBytes] is authoritative. */
+    @Json(name = "sizeLabel") val size: String = "",
     val cookie: String = "",
     /** "Dub" or "Sub" when the source carries a specific audio track. */
-    val track: String = ""
-)
+    val track: String = "",
+    /**
+     * Raw `resolutions` field from the catalogue, e.g. "480,720,1080".
+     *
+     * The API does not hand out one URL per tier: it returns one stream and lists the heights its
+     * ladder contains. That is why the download sheet could only ever offer one entry — the app was
+     * waiting for tiers that never arrive as separate streams. [heights] turns this into numbers
+     * and the sheet builds its rows from them.
+     */
+    @Json(name = "resolutions") val resolutionsRaw: String = "",
+    /**
+     * Raw advertised stream size, in bytes, when the catalogue states one. The API sends
+     * `"size": "824720"`, so this is the same key the old `size` field read as text.
+     */
+    @Json(name = "size") val sizeRaw: String = ""
+) {
+    /**
+     * Heights this URL can serve, best first. Falls back to the label the catalogue put on the
+     * stream, so a stream with no `resolutions` list still yields its own tier instead of nothing.
+     */
+    val heights: List<Int>
+        get() {
+            val parsed = resolutionsRaw
+                .split(',', ' ', 'x', 'X', '|', ';')
+                .mapNotNull { it.trim().toIntOrNull() }
+                .filter { it > 0 }
+                .distinct()
+                .sortedDescending()
+            if (parsed.isNotEmpty()) return parsed
+            val fromLabel = Regex("""(\d{3,4})""").find(quality)?.groupValues?.get(1)?.toIntOrNull()
+            return listOfNotNull(fromLabel).filter { it > 0 }
+        }
+
+    /** Advertised size in bytes, 0 when absent or unparsable. */
+    val sizeBytes: Long
+        get() = sizeRaw.trim().toLongOrNull()
+            ?: Regex("""([\d.]+)\s*([KMG])B""", RegexOption.IGNORE_CASE).find(size)?.let { m ->
+                val value = m.groupValues[1].toDoubleOrNull() ?: return@let 0L
+                val unit = when (m.groupValues[2].uppercase()) {
+                    "K" -> 1024L
+                    "M" -> 1024L * 1024
+                    "G" -> 1024L * 1024 * 1024
+                    else -> 1L
+                }
+                (value * unit).toLong()
+            }
+            ?: 0L
+}
 
 @JsonClass(generateAdapter = true)
 data class SubtitleItem(
