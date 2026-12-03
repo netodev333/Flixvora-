@@ -154,6 +154,6 @@
     <string name="episodes">Episodes</string>
     <string name="download">Download</string>
     <string name="download_first_episode">Download this episode</string>
-    <string name="download_title">Download %1$s</string>
-    <string name="download_whole_season">Download all %1$d episodes of this season</string>
+    <string name="download_title" formatted="true">Download %1$s</string>
+    <string name="download_whole_season" formatted="true">Download all %1$d episodes of this season</string>
 </resources>
