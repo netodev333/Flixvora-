@@ -175,16 +175,12 @@ fun FlixPlayerOverlay(
     onMinimizeToAudio: () -> Unit = {},
     /** Download the stream currently playing; null hides the action (e.g. offline playback). */
     onDownload: (() -> Unit)? = null,
-    onPlayPreviousTrack: () -> Unit = {},
-    onPlayNextTrack: () -> Unit = {},
     /** True while a Cast receiver is connected; the phone must stay silent then. */
     castActive: Boolean = false,
     /** Reports the phone's position so a later cast starts where the viewer is. */
     onCastProgress: (Long, Long) -> Unit = { _, _ -> },
     onCastSetPlaying: (Boolean) -> Unit = {},
     onStopCast: () -> Unit = {},
-    queuePosition: Int = -1,
-    queueSize: Int = 0,
 ) {
     val context = LocalContext.current
     val accent = LocalAccentTheme.current
@@ -581,14 +577,6 @@ fun FlixPlayerOverlay(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (queueSize > 1 && queuePosition >= 0) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Track ${queuePosition + 1} of $queueSize",
-                            color = FlixColor.textSecondary,
-                            fontSize = FlixType.caption,
-                        )
-                    }
                     Spacer(Modifier.height(FlixDimen.s4))
                     Slider(
                         value = if (dragging) dragValue
@@ -619,17 +607,6 @@ fun FlixPlayerOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(
-                            onClick = onPlayPreviousTrack,
-                            enabled = queuePosition > 0,
-                        ) {
-                            Icon(
-                                Icons.Filled.SkipPrevious,
-                                contentDescription = "Previous track",
-                                tint = if (queuePosition > 0) Color.White else FlixColor.textTertiary,
-                                modifier = Modifier.size(30.dp),
-                            )
-                        }
-                        IconButton(
                             onClick = { player.seekTo((player.currentPosition - 15_000L).coerceAtLeast(0)) },
                             modifier = Modifier.semantics { contentDescription = "Rewind 15 seconds" },
                         ) {
@@ -656,18 +633,6 @@ fun FlixPlayerOverlay(
                             modifier = Modifier.semantics { contentDescription = "Forward 15 seconds" },
                         ) {
                             Text(stringResource(R.string.lbl_15s_2), color = Color.White, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
-                        }
-                        IconButton(
-                            onClick = onPlayNextTrack,
-                            enabled = queuePosition >= 0 && queuePosition < queueSize - 1,
-                        ) {
-                            Icon(
-                                Icons.Filled.SkipNext,
-                                contentDescription = "Next track",
-                                tint = if (queuePosition >= 0 && queuePosition < queueSize - 1) Color.White
-                                else FlixColor.textTertiary,
-                                modifier = Modifier.size(30.dp),
-                            )
                         }
                     }
                     Spacer(Modifier.height(FlixDimen.s3))

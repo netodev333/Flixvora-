@@ -45,11 +45,11 @@ class DeepLinkParserTest {
 
     @Test
     fun `routes match the widget contract`() {
-        assertEquals("shorts", DeepLinkParser.route("flixvora", "shorts", query()))
-        assertEquals("browse:4:Music", DeepLinkParser.route("flixvora", "browse", query()))
-        assertEquals("browse:2:Kids", DeepLinkParser.route("FLIXVORA", "browse", query("tab" to "2", "label" to "Kids")))
+        assertEquals("downloads", DeepLinkParser.route("flixvora", "downloads", query()))
+        assertEquals("browse:1:Movies", DeepLinkParser.route("flixvora", "browse", query()))
+        assertEquals("browse:8:Anime", DeepLinkParser.route("FLIXVORA", "browse", query("tab" to "8", "label" to "Anime")))
         assertNull(DeepLinkParser.route("flixvora", "detail", query()))
-        assertNull(DeepLinkParser.route("moviebox", "shorts", query()))
+        assertNull(DeepLinkParser.route("moviebox", "downloads", query()))
         assertNull(DeepLinkParser.route(null, null, query()))
     }
 }

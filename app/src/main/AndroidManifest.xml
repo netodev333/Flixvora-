@@ -137,18 +137,6 @@
         </receiver>
 
         <receiver
-            android:name=".widget.SportScheduleWidgetProvider"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.flixvora.widget.ACTION_SPORT_REFRESH" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_sport_info" />
-        </receiver>
-
-        <receiver
             android:name=".widget.TrendingWidgetProvider"
             android:exported="false">
             <intent-filter>

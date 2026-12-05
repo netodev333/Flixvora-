@@ -17,27 +17,15 @@ import com.flixvora.R
  */
 object WidgetSnapshots {
     private const val PREFS = "flixvora_prefs"
-    private const val KEY_SPORT = "widget_sport_lines"
     private const val KEY_TRENDING = "widget_trending_lines"
-    private const val KEY_SPORT_TITLE = "widget_sport_title"
     private const val KEY_TRENDING_TITLE = "widget_trending_title"
-
-    fun saveSport(context: Context, title: String, lines: List<String>) {
-        write(context, KEY_SPORT, KEY_SPORT_TITLE, title, lines)
-        SportScheduleWidgetProvider.refresh(context)
-    }
 
     fun saveTrending(context: Context, title: String, lines: List<String>) {
         write(context, KEY_TRENDING, KEY_TRENDING_TITLE, title, lines)
         TrendingWidgetProvider.refresh(context)
     }
 
-    fun sportLines(context: Context): List<String> = read(context, KEY_SPORT)
-
     fun trendingLines(context: Context): List<String> = read(context, KEY_TRENDING)
-
-    fun sportTitle(context: Context): String =
-        prefs(context).getString(KEY_SPORT_TITLE, null) ?: context.getString(R.string.widget_sport_title)
 
     fun trendingTitle(context: Context): String =
         prefs(context).getString(KEY_TRENDING_TITLE, null) ?: context.getString(R.string.widget_trending_title)

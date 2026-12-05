@@ -4,7 +4,7 @@ import com.flixvora.data.model.SubtitleItem
 
 enum class MediaCategory(val label: String) {
     MOVIE("Movies"),
-    SERIES("TV Shows"),
+    SERIES("Web Series"),
     ANIME("Anime")
 }
 
@@ -15,9 +15,9 @@ enum class ProfileType(val id: String, val label: String) {
 }
 
 enum class MainNavTab(val label: String) {
-    HOME("Home"),
-    LIVE_TV("Live TV"),
-    WATCHLIST("Watchlist"),
+    HOME("Movies"),
+    ANIME("Anime"),
+    SERIES("Web Series"),
     DOWNLOADS("Downloads"),
     ME("Me")
 }

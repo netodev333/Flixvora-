@@ -66,7 +66,7 @@ class ContinueWatchingWidgetProvider : AppWidgetProvider() {
     }
 }
 
-/** Quick-launch widget: Shorts, Sports, Live TV and the message inbox. */
+/** Quick-launch widget: Movies, Anime, Web Series and Downloads. */
 class QuickLaunchWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -76,10 +76,10 @@ class QuickLaunchWidgetProvider : AppWidgetProvider() {
     private fun buildViews(context: Context): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_quick_launch)
         listOf(
-            R.id.quick_shorts to "flixvora://shorts",
-            R.id.quick_sports to "flixvora://sports",
-            R.id.quick_live to "flixvora://live",
-            R.id.quick_inbox to "flixvora://inbox"
+            R.id.quick_movies to "flixvora://browse?tab=1&label=Movies",
+            R.id.quick_anime to "flixvora://browse?tab=8&label=Anime",
+            R.id.quick_series to "flixvora://browse?tab=5&label=Web Series",
+            R.id.quick_downloads to "flixvora://downloads"
         ).forEachIndexed { index, (viewId, route) ->
             views.setOnClickPendingIntent(viewId, launchIntent(context, route, 100 + index))
         }

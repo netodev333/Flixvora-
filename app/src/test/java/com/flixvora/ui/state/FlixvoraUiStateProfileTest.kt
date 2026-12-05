@@ -6,7 +6,6 @@ import com.flixvora.data.DownloadTask
 import com.flixvora.data.MediaCategory
 import com.flixvora.data.MediaTitle
 import com.flixvora.data.ProfileType
-import com.flixvora.data.ShortClip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,19 +48,6 @@ class FlixvoraUiStateProfileTest {
         chunks = emptyList()
     )
 
-    private fun clip(id: String) = ShortClip(
-        id = "clip_$id",
-        title = "Clip $id",
-        author = "a",
-        authorAvatar = "",
-        coverUrl = "",
-        streamUrl = "",
-        likeCount = 0,
-        commentCount = 0,
-        shareCount = 0,
-        subjectId = id
-    )
-
     private fun state(profile: ProfileType, unlocked: Boolean = false, restrictedIds: Set<String> = emptySet()) =
         FlixvoraUiState(
             activeProfile = profile,
@@ -79,8 +65,6 @@ class FlixvoraUiStateProfileTest {
             watchlistItems = listOf(title("kids-5", false), title("adult-8", true)),
             // Downloads carry only ids, so they are filtered by the remembered set.
             downloads = listOf(download("kids-6"), download("adult-9")),
-            shorts = listOf(clip("kids-7"), clip("adult-10")),
-            musicQueue = listOf(title("adult-11", true)),
             liveCatalog = listOf(title("kids-8", false), title("adult-12", true))
         )
 
@@ -96,8 +80,6 @@ class FlixvoraUiStateProfileTest {
         assertTrue(s.safeDetailRecommendations.isEmpty())
         assertEquals(listOf("kids-5"), s.safeWatchlistItems.map { it.id })
         assertEquals(listOf("kids-6"), s.safeDownloads.map { it.titleId })
-        assertEquals(listOf("kids-7"), s.safeShorts.map { it.subjectId })
-        assertTrue(s.safeMusicQueue.isEmpty())
         assertEquals(listOf("kids-8"), s.safeCatalog.map { it.id })
     }
 
@@ -114,8 +96,6 @@ class FlixvoraUiStateProfileTest {
         assertEquals(1, s.safeDetailRecommendations.size)
         assertEquals(2, s.safeWatchlistItems.size)
         assertEquals(2, s.safeDownloads.size)
-        assertEquals(2, s.safeShorts.size)
-        assertEquals(1, s.safeMusicQueue.size)
     }
 
     @Test

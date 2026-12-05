@@ -70,7 +70,7 @@ import com.flixvora.core.TextPlural
 import com.flixvora.R
 import com.flixvora.core.ContinueWatchingOrder
 
-private val HOME_CATEGORIES = listOf("Trending", "Movies", "TV Shows", "Anime", "Asian")
+private val HOME_CATEGORIES = listOf("Trending", "Movies", "Anime", "Web Series")
 
 @Composable
 private fun FlixOfflineBanner() {
@@ -107,8 +107,6 @@ fun FlixHomeScreen(
     onOpenProfile: () -> Unit = {},
     unreadCount: Int = 0,
     onOpenInbox: () -> Unit = {},
-    onOpenShorts: () -> Unit = {},
-    onOpenSports: () -> Unit = {},
     onOpenBrowse: (Int, String) -> Unit = { _, _ -> },
     onRetryCategory: () -> Unit = {},
 ) {
@@ -217,42 +215,6 @@ fun FlixHomeScreen(
                         }
                     }
 
-                    if (uiState.searchQuery.isBlank()) {
-                        item("hubs") {
-                            Spacer(Modifier.height(FlixDimen.s3))
-                            FlixHubRow(
-                                onOpenShorts = onOpenShorts,
-                                onOpenSports = onOpenSports,
-                                onOpenBrowse = onOpenBrowse,
-                            )
-                        }
-                    }
-
-                    val exploreTabs = uiState.appTabs.filter { tab -> tab.name !in HOME_CATEGORIES }
-                    if (uiState.searchQuery.isBlank() && exploreTabs.isNotEmpty()) {
-                        item("explore_tabs") {
-                            Spacer(Modifier.height(FlixDimen.s2))
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = FlixDimen.screenPadding),
-                                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-                            ) {
-                                items(exploreTabs, key = { it.id }) { tab ->
-                                    Text(
-                                        text = tab.name,
-                                        color = FlixColor.textSecondary,
-                                        fontSize = FlixType.bodySm,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(FlixDimen.pill))
-                                            .background(FlixColor.raised)
-                                            .clickable { onOpenBrowse(tab.id, tab.name) }
-                                            .padding(horizontal = 14.dp, vertical = 7.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
 
                     val showCategoryFeed = uiState.searchQuery.isBlank() &&
                         uiState.selectedCategory != "Trending"
@@ -283,10 +245,9 @@ fun FlixHomeScreen(
                                                 onOpenBrowse(
                                                     when (uiState.selectedCategory) {
                                                         "Movies" -> 1
-                                                        "TV Shows" -> 5
+                                                        "Web Series" -> 5
                                                         "Anime" -> 8
-                                                        "Asian" -> 18
-                                                        else -> 2
+                                                        else -> 1
                                                     },
                                                     uiState.selectedCategory,
                                                 )
@@ -449,68 +410,6 @@ private fun FlixTopBar(
                 .clickable(onClick = onOpenSearch)
                 .padding(9.dp),
         )
-    }
-}
-
-@Composable
-private fun FlixHubRow(
-    onOpenShorts: () -> Unit,
-    onOpenSports: () -> Unit,
-    onOpenBrowse: (Int, String) -> Unit,
-) {
-    val accent = LocalAccentTheme.current
-    val hubs = listOf(
-        Triple("Shorts", Icons.Filled.PlayCircle, onOpenShorts),
-        Triple("Sports", Icons.Filled.SportsSoccer, onOpenSports),
-        Triple("Music", Icons.Filled.MusicNote, { onOpenBrowse(4, "Music") }),
-        Triple("Education", Icons.Filled.School, { onOpenBrowse(3, "Education") }),
-        Triple("Short dramas", Icons.Filled.Bolt, { onOpenBrowse(13, "Short dramas") }),
-        Triple("Kids", Icons.Filled.ChildCare, { onOpenBrowse(23, "Kids") }),
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = FlixDimen.screenPadding),
-        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-    ) {
-        hubs.take(4).forEach { (label, icon, action) ->
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(FlixDimen.radiusMd))
-                    .background(FlixColor.card)
-                    .clickable(onClick = action)
-                    .padding(vertical = FlixDimen.s3),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(FlixDimen.s1),
-            ) {
-                Icon(icon, contentDescription = label, tint = accent.primary, modifier = Modifier.size(20.dp))
-                Text(label, color = FlixColor.textPrimary, fontSize = FlixType.micro, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-    Spacer(Modifier.height(FlixDimen.s2))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = FlixDimen.screenPadding),
-        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-    ) {
-        hubs.drop(4).forEach { (label, icon, action) ->
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(FlixDimen.radiusMd))
-                    .background(FlixColor.card)
-                    .clickable(onClick = action)
-                    .padding(vertical = FlixDimen.s3),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(FlixDimen.s1),
-            ) {
-                Icon(icon, contentDescription = label, tint = accent.primary, modifier = Modifier.size(20.dp))
-                Text(label, color = FlixColor.textPrimary, fontSize = FlixType.micro, fontWeight = FontWeight.SemiBold)
-            }
-        }
     }
 }
 

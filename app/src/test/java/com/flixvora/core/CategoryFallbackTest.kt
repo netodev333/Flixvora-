@@ -41,19 +41,14 @@ class CategoryFallbackTest {
     @Test
     fun `movies and series split by category`() {
         assertEquals(listOf("m1", "m2"), CategoryFallback.pick(catalogue, "Movies").map { it.id })
-        assertEquals(listOf("s1"), CategoryFallback.pick(catalogue, "TV Shows").map { it.id })
+        assertEquals(listOf("s1"), CategoryFallback.pick(catalogue, "Web Series").map { it.id })
         assertEquals(listOf("a1"), CategoryFallback.pick(catalogue, "Anime").map { it.id })
-    }
-
-    @Test
-    fun `asian keeps anime and asian-genre titles only`() {
-        assertEquals(listOf("s1", "a1"), CategoryFallback.pick(catalogue, "Asian").map { it.id })
     }
 
     @Test
     fun `duplicates collapse and unknown chips stay empty`() {
         val doubled = catalogue + catalogue
-        assertEquals(4, CategoryFallback.pick(doubled, "Movies").size + CategoryFallback.pick(doubled, "TV Shows").size + CategoryFallback.pick(doubled, "Anime").size)
+        assertEquals(4, CategoryFallback.pick(doubled, "Movies").size + CategoryFallback.pick(doubled, "Web Series").size + CategoryFallback.pick(doubled, "Anime").size)
         assertTrue(CategoryFallback.pick(catalogue, "Trending").isEmpty())
         assertTrue(CategoryFallback.pick(emptyList(), "Movies").isEmpty())
     }

@@ -8,45 +8,45 @@
     android:weightSum="4">
 
     <TextView
-        android:id="@+id/quick_shorts"
+        android:id="@+id/quick_movies"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
         android:gravity="center"
-        android:text="@string/widget_shorts"
+        android:text="@string/widget_movies"
         android:textColor="#E8F7EE"
         android:textSize="12sp"
         android:textStyle="bold" />
 
     <TextView
-        android:id="@+id/quick_sports"
+        android:id="@+id/quick_anime"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
         android:gravity="center"
-        android:text="@string/widget_sports"
+        android:text="@string/widget_anime"
         android:textColor="#E8F7EE"
         android:textSize="12sp"
         android:textStyle="bold" />
 
     <TextView
-        android:id="@+id/quick_live"
+        android:id="@+id/quick_series"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
         android:gravity="center"
-        android:text="@string/widget_live"
+        android:text="@string/widget_series"
         android:textColor="#E8F7EE"
         android:textSize="12sp"
         android:textStyle="bold" />
 
     <TextView
-        android:id="@+id/quick_inbox"
+        android:id="@+id/quick_downloads"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
         android:gravity="center"
-        android:text="@string/widget_inbox"
+        android:text="@string/widget_downloads"
         android:textColor="#E8F7EE"
         android:textSize="12sp"
         android:textStyle="bold" />

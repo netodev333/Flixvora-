@@ -17,7 +17,6 @@ class BackStackTest {
         playerOpen: Boolean = false,
         detailOpen: Boolean = false,
         browseOpen: Boolean = false,
-        tvMode: Boolean = false,
         tabIsHome: Boolean = true,
         searchActive: Boolean = false,
         homeFiltersActive: Boolean = false,
@@ -28,7 +27,6 @@ class BackStackTest {
         playerOpen = playerOpen,
         detailOpen = detailOpen,
         browseOpen = browseOpen,
-        tvMode = tvMode,
         tabIsHome = tabIsHome,
         searchActive = searchActive,
         homeFiltersActive = homeFiltersActive
@@ -42,11 +40,6 @@ class BackStackTest {
     @Test
     fun `browse on another tab still pops browse first`() {
         assertEquals(BackLayer.BROWSE, layer(browseOpen = true, tabIsHome = false))
-    }
-
-    @Test
-    fun `browse pops before tv mode`() {
-        assertEquals(BackLayer.BROWSE, layer(browseOpen = true, tvMode = true))
     }
 
     @Test
@@ -64,7 +57,6 @@ class BackStackTest {
             playerOpen = true,
             detailOpen = true,
             browseOpen = true,
-            tvMode = true,
             tabIsHome = false,
             searchActive = true,
             homeFiltersActive = true

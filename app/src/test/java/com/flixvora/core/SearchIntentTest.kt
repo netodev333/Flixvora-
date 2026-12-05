@@ -7,18 +7,9 @@ import org.junit.Test
 class SearchIntentTest {
 
     @Test
-    fun `sports words map to the sports genre`() {
-        listOf("cricket", "football", "soccer", "sports", "match").forEach { word ->
-            assertEquals(word, "sports", SearchIntent.of(word)?.genreSlug)
-        }
-    }
-
-    @Test
     fun `topic words map to their genre`() {
-        assertEquals("music", SearchIntent.of("songs")?.genreSlug)
-        assertEquals("educational", SearchIntent.of("education")?.genreSlug)
-        assertEquals("school", SearchIntent.of("college")?.genreSlug)
         assertEquals("gourmet", SearchIntent.of("food")?.genreSlug)
+        assertEquals("mecha", SearchIntent.of("robots")?.genreSlug)
     }
 
     @Test

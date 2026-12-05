@@ -13,7 +13,6 @@ enum class BackLayer {
     PLAYER,
     DETAIL,
     BROWSE,
-    TV_MODE,
     TAB,
     HOME_FILTERS,
     ROOT
@@ -28,7 +27,6 @@ object BackStack {
         playerOpen: Boolean,
         detailOpen: Boolean,
         browseOpen: Boolean,
-        tvMode: Boolean,
         tabIsHome: Boolean,
         searchActive: Boolean,
         homeFiltersActive: Boolean,
@@ -39,7 +37,6 @@ object BackStack {
         playerOpen -> BackLayer.PLAYER
         detailOpen -> BackLayer.DETAIL
         browseOpen -> BackLayer.BROWSE
-        tvMode -> BackLayer.TV_MODE
         !tabIsHome -> BackLayer.TAB
         searchActive || homeFiltersActive -> BackLayer.HOME_FILTERS
         else -> BackLayer.ROOT

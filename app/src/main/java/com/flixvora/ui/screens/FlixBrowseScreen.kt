@@ -64,6 +64,7 @@ fun FlixBrowseScreen(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenDetail: (MediaTitle) -> Unit,
+    showBack: Boolean = true,
 ) {
     val accent = LocalAccentTheme.current
     val gridState = rememberLazyGridState()
@@ -106,8 +107,10 @@ fun FlixBrowseScreen(
                 .padding(horizontal = FlixDimen.s1, vertical = FlixDimen.s2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = FlixColor.textPrimary)
+            if (showBack) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = FlixColor.textPrimary)
+                }
             }
             Text(
                 title,

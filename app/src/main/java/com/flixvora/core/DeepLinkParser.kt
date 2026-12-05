@@ -4,14 +4,14 @@ package com.flixvora.core
  * Splits an incoming link into "which screen" and "which title".
  *
  * The old title lookup fell back to the last path segment for every link, so
- * `flixvora://shorts` asked the catalogue for a title called "shorts".
+ * `flixvora://browse` asked the catalogue for a title called "browse".
  */
 object DeepLinkParser {
 
-    private const val BROWSE_TAB = "4"
-    private const val BROWSE_LABEL = "Music"
+    private const val BROWSE_TAB = "1"
+    private const val BROWSE_LABEL = "Movies"
 
-    /** Widget and shortcut entry points: flixvora://shorts, flixvora://browse?tab=4&label=Music. */
+    /** Widget and shortcut entry points: flixvora://downloads, flixvora://browse?tab=1&label=Movies. */
     fun route(scheme: String?, host: String?, query: (String) -> String?): String? {
         if (scheme == null || !scheme.equals("flixvora", true)) return null
         val target = host?.lowercase() ?: return null

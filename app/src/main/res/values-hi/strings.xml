@@ -1,22 +1,18 @@
 <resources>
     <string name="app_name">Flixvora</string>
 
-    <string name="nav_home">होम</string>
-    <string name="nav_live_tv">लाइव टीवी</string>
-    <string name="nav_watchlist">वॉचलिस्ट</string>
+    <string name="nav_home">मूवीज़</string>
     <string name="nav_downloads">डाउनलोड</string>
     <string name="nav_me">मैं</string>
 
-    <string name="widget_sport_title">खेल कार्यक्रम</string>
-    <string name="widget_sport_empty">आज के मैच देखने के लिए खेल खोलें।</string>
     <string name="widget_trending_title">अभी ट्रेंडिंग</string>
-    <string name="widget_trending_empty">ट्रेंडिंग फ़ीड लोड करने के लिए शॉर्ट्स खोलें।</string>
+    <string name="widget_trending_empty">ट्रेंडिंग फ़ीड लोड करने के लिए ऐप खोलें।</string>
     <string name="widget_continue_title">देखना जारी रखें</string>
     <string name="widget_continue_empty">कोई टाइटल चलाएँ, वह यहाँ दिखेगा।</string>
-    <string name="widget_shorts">शॉर्ट्स</string>
-    <string name="widget_sports">खेल</string>
-    <string name="widget_live">लाइव</string>
-    <string name="widget_inbox">इनबॉक्स</string>
+    <string name="widget_movies">मूवीज़</string>
+    <string name="widget_anime">एनीमे</string>
+    <string name="widget_series">वेब सीरीज़</string>
+    <string name="widget_downloads">डाउनलोड</string>
 
     <string name="notifications_permission_hint">नए संदेश और रिलीज़ की सूचना पाने के लिए नोटिफिकेशन चालू करें।</string>
 </resources>

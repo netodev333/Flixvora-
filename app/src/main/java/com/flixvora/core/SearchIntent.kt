@@ -3,23 +3,15 @@ package com.flixvora.core
 /**
  * Reads a topic out of a search box entry that names no title.
  *
- * A query like "cricket" or "songs" matches no title in the catalogue, so search came back empty.
- * Those words still say what the user wants to watch, and the catalogue can answer them by genre
- * or by type.
+ * A query like "robots" matches no title in the catalogue, so search came back empty. Those
+ * words still say what the user wants to watch, and the catalogue can answer them by genre or
+ * by type.
  */
 object SearchIntent {
 
     data class Hint(val genreSlug: String? = null, val type: String? = null)
 
     private val genreWords = mapOf(
-        "cricket" to "sports", "football" to "sports", "soccer" to "sports", "sport" to "sports",
-        "sports" to "sports", "match" to "sports", "matches" to "sports", "tournament" to "sports",
-        "olympic" to "sports", "olympics" to "sports", "athlete" to "sports",
-        "music" to "music", "song" to "music", "songs" to "music", "concert" to "music",
-        "band" to "music", "musical" to "music", "singing" to "music",
-        "education" to "educational", "educational" to "educational", "study" to "educational",
-        "school" to "school", "college" to "school", "student" to "school", "classroom" to "school",
-        "game" to "game", "games" to "game", "gaming" to "game", "esports" to "game",
         "history" to "historical", "historical" to "historical", "war" to "military",
         "kids" to "kids", "children" to "kids", "child" to "kids", "cartoon" to "kids",
         "fight" to "martial-arts", "fighting" to "martial-arts", "martial" to "martial-arts",

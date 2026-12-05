@@ -120,7 +120,6 @@ fun FlixSettingsScreen(
     onWifiOnlyChange: (Boolean) -> Unit,
     onAutoDeleteChange: (Boolean) -> Unit,
     onBackgroundAudioChange: () -> Unit,
-    onTvModeChange: () -> Unit,
     onAccentTheme: (FlixvoraAccentTheme) -> Unit,
     onProfileSwitch: (ProfileType) -> Unit,
     onSetPin: (String?, String) -> Unit,
@@ -307,12 +306,6 @@ fun FlixSettingsScreen(
                     subtitle = "Prefer lower bitrate streams on mobile data",
                     checked = uiState.dataSaver,
                     onCheckedChange = onDataSaverChange,
-                )
-                SettingsSwitchRow(
-                    title = "TV mode",
-                    subtitle = "D-pad friendly layout for Android TV",
-                    checked = uiState.isTvMode,
-                    onCheckedChange = { onTvModeChange() },
                 )
                 SettingsChoiceRow(
                     title = "Stream quality",

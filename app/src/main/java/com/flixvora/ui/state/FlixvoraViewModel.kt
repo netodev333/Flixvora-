@@ -37,9 +37,7 @@ import com.flixvora.core.UpstreamErrorPolicy
 import com.flixvora.data.AppUpdateState
 import com.flixvora.data.AppVersion
 import com.flixvora.data.CatalogRail
-import com.flixvora.data.MusicClassifier
 import com.flixvora.data.AppNotification
-import com.flixvora.data.ShortClip
 import com.flixvora.data.model.TvCountry
 import com.flixvora.data.model.RankingCategory
 import com.flixvora.data.model.SportMatch
@@ -137,7 +135,6 @@ data class FlixvoraUiState(
     val defaultDownloadQuality: String = "Highest",
     val cacheSizeMb: Int = 0,
     val recentSearches: List<String> = emptyList(),
-    val isTvMode: Boolean = false,
     val backgroundAudioEnabled: Boolean = true,
     val notificationsEnabled: Boolean = true,
     val appLanguage: String = "",
@@ -159,26 +156,12 @@ data class FlixvoraUiState(
     val miniPlayerPlaying: Boolean = true,
     val streamSources: List<StreamSource> = emptyList(),
     val activeSourceId: String = "",
-    /** Tracks around the playing music title, so the audio player can skip back and forth. */
-    val musicQueue: List<MediaTitle> = emptyList(),
-    val musicQueueIndex: Int = -1,
     val showStreamResolver: Boolean = false,
     /** A Cast receiver is connected and owns playback. */
     val castActive: Boolean = false,
     val showWatchPartyFor: MediaTitle? = null,
     val liveCatalog: List<MediaTitle> = emptyList(),
     val rails: List<CatalogRail> = emptyList(),
-    val liveTvChannels: List<LiveChannel> = emptyList(),
-    val tvCountries: List<TvCountry> = emptyList(),
-    val tvCountryCode: String = "",
-    val tvCountryLoading: Boolean = false,
-    val shorts: List<ShortClip> = emptyList(),
-    val shortsLoading: Boolean = false,
-    val shortsError: String? = null,
-    val sportsMatches: List<SportMatch> = emptyList(),
-    val sportsNews: List<SportNewsItem> = emptyList(),
-    val sportsLoading: Boolean = false,
-    val sportsError: String? = null,
     val rankCategories: List<RankingCategory> = emptyList(),
     val rankItems: List<MediaTitle> = emptyList(),
     val rankLoading: Boolean = false,
@@ -200,17 +183,7 @@ data class FlixvoraUiState(
     val detailCommentsLoading: Boolean = false,
     val staffByTitle: Map<String, List<com.flixvora.data.model.CastMember>> = emptyMap(),
     val staffLoadingFor: String? = null,
-    val matchDetails: Map<String, Map<String, String>> = emptyMap(),
     val seasonInfoByTitle: Map<String, List<Pair<String, String>>> = emptyMap(),
-    val channelGuides: Map<String, List<EpgSlot>> = emptyMap(),
-    /** Wall-clock time each guide was fetched, so stale schedules can be refreshed. */
-    val channelGuideFetchedAt: Map<String, Long> = emptyMap(),
-    val guideLoadingIds: Set<String> = emptySet(),
-    /** Next catalogue page for the "load more channels" control. */
-    val liveNextPage: Int = 2,
-    val liveHasMore: Boolean = true,
-    val liveLoadingMore: Boolean = false,
-    val liveTvError: String? = null,
     val diagnostics: List<DiagnosticRow> = emptyList(),
     val diagnosticsRunning: Boolean = false,
     val categoryItems: List<MediaTitle> = emptyList(),
@@ -291,8 +264,6 @@ data class FlixvoraUiState(
 
     val safeDetailRecommendations: List<MediaTitle> get() = titles(detailRecommendations)
 
-    val safeMusicQueue: List<MediaTitle> get() = titles(musicQueue)
-
     val safeWatchlistItems: List<MediaTitle> get() = titles(watchlistItems)
 
     val safeDownloads: List<DownloadTask>
@@ -305,20 +276,6 @@ data class FlixvoraUiState(
             restrictedOf = { false },
             ageRatingOf = { "" }
         )
-
-    val safeShorts: List<ShortClip>
-        get() = ProfileVisibility.visible(
-            rows = shorts,
-            profile = activeProfile,
-            adultUnlocked = adultUnlocked,
-            restrictedIds = restrictedTitleIds,
-            idOf = { it.subjectId },
-            restrictedOf = { false },
-            ageRatingOf = { "" }
-        )
-
-    val displayChannels: List<LiveChannel>
-        get() = liveTvChannels
 
     val displayComingSoon: List<ComingSoonRelease>
         get() = liveComingSoon
@@ -663,36 +620,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun selectTvCountry(code: String) {
-        val target = code.trim().uppercase()
-        if (target.isBlank() || target == _uiState.value.tvCountryCode) return
-        _uiState.update { it.copy(tvCountryCode = target, tvCountryLoading = true) }
-        viewModelScope.launch(Dispatchers.IO) {
-            // A hung tab upstream used to leave the country spinner turning forever.
-            val channels = withTimeoutOrNull(25_000) {
-                runCatching { repository.getAllTvChannels(target, maxPages = 12) }
-                    .getOrDefault(emptyList())
-                    .ifEmpty { runCatching { repository.getFallbackTvChannels(target.lowercase()) }.getOrDefault(emptyList()) }
-            }.orEmpty()
-            channels.forEach { channel ->
-                channel.playUrl?.takeIf { it.isNotBlank() }?.let { channelStreamUrls[channel.channelId] = it }
-            }
-            val mapped = channels.mapIndexed { idx, tv -> DataBridge.tvChannelToLiveChannel(tv, idx) }
-            withContext(Dispatchers.Main) {
-                _uiState.update {
-                    if (it.tvCountryCode != target) it
-                    else it.copy(
-                        liveTvChannels = mapped,
-                        tvCountryLoading = false,
-                        liveTvError = if (mapped.isEmpty()) {
-                            "No channels reachable for $target. Check the connection, then retry."
-                        } else null
-                    )
-                }
-            }
-        }
-    }
-
     fun refresh() = loadHome(force = true)
 
     // ---------------- Watchlist / history / downloads ----------------
@@ -834,11 +761,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 browseHasMore = false
             )
         }
-        val channels = _uiState.value.liveTvChannels
-        if (tab == MainNavTab.LIVE_TV && channels.isEmpty() && !_uiState.value.tvCountryLoading) {
-            refreshLiveTv()
-        } else if (tab == MainNavTab.LIVE_TV && channels.isNotEmpty()) {
-            loadChannelGuide(channels.first().id)
+        when (tab) {
+            MainNavTab.ANIME -> setCategory("Anime")
+            MainNavTab.SERIES -> setCategory("Web Series")
+            MainNavTab.HOME -> setCategory("Trending")
+            else -> Unit
         }
     }
 
@@ -847,129 +774,13 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
      * forever when the first background attempt failed, because nothing
      * retried it.
      */
-    fun refreshLiveTv() {
-        if (_uiState.value.tvCountryLoading) return
-        _uiState.update { it.copy(tvCountryLoading = true, liveTvError = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val preferred = prefs.tvCountryIso
-            val channelPageLimit = prefs.tvChannelPageLimit
-            // Bounded: a silent upstream used to leave the Live TV spinner turning forever.
-            val channels = withTimeoutOrNull(25_000) {
-                runCatching { repository.getAllTvChannels(preferred, maxPages = channelPageLimit) }
-                    .getOrDefault(emptyList())
-                    .ifEmpty { runCatching { repository.getAllTvChannels("US", maxPages = channelPageLimit) }.getOrDefault(emptyList()) }
-                    .ifEmpty { runCatching { repository.getFallbackTvChannels(preferred.lowercase()) }.getOrDefault(emptyList()) }
-                    .ifEmpty { runCatching { repository.getFallbackTvChannels("in") }.getOrDefault(emptyList()) }
-            }.orEmpty()
-            channels.forEach { channel ->
-                channel.playUrl?.takeIf { it.isNotBlank() }?.let { channelStreamUrls[channel.channelId] = it }
-            }
-            val mapped = channels.mapIndexed { idx, tv -> DataBridge.tvChannelToLiveChannel(tv, idx) }
-            withContext(Dispatchers.Main) {
-                _uiState.update {
-                    it.copy(
-                        liveTvChannels = if (mapped.isNotEmpty()) mapped else it.liveTvChannels,
-                        liveNextPage = 2,
-                        liveHasMore = mapped.isNotEmpty(),
-                        tvCountryCode = it.tvCountryCode.ifBlank { preferred },
-                        countryIso = if (it.countryIso.isBlank()) preferred else it.countryIso,
-                        tvCountryLoading = false,
-                        liveTvError = if (mapped.isEmpty()) {
-                            "No channels reachable. Check the connection, then retry."
-                        } else null
-                    )
-                }
-            }
-            val countries = withTimeoutOrNull(8_000) {
-                runCatching { repository.getTvCountries() }.getOrDefault(emptyList())
-            }.orEmpty()
-            if (countries.isNotEmpty()) {
-                withContext(Dispatchers.Main) { _uiState.update { it.copy(tvCountries = countries) } }
-            }
-            if (mapped.isNotEmpty()) loadChannelGuide(mapped.first().id)
-        }
-    }
-
     /**
      * Appends the next catalogue page of channels.
      *
      * The initial load caps at six pages so the tab opens fast; this is the only way to reach
      * the rest of a large country lineup.
      */
-    fun loadMoreLiveTv() {
-        val state = _uiState.value
-        if (state.liveLoadingMore || !state.liveHasMore || state.tvCountryLoading) return
-        val country = state.tvCountryCode.ifBlank { prefs.tvCountryIso }.ifBlank { "US" }
-        _uiState.update { it.copy(liveLoadingMore = true) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val page = _uiState.value.liveNextPage
-            val channels = runCatching { repository.getTvChannels(country, page, 30) }
-                .getOrDefault(emptyList())
-            val known = _uiState.value.liveTvChannels.map { it.id }.toSet()
-            val mapped = channels
-                .filter { it.channelId !in known }
-                .mapIndexed { idx, tv -> DataBridge.tvChannelToLiveChannel(tv, known.size + idx) }
-            channels.forEach { channel ->
-                channel.playUrl?.takeIf { it.isNotBlank() }?.let { channelStreamUrls[channel.channelId] = it }
-            }
-            withContext(Dispatchers.Main) {
-                _uiState.update {
-                    it.copy(
-                        liveTvChannels = it.liveTvChannels + mapped,
-                        liveNextPage = page + 1,
-                        liveHasMore = channels.size >= 30,
-                        liveLoadingMore = false
-                    )
-                }
-            }
-        }
-    }
-
     /** Fetches the published schedule for one channel, when the region has one. */
-    fun loadChannelGuide(channelId: String, force: Boolean = false) {
-        val state = _uiState.value
-        if (channelId.isBlank() || channelId in state.guideLoadingIds) return
-        val fetchedAt = state.channelGuideFetchedAt[channelId] ?: 0L
-        val fresh = System.currentTimeMillis() - fetchedAt < GUIDE_TTL_MS
-        if (!force && fresh && state.channelGuides.containsKey(channelId)) return
-        _uiState.update { it.copy(guideLoadingIds = it.guideLoadingIds + channelId) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val entries = runCatching { repository.getChannelGuide(channelId) }.getOrDefault(emptyList())
-            val now = System.currentTimeMillis()
-            val slots = entries.map { entry ->
-                EpgSlot(
-                    timeWindow = "${clockLabel(entry.startMs)} – ${clockLabel(entry.endMs)}",
-                    title = entry.title,
-                    isNow = now >= entry.startMs && now < entry.endMs
-                )
-            }
-            val current = entries.firstOrNull { now >= it.startMs && now < it.endMs }
-            val next = entries.firstOrNull { it.startMs > now }
-            withContext(Dispatchers.Main) {
-                _uiState.update { state2 ->
-                    state2.copy(
-                        liveTvChannels = state2.liveTvChannels.map { channel ->
-                            if (channel.id != channelId) channel
-                            else channel.copy(
-                                currentProgram = current?.title ?: channel.currentProgram,
-                                nextProgram = next?.title ?: channel.nextProgram,
-                                timeWindow = slots.firstOrNull { it.isNow }?.timeWindow ?: channel.timeWindow,
-                                progressPercent = current?.let {
-                                    val span = (it.endMs - it.startMs).coerceAtLeast(1L)
-                                    (((now - it.startMs).coerceAtLeast(0L) * 100) / span).toInt().coerceIn(0, 100)
-                                } ?: channel.progressPercent,
-                                epgSlots = slots
-                            )
-                        },
-                        channelGuides = state2.channelGuides + (channelId to slots),
-                        channelGuideFetchedAt = state2.channelGuideFetchedAt + (channelId to now),
-                        guideLoadingIds = state2.guideLoadingIds - channelId
-                    )
-                }
-            }
-        }
-    }
-
     private fun clockLabel(ms: Long): String =
         java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
 
@@ -1016,10 +827,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 val n = repository.search("action", 1).size
                 if (n == 0) throw IllegalStateException("returned 0 titles") else "$n hits"
             }
-            probe("Live TV (${prefs.tvCountryIso})") {
-                val n = repository.getAllTvChannels(prefs.tvCountryIso, maxPages = 1).size
-                if (n == 0) throw IllegalStateException("returned 0 channels") else "$n channels"
-            }
             probe("VIP detail") {
                 val vip = repository.getVipStatus()
                 if (vip.isEmpty) "route answered with no membership data" else "level=${vip.level.ifBlank { "-" }}"
@@ -1049,14 +856,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     throw IllegalStateException("${subject.name} S1E1: 0 playable of ${info.streamList.size} streams")
                 }
                 "$playable stream(s) for ${subject.name} S1E1"
-            }
-            probe("Playback · live") {
-                val channel = repository.getAllTvChannels(prefs.tvCountryIso, maxPages = 1).firstOrNull()
-                    ?: throw IllegalStateException("no channels")
-                val url = channel.playUrl?.takeIf { it.isNotBlank() }
-                    ?: repository.getTvChannelStream(channel.channelId)
-                    ?: throw IllegalStateException("${channel.title}: no stream URL")
-                "${channel.title}: ${url.take(60)}"
             }
             rows += DiagnosticRow(
                 label = "Last playback attempt",
@@ -1104,7 +903,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             if (subjects.isEmpty()) {
                 val aniFamType = when (category) {
                     "Movies" -> "Movie"
-                    "TV Shows" -> "TV"
+                    "Web Series" -> "TV"
                     else -> null
                 }
                 if (aniFamType != null) {
@@ -1144,10 +943,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     private fun categoryTabId(category: String): Int = when (category) {
         "Movies" -> 1
-        "TV Shows" -> 5
+        "Web Series" -> 5
         "Anime" -> 8
-        "Asian" -> 18
-        else -> 2
+        else -> 1
     }
 
     fun setGenre(genre: String) {
@@ -1507,7 +1305,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             playerOpen = state.activePlayerSession != null,
             detailOpen = state.selectedDetail != null,
             browseOpen = state.browseTabId != null,
-            tvMode = state.isTvMode,
             tabIsHome = state.activeTab == MainNavTab.HOME,
             searchActive = state.searchQuery.isNotBlank(),
             homeFiltersActive = state.selectedCategory != "Trending" ||
@@ -1522,7 +1319,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             BackLayer.PLAYER -> { closePlayer(); true }
             BackLayer.DETAIL -> { closeDetail(); true }
             BackLayer.BROWSE -> { closeBrowse(); true }
-            BackLayer.TV_MODE -> { toggleTvMode(); true }
             BackLayer.TAB -> { selectTab(MainNavTab.HOME); true }
             BackLayer.HOME_FILTERS -> { resetHomeFilters(); true }
             BackLayer.ROOT -> false
@@ -1944,118 +1740,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         super.onCleared()
     }
 
-    // ---------------- Shorts / Sports / Inbox / Browse ----------------
-
-    private var shortsLoaded = false
-    private var sportsLoaded = false
-
-    fun loadShorts(force: Boolean = false) {
-        if (shortsLoaded && !force && _uiState.value.shorts.isNotEmpty()) return
-        _uiState.update { it.copy(shortsLoading = true, shortsError = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val clips = runCatching {
-                repository.getShortsFeedStrict(1).map { post ->
-                    ShortClip(
-                        id = post.postId.ifBlank { post.title },
-                        title = post.title.ifBlank { post.content },
-                        author = post.user?.nickname?.takeIf { it.isNotBlank() } ?: "MovieBox",
-                        authorAvatar = post.user?.avatar.orEmpty(),
-                        coverUrl = post.media?.cover?.url ?: post.cover?.url.orEmpty(),
-                        streamUrl = post.streamUrl,
-                        likeCount = post.stat?.likeCount ?: 0,
-                        commentCount = post.stat?.commentCount ?: 0,
-                        shareCount = post.stat?.shareCount ?: 0,
-                        subjectId = post.subjectId
-                    )
-                }
-            }.getOrElse { e ->
-                android.util.Log.w("FlixvoraViewModel", "Shorts feed failed: ${e.javaClass.simpleName}: ${e.message}")
-                withContext(Dispatchers.Main) {
-                    _uiState.update {
-                        it.copy(shortsLoading = false, shortsError = e.message ?: "Could not load the feed")
-                    }
-                }
-                return@launch
-            }
-            shortsLoaded = clips.isNotEmpty()
-            // The widget sits on the home screen: it must obey the same profile
-            // rule as the in-app feed, not publish the raw clip list.
-            val visibleClips = clips.filter { clip ->
-                ProfileVisibility.isVisibleById(
-                    clip.subjectId,
-                    restrictedIds.toSet(),
-                    _uiState.value.activeProfile,
-                    _uiState.value.adultUnlocked
-                )
-            }
-            runCatching {
-                WidgetSnapshots.saveTrending(
-                    getApplication<Application>(),
-                    "Trending now",
-                    visibleClips.take(3).map { clip -> listOf(clip.title, clip.author).filter { it.isNotBlank() }.joinToString(" \u00b7 ") }
-                )
-            }
-            withContext(Dispatchers.Main) {
-                _uiState.update { current ->
-                    // Stored raw; `safeShorts` applies the profile rule on read.
-                    current.copy(
-                        shorts = clips,
-                        shortsLoading = false,
-                        shortsError = if (clips.isEmpty()) "No clips published right now" else null
-                    )
-                }
-            }
-        }
-    }
-
-    fun loadSports(force: Boolean = false) {
-        if (sportsLoaded && !force && _uiState.value.sportsMatches.isNotEmpty()) return
-        _uiState.update { it.copy(sportsLoading = true, sportsError = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val result = runCatching {
-                coroutineScope {
-                    val live = async { repository.getSportMatchesStrict(1) }
-                    val upcoming = async { repository.getSportMatchesUpcomingStrict(1) }
-                    val news = async { repository.getSportNewsStrict(1) }
-                    Triple(live.await(), upcoming.await(), news.await())
-                }
-            }
-            result.onSuccess { (live, upcoming, news) ->
-                val matches = (live + upcoming)
-                    .filter { it.id.isNotBlank() }
-                    .distinctBy { it.id }
-                    .sortedWith(compareBy({ if (it.status.equals("live", true)) 0 else 1 }, { it.startTime }))
-                sportsLoaded = matches.isNotEmpty()
-                runCatching {
-                    WidgetSnapshots.saveSport(
-                        getApplication<Application>(),
-                        "Sports schedule",
-                        matches.take(3).map { match ->
-                            val teams = "${match.team1?.name.orEmpty()} vs ${match.team2?.name.orEmpty()}"
-                            listOf(teams, match.timeDesc, match.league).filter { it.isNotBlank() }.joinToString(" \u00b7 ")
-                        }
-                    )
-                }
-                withContext(Dispatchers.Main) {
-                    _uiState.update {
-                        it.copy(
-                            sportsMatches = matches,
-                            sportsNews = news,
-                            sportsLoading = false,
-                            sportsError = if (matches.isEmpty() && news.isEmpty()) "No matches scheduled right now" else null
-                        )
-                    }
-                }
-            }.onFailure { e ->
-                android.util.Log.w("FlixvoraViewModel", "Sports feed failed: ${e.javaClass.simpleName}: ${e.message}")
-                withContext(Dispatchers.Main) {
-                    _uiState.update {
-                        it.copy(sportsLoading = false, sportsError = e.message ?: "Could not load sports")
-                    }
-                }
-            }
-        }
-    }
+    // ---------------- Rankings / Inbox / Browse ----------------
 
     private var rankLoaded = false
     private var appTabsLoaded = false
@@ -2651,32 +2336,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
      * (id 4) and its sections, or a music-ish genre. Those titles used to open the video
      * player, which is why the Music tab felt like a list of broken videos.
      */
-    private fun isMusicTitle(item: MediaTitle): Boolean {
-        if (MusicClassifier.isMusicGenre(item.genres)) return true
-        val rail = _uiState.value.rails.firstOrNull { r -> r.items.any { it.id == item.id } } ?: return false
-        return MusicClassifier.isMusicRail(rail.id)
-    }
-
     /** The rail the title was opened from, so next/previous track stays inside that list. */
-    private fun musicQueueFor(item: MediaTitle): List<MediaTitle> {
-        val rails = _uiState.value.rails
-        val rail = rails.firstOrNull { r -> r.items.any { it.id == item.id } }
-        val items = rail?.items.orEmpty().filter { it.id != item.id }
-        return (listOf(item) + items).distinctBy { it.id }
-    }
-
-    fun playNextMusicTrack() {
-        val state = _uiState.value
-        val next = state.musicQueue.getOrNull(state.musicQueueIndex + 1) ?: return
-        play(next, 0, 0)
-    }
-
-    fun playPreviousMusicTrack() {
-        val state = _uiState.value
-        val previous = state.musicQueue.getOrNull(state.musicQueueIndex - 1) ?: return
-        play(previous, 0, 0)
-    }
-
     fun playTitle(item: MediaTitle) = play(item, 0, 0)
 
     fun playEpisode(item: MediaTitle, season: Int, episode: EpisodeItem) =
@@ -2716,8 +2376,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             val sources = toStreamSources(streams, item)
-            val music = isMusicTitle(item)
-            val queue = if (music) musicQueueFor(item) else emptyList()
             val session = PlayerSession(
                 title = item.title,
                 subtitle = MetaLine.join(MetaLine.year(item.year), best.quality),
@@ -2734,7 +2392,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 subjectId = item.id,
                 season = startSeason,
                 episode = startEpisode,
-                audioOnly = music
+                audioOnly = false
             )
             withContext(Dispatchers.Main) {
                 _uiState.update {
@@ -2742,134 +2400,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                         activePlayerSession = session,
                         playerTitle = item,
                         streamSources = sources,
-                        activeSourceId = sources.firstOrNull()?.id ?: "",
-                        musicQueue = queue,
-                        musicQueueIndex = queue.indexOfFirst { track -> track.id == item.id }
+                        activeSourceId = sources.firstOrNull()?.id ?: ""
                     )
                 }
             }
-        }
-    }
-
-    fun playSportMatch(match: SportMatch) {
-        val label = listOfNotNull(match.team1?.name, match.team2?.name)
-            .filter { it.isNotBlank() }
-            .joinToString(" vs ")
-            .ifBlank { match.league.ifBlank { "Live sport" } }
-        val path = match.playPath.orEmpty()
-        if (path.isBlank()) {
-            showToast("No stream published for $label yet")
-            return
-        }
-        showToast("Opening $label...")
-        viewModelScope.launch(Dispatchers.IO) {
-            val urls = runCatching { repository.resolveSportStreams(path) }.getOrDefault(emptyList())
-            if (urls.isEmpty()) {
-                val reason = repository.lastPlayError.ifBlank { "no media URL on the match page" }
-                withContext(Dispatchers.Main) { showToast("Stream unavailable for $label · $reason".take(160)) }
-                return@launch
-            }
-            val sources = urls.mapIndexed { index, url ->
-                StreamSource(
-                    id = "sport_${index}_${url.hashCode()}",
-                    name = if (index == 0) "Match stream 1" else "Match stream ${index + 1}",
-                    provider = "Sport",
-                    protocol = if (url.contains(".m3u8", true)) "HLS" else "MP4",
-                    quality = "Live",
-                    pingMs = 0,
-                    bitrateMbps = 0f,
-                    isPrimary = index == 0,
-                    url = url,
-                    headers = mapOf(
-                        "User-Agent" to "Mozilla/5.0 (Linux; Android 13)",
-                        "Referer" to "https://www.moviebox.ph/",
-                    )
-                )
-            }
-            val url = urls.first()
-            val session = PlayerSession(
-                title = label,
-                subtitle = match.league.ifBlank { "Live sport" },
-                backdropUrl = match.team1?.avatar.orEmpty(),
-                durationSeconds = 0,
-                tmdbId = 900201,
-                audioTracks = emptyList(),
-                isLive = true,
-                streamUrl = url,
-                headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 13)"),
-                subjectId = match.id
-            )
-            withContext(Dispatchers.Main) {
-                _uiState.update {
-                    it.copy(
-                        activePlayerSession = session,
-                        streamSources = sources,
-                        activeSourceId = sources.first().id
-                    )
-                }
-            }
-        }
-    }
-
-    fun playChannel(channel: LiveChannel) {
-        failedSourceIds.clear()
-        showToast("Tuning ${channel.name}...")
-        viewModelScope.launch(Dispatchers.IO) {
-            val cached = channelStreamUrls[channel.id]
-            val resolved = runCatching { repository.getTvChannelStreams(channel.id) }.getOrDefault(emptyList())
-            val mirrors = LiveMirrorOrder.playFirst(cached, resolved)
-            if (mirrors.isEmpty()) {
-                withContext(Dispatchers.Main) { showToast("Live stream unavailable for ${channel.name}") }
-                return@launch
-            }
-            channelStreamUrls[channel.id] = mirrors.first()
-            persistChannelStream(channel.id, mirrors.first())
-            val sources = mirrors.mapIndexed { index, url ->
-                StreamSource(
-                    id = "live_${index}_${url.hashCode()}",
-                    name = if (index == 0) "Live mirror 1" else "Live mirror ${index + 1}",
-                    provider = "Live TV",
-                    protocol = if (url.contains(".m3u8", true)) "HLS" else "MP4",
-                    quality = "Live",
-                    pingMs = 0,
-                    bitrateMbps = 0f,
-                    isPrimary = index == 0,
-                    url = url,
-                    headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 13)")
-                )
-            }
-            val url = mirrors.first()
-            val session = PlayerSession(
-                title = channel.name,
-                subtitle = listOf("CH ${channel.number}", channel.currentProgram)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · "),
-                backdropUrl = channel.previewUrl,
-                durationSeconds = 0,
-                tmdbId = 900101,
-                audioTracks = emptyList(),
-                isLive = true,
-                streamUrl = url,
-                headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 13)"),
-                subjectId = channel.id
-            )
-            withContext(Dispatchers.Main) {
-                _uiState.update {
-                    it.copy(
-                        activePlayerSession = session,
-                        streamSources = sources,
-                        activeSourceId = sources.first().id
-                    )
-                }
-            }
-        }
-    }
-
-    private fun persistChannelStream(channelId: String, url: String) {
-        runCatching {
-            val all = prefs.tvStreamUrls.toMutableMap()
-            all[channelId] = url
-            prefs.tvStreamUrls = all
         }
     }
 
@@ -3041,16 +2575,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             showToast("Enable Background audio in Me first")
             return
         }
-        val state = _uiState.value
-        val queue = state.musicQueue
-        val index = state.musicQueueIndex
-        // Only the current track's URL is known; resolving the whole rail would be dozens of
-        // calls, so the lock-screen queue gets a bounded window around the playing track.
-        val window = if (queue.size > 1 && index >= 0) {
-            (index - 2..index + 2).filter { it in queue.indices }
-        } else {
-            emptyList()
-        }
         _uiState.update { current ->
             current.copy(
                 miniPlayerSession = session,
@@ -3060,39 +2584,12 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 toastMessage = "Audio keeps playing in the background"
             )
         }
-        if (window.isEmpty()) {
-            BackgroundAudio.play(
-                context = getApplication<android.app.Application>(),
-                streamUrl = session.streamUrl,
-                title = session.title,
-                headers = session.headers,
-            )
-            return
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            val tracks = mutableListOf<BackgroundAudio.Track>()
-            var startIndex = 0
-            for (i in window) {
-                val item = queue[i]
-                val resolved = if (i == index) {
-                    session.streamUrl to session.headers
-                } else {
-                    val (streams, _) = resolveStreams(item, 0, 0)
-                    val best = streams.firstOrNull() ?: continue
-                    best.url to buildHeaders(best.cookie, item)
-                }
-                if (i == index) startIndex = tracks.size
-                tracks += BackgroundAudio.Track(resolved.first, item.title, resolved.second)
-            }
-            if (tracks.isEmpty()) return@launch
-            withContext(Dispatchers.Main) {
-                BackgroundAudio.playQueue(
-                    context = getApplication<android.app.Application>(),
-                    tracks = tracks,
-                    startIndex = startIndex,
-                )
-            }
-        }
+        BackgroundAudio.play(
+            context = getApplication<android.app.Application>(),
+            streamUrl = session.streamUrl,
+            title = session.title,
+            headers = session.headers,
+        )
     }
 
     fun toggleMiniPlayerPlay() {
@@ -3189,16 +2686,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(staffByTitle = capCache(it.staffByTitle + (titleId to staff)), staffLoadingFor = null)
                 }
-            }
-        }
-    }
-
-    fun loadMatchDetail(matchId: String) {
-        if (matchId.isBlank() || _uiState.value.matchDetails.containsKey(matchId)) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val detail = runCatching { repository.getMatchDetail(matchId) }.getOrDefault(emptyMap())
-            withContext(Dispatchers.Main) {
-                _uiState.update { it.copy(matchDetails = it.matchDetails + (matchId to detail)) }
             }
         }
     }
@@ -3469,16 +2956,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     fun setAccentTheme(theme: FlixvoraAccentTheme) {
         prefs.accentThemeId = theme.id
         _uiState.update { it.copy(accentTheme = theme, toastMessage = "Theme applied: ${theme.label}") }
-    }
-
-    fun toggleTvMode() {
-        _uiState.update { current ->
-            val next = !current.isTvMode
-            current.copy(
-                isTvMode = next,
-                toastMessage = if (next) "Android TV 10-Foot Mode active" else "Returned to Mobile UI"
-            )
-        }
     }
 
     fun toggleBackgroundAudio() {
@@ -3804,10 +3281,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     fun setCountry(iso: String) {
         val option = Countries.byIso(iso)
-        prefs.tvCountryIso = option.iso
         prefs.countryCode = option.dial
-        _uiState.update { it.copy(countryIso = option.iso, tvCountryCode = option.iso) }
-        selectTvCountry(option.iso)
+        _uiState.update { it.copy(countryIso = option.iso) }
         showToast("Region set to ${option.name} (+${option.dial})")
     }
 
