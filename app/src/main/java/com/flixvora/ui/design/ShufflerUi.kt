@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -306,7 +307,7 @@ fun InfoChip(text: String, modifier: Modifier = Modifier) {
         maxLines = 1,
         modifier = modifier
             .clip(RoundedCornerShape(FlixDimen.pill))
-            .background(FlixColor.card)
+            .background(FlixColor.raised)
             .padding(horizontal = 9.dp, vertical = 4.dp),
     )
 }
@@ -535,7 +536,18 @@ fun HeroDeck(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(FlixDimen.s4))
+        Text(
+            text = current.title,
+            color = FlixColor.textPrimary,
+            fontSize = FlixType.titleLg,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = FlixDimen.s6),
+        )
+        Spacer(Modifier.height(6.dp))
         Text(
             text = listOfNotNull(
                 current.year.takeIf { it > 0 }?.toString(),

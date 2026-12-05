@@ -11,11 +11,27 @@ import com.flixvora.data.AppNotification
 import com.flixvora.data.DownloadChunk
 import com.flixvora.data.DownloadStatus
 import com.flixvora.data.DownloadTask
+import com.flixvora.data.EpgSlot
+import com.flixvora.data.LiveChannel
 import com.flixvora.data.MediaCategory
 import com.flixvora.data.MediaTitle
+import com.flixvora.data.ShortClip
+import com.flixvora.data.model.MatchTeam
+import com.flixvora.data.model.Promotion
+import com.flixvora.data.model.RankingCategory
+import com.flixvora.data.model.SportMatch
+import com.flixvora.data.model.SportNewsItem
+import com.flixvora.data.model.TvCountry
 import com.flixvora.data.model.VipStatus
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.screens.FlixBrowseScreen
+import com.flixvora.ui.screens.FlixLeaguesScreen
+import com.flixvora.ui.screens.FlixOffersScreen
+import com.flixvora.ui.screens.FlixRankScreen
+import com.flixvora.ui.screens.FlixRewardsScreen
+import com.flixvora.ui.screens.FlixShortsScreen
+import com.flixvora.ui.screens.FlixSportsScreen
+import com.flixvora.ui.screens.LiveTvScreen
 import com.flixvora.ui.screens.FlixDetailScreen
 import com.flixvora.ui.screens.FlixDownloadsScreen
 import com.flixvora.ui.screens.FlixHistoryScreen
@@ -210,6 +226,194 @@ class ScreenGalleryTest {
       onOpen = {},
     )
   }
+
+  @Test
+  fun liveTv() = capture("11-livetv") {
+    LiveTvScreen(
+      channels = liveChannels(),
+      backgroundAudioEnabled = true,
+      onWatchChannel = {},
+      onPlayAudioCommentary = {},
+      countries = listOf(
+        TvCountry("IN", "India", "\uD83C\uDDEE\uD83C\uDDF3"),
+        TvCountry("US", "United States", "\uD83C\uDDFA\uD83C\uDDF8"),
+        TvCountry("GB", "United Kingdom", "\uD83C\uDDEC\uD83C\uDDE7"),
+      ),
+      selectedCountryCode = "IN",
+    )
+  }
+
+  @Test
+  fun rewards() = capture("12-rewards") {
+    FlixRewardsScreen(uiState = state(), onBack = {})
+  }
+
+  @Test
+  fun rank() = capture("13-rank") {
+    FlixRankScreen(
+      categories = listOf(
+        RankingCategory(name = "Trending", type = "trending"),
+        RankingCategory(name = "Movies", type = "movie"),
+        RankingCategory(name = "Series", type = "series"),
+      ),
+      items = sampleCatalog(),
+      selectedType = "trending",
+      isLoading = false,
+      error = null,
+      onBack = {},
+      onRetry = {},
+      onSelectCategory = {},
+      onOpenTitle = {},
+    )
+  }
+
+  @Test
+  fun leagues() = capture("14-leagues") {
+    FlixLeaguesScreen(
+      matches = sportMatches(),
+      isLoading = false,
+      error = null,
+      onBack = {},
+      onRetry = {},
+      onPlayMatch = {},
+    )
+  }
+
+  @Test
+  fun offers() = capture("15-offers") {
+    FlixOffersScreen(
+      promotions = listOf(
+        Promotion(
+          id = "p1",
+          title = "Annual VIP · 2 months free",
+          subtitle = "Full catalogue, 4K streams and offline downloads",
+          price = "\u20B91,499",
+          badge = "Best value",
+          endsAt = "31 Dec",
+        ),
+        Promotion(
+          id = "p2",
+          title = "Monthly VIP",
+          subtitle = "Cancel anytime",
+          price = "\u20B9149",
+          badge = "Popular",
+          endsAt = "",
+        ),
+      ),
+      isLoading = false,
+      error = null,
+      vipStatus = VipStatus(isMember = true, level = "Gold", points = "1,240", expiresAt = "12 Dec"),
+      onBack = {},
+      onRetry = {},
+    )
+  }
+
+  @Test
+  fun sports() = capture("16-sports") {
+    FlixSportsScreen(
+      matches = sportMatches(),
+      news = listOf(
+        SportNewsItem(id = "n1", title = "Late winner settles the derby", summary = "A 93rd minute strike decided a tense night."),
+        SportNewsItem(id = "n2", title = "Injury list grows before the final", summary = "Two starters are doubtful for Sunday."),
+      ),
+      isLoading = false,
+      error = null,
+      onBack = {},
+      onRetry = {},
+      onPlayMatch = {},
+      onOpenNews = {},
+    )
+  }
+
+  @Test
+  fun shorts() = capture("17-shorts") {
+    FlixShortsScreen(
+      clips = listOf(
+        ShortClip(
+          id = "s1",
+          title = "The scene everyone is talking about",
+          author = "flixvora",
+          authorAvatar = "",
+          coverUrl = "",
+          streamUrl = "",
+          likeCount = 12400,
+          commentCount = 320,
+          shareCount = 88,
+          subjectId = "t1",
+        ),
+        ShortClip(
+          id = "s2",
+          title = "Behind the scenes on set",
+          author = "studio",
+          authorAvatar = "",
+          coverUrl = "",
+          streamUrl = "",
+          likeCount = 5400,
+          commentCount = 91,
+          shareCount = 12,
+          subjectId = "",
+        ),
+      ),
+      isLoading = false,
+      error = null,
+      onRetry = {},
+      onClose = {},
+      onOpenTitle = {},
+    )
+  }
+
+  private fun liveChannels() = listOf(
+    LiveChannel(
+      id = "c1",
+      number = "101",
+      name = "Flixvora Sports HD",
+      category = "Sports",
+      currentProgram = "Premier League · Matchday 14",
+      nextProgram = "Post-match analysis",
+      timeWindow = "19:30 – 21:30",
+      streamFormat = "1080p",
+      progressPercent = 46,
+      previewUrl = "",
+      epgSlots = listOf(
+        EpgSlot("19:30 – 20:15", "First half", true),
+        EpgSlot("20:15 – 21:30", "Second half", false),
+      ),
+    ),
+    LiveChannel(
+      id = "c2",
+      number = "102",
+      name = "Flixvora Movies",
+      category = "Movies",
+      currentProgram = "Nosferatu",
+      nextProgram = "Dune: Part Two",
+      timeWindow = "20:00 – 22:10",
+      streamFormat = "4K",
+      progressPercent = 22,
+      previewUrl = "",
+      epgSlots = emptyList(),
+    ),
+  )
+
+  private fun sportMatches() = listOf(
+    SportMatch(
+      id = "m1",
+      team1 = MatchTeam("Arsenal", ""),
+      team2 = MatchTeam("Chelsea", ""),
+      league = "Premier League",
+      status = "live",
+      timeDesc = "68'",
+      startTime = "19:30",
+    ),
+    SportMatch(
+      id = "m2",
+      team1 = MatchTeam("Real Madrid", ""),
+      team2 = MatchTeam("Barcelona", ""),
+      league = "La Liga",
+      status = "upcoming",
+      timeDesc = "22:00",
+      startTime = "22:00",
+    ),
+  )
 
   private fun state(): FlixvoraUiState {
     val rows = sampleCatalog().take(4).mapIndexed { index, item ->

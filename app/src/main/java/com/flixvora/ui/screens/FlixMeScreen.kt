@@ -64,7 +64,6 @@ import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.FlixvoraAccentTheme
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.R
-import com.flixvora.core.ByteSize
 
 @Composable
 fun FlixMeScreen(

@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -30,9 +32,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.sp
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
+import com.flixvora.ui.design.InfoChip
+import com.flixvora.ui.design.SectionHeader
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
@@ -102,10 +107,11 @@ fun FlixRewardsScreen(
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
-                        level,
+                        level.uppercase(),
                         color = accent.onPrimary,
-                        fontSize = FlixType.caption,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = FlixType.micro,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(FlixDimen.pill))
                             .background(accent.onPrimary.copy(alpha = 0.18f))
@@ -143,6 +149,14 @@ fun FlixRewardsScreen(
             }
         }
 
+        item("task-title") {
+            SectionHeader(
+                title = "Daily goal",
+                icon = Icons.Filled.Bolt,
+                modifier = Modifier.padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2),
+            )
+        }
+
         item("task") {
             Column(
                 Modifier
@@ -154,7 +168,7 @@ fun FlixRewardsScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Daily goal · $DAILY_GOAL_MINUTES min",
+                        "Watch $DAILY_GOAL_MINUTES min today",
                         color = FlixColor.textPrimary,
                         fontSize = FlixType.bodyMd,
                         fontWeight = FontWeight.SemiBold,
@@ -184,10 +198,10 @@ fun FlixRewardsScreen(
         }
 
         item("activity-title") {
-            Text(stringResource(R.string.recent_activity),
-                color = FlixColor.textPrimary,
-                fontSize = FlixType.bodyMd,
-                fontWeight = FontWeight.SemiBold,
+            SectionHeader(
+                title = stringResource(R.string.recent_activity),
+                icon = Icons.Filled.History,
+                actionLabel = if (recent.isNotEmpty()) "${recent.size}" else null,
                 modifier = Modifier.padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3),
             )
         }
@@ -234,12 +248,7 @@ fun FlixRewardsScreen(
                             fontSize = FlixType.micro,
                         )
                     }
-                    Text(
-                        "+${(row.watchedMs / 60_000L).toInt() * POINTS_PER_MINUTE}",
-                        color = accent.primary,
-                        fontSize = FlixType.caption,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    InfoChip("+${(row.watchedMs / 60_000L).toInt() * POINTS_PER_MINUTE}")
                 }
             }
         }

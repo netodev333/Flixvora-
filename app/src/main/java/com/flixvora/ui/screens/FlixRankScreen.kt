@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,9 +41,12 @@ import com.flixvora.data.MediaTitle
 import com.flixvora.data.model.RankingCategory
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.FilterPillRow
+import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
 import com.flixvora.R
+import com.flixvora.ui.design.InfoChip
 import com.flixvora.ui.theme.LocalAccentTheme
 
 @Composable
@@ -60,49 +64,30 @@ fun FlixRankScreen(
     val accent = LocalAccentTheme.current
 
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = FlixDimen.s1, vertical = FlixDimen.s2),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = FlixColor.textPrimary)
-            }
-            Text(stringResource(R.string.rankings),
-                color = FlixColor.textPrimary,
-                fontSize = FlixType.titleMd,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.weight(1f),
-            )
-            if (isLoading) CircularProgressIndicator(
-                color = accent.primary,
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        FlixScreenBar(
+            title = stringResource(R.string.rankings),
+            subtitle = "Charts refreshed hourly",
+            onBack = onBack,
+            actions = {
+                if (isLoading) CircularProgressIndicator(
+                    color = accent.primary,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+        )
 
         if (categories.isNotEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = FlixDimen.screenPadding),
-                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-            ) {
-                items(categories, key = { it.type.ifBlank { it.name } }) { category ->
-                    val selected = category.type == selectedType
-                    Text(
-                        text = category.name,
-                        color = if (selected) accent.onPrimary else FlixColor.textSecondary,
-                        fontSize = FlixType.caption,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (selected) accent.primary else FlixColor.card)
-                            .clickable { onSelectCategory(category.type) }
-                            .padding(horizontal = FlixDimen.s3, vertical = FlixDimen.s2),
-                    )
-                }
-            }
+            val labels = categories.map { it.name }
+            val selectedLabel = categories.firstOrNull { it.type == selectedType }?.name
+                ?: labels.firstOrNull().orEmpty()
+            FilterPillRow(
+                options = labels,
+                selected = selectedLabel,
+                onSelect = { label ->
+                    onSelectCategory(categories.firstOrNull { it.name == label }?.type)
+                },
+            )
         }
 
         when {
@@ -139,13 +124,20 @@ fun FlixRankScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(FlixDimen.s3),
                     ) {
-                        Text(
-                            text = "${index + 1}",
-                            color = accent.bright,
-                            fontSize = FlixType.titleMd,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.width(28.dp),
-                        )
+                        Box(
+                            Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(FlixDimen.pill))
+                                .background(accent.primary.copy(alpha = if (index < 3) 0.20f else 0.08f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "${index + 1}",
+                                color = if (index < 3) accent.bright else FlixColor.textSecondary,
+                                fontSize = FlixType.bodySm,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        }
                         AsyncImage(
                             model = item.posterUrl,
                             contentDescription = item.title,
@@ -163,19 +155,11 @@ fun FlixRankScreen(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val meta = MetaLine.join(
-                                MetaLine.year(item.year),
-                                MetaLine.rating(item.rating),
-                                item.duration,
-                            )
-                            if (meta.isNotBlank()) {
-                                Text(
-                                    text = meta,
-                                    color = FlixColor.textTertiary,
-                                    fontSize = FlixType.micro,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (item.year > 0) InfoChip(item.year.toString())
+                                if (!item.rating.isNullOrBlank()) InfoChip("★ ${item.rating}")
+                                if (!item.duration.isNullOrBlank()) InfoChip(item.duration)
                             }
                         }
                     }

@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -41,7 +43,11 @@ import coil.compose.AsyncImage
 import com.flixvora.data.model.SportMatch
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.AccentPill
+import com.flixvora.ui.design.FilterPillRow
+import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixStateMessage
+import com.flixvora.ui.design.InfoChip
 import com.flixvora.ui.design.FlixType
 import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
@@ -67,64 +73,25 @@ fun FlixLeaguesScreen(
     }
 
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = FlixDimen.s1, vertical = FlixDimen.s2),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = FlixColor.textPrimary)
-            }
-            Text(stringResource(R.string.leagues),
-                color = FlixColor.textPrimary,
-                fontSize = FlixType.titleMd,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.weight(1f),
-            )
-            if (isLoading) CircularProgressIndicator(
-                color = accent.primary,
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        FlixScreenBar(
+            title = stringResource(R.string.leagues),
+            subtitle = "Live fixtures by competition",
+            onBack = onBack,
+            actions = {
+                if (isLoading) CircularProgressIndicator(
+                    color = accent.primary,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+        )
 
         if (leagues.isNotEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = FlixDimen.screenPadding),
-                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-            ) {
-                item("all") {
-                    Text(
-                        text = "All",
-                        color = if (selected == null) accent.onPrimary else FlixColor.textSecondary,
-                        fontSize = FlixType.caption,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (selected == null) accent.primary else FlixColor.card)
-                            .clickable { selected = null }
-                            .padding(horizontal = FlixDimen.s3, vertical = FlixDimen.s2),
-                    )
-                }
-                items(leagues, key = { it }) { league ->
-                    val active = league == selected
-                    Text(
-                        text = league,
-                        color = if (active) accent.onPrimary else FlixColor.textSecondary,
-                        fontSize = FlixType.caption,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (active) accent.primary else FlixColor.card)
-                            .clickable { selected = league }
-                            .padding(horizontal = FlixDimen.s3, vertical = FlixDimen.s2),
-                    )
-                }
-            }
+            FilterPillRow(
+                options = listOf("All") + leagues,
+                selected = selected ?: "All",
+                onSelect = { picked -> selected = picked.takeUnless { it == "All" } },
+            )
         }
 
         when {
@@ -170,35 +137,19 @@ fun FlixLeaguesScreen(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val meta = listOf(
-                                match.league,
-                                match.timeDesc,
-                                match.status,
-                            ).filter { it.isNotBlank() }.joinToString(" · ")
-                            if (meta.isNotBlank()) {
-                                Text(
-                                    text = meta,
-                                    color = FlixColor.textTertiary,
-                                    fontSize = FlixType.micro,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(match.league, match.timeDesc, match.status)
+                                    .filter { it.isNotBlank() }
+                                    .take(3)
+                                    .forEach { InfoChip(it) }
                             }
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(accent.primary),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Filled.PlayArrow,
-                                contentDescription = "Play",
-                                tint = accent.onPrimary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        AccentPill(
+                            text = "Watch",
+                            icon = Icons.Filled.PlayArrow,
+                            onClick = { onPlayMatch(match) },
+                        )
                     }
                 }
             }

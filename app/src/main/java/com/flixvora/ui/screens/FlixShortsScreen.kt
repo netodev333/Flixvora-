@@ -8,6 +8,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -55,7 +57,9 @@ import coil.compose.AsyncImage
 import com.flixvora.data.ShortClip
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.AccentPill
 import com.flixvora.ui.design.FlixStateMessage
+import com.flixvora.ui.design.GhostPill
 import com.flixvora.ui.design.FlixType
 import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
@@ -143,25 +147,6 @@ fun FlixShortsScreen(
             )
 
             else -> VerticalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .statusBarsPadding()
-                            .padding(end = FlixDimen.s4, top = FlixDimen.s2)
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .clickable { ranked = !ranked }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (ranked) "Top clips" else "For you",
-                            color = Color.White,
-                            fontSize = FlixType.micro,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-
                 val clip = shown[page]
                 val isCurrent = page == pagerState.currentPage
                 Box(Modifier.fillMaxSize()) {
@@ -233,27 +218,11 @@ fun FlixShortsScreen(
                         )
                         val linkedTitleId = clip.linkedTitleId
                         if (linkedTitleId != null) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(accent.primary)
-                                    .clickable { onOpenTitle(linkedTitleId) }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    Icons.Outlined.Movie,
-                                    contentDescription = null,
-                                    tint = accent.onPrimary,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Text(stringResource(R.string.watch_the_title),
-                                    color = accent.onPrimary,
-                                    fontSize = FlixType.micro,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
+                            AccentPill(
+                                text = stringResource(R.string.watch_the_title),
+                                icon = Icons.Outlined.Movie,
+                                onClick = { onOpenTitle(linkedTitleId) },
+                            )
                         }
                     }
 
@@ -344,6 +313,12 @@ fun FlixShortsScreen(
                     .padding(horizontal = FlixDimen.s2)
                     .heightIn(max = 48.dp),
                 textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = FlixType.caption),
+            )
+            GhostPill(
+                text = if (ranked) "Top" else "For you",
+                icon = if (ranked) Icons.Filled.TrendingUp else Icons.Filled.AutoAwesome,
+                selected = ranked,
+                onClick = { ranked = !ranked },
             )
             IconButton(onClick = onClose) {
                 Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)

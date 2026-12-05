@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Close
@@ -58,7 +60,9 @@ import com.flixvora.ui.design.FlixRowLayout
 import com.flixvora.ui.design.FlixSkeletonRow
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
+import com.flixvora.ui.design.LandscapeCard
 import com.flixvora.ui.design.PillTabs
+import com.flixvora.ui.design.SectionHeader
 import androidx.compose.material.icons.filled.PlayArrow
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
@@ -125,6 +129,10 @@ fun FlixHomeScreen(
     }
     val newReleases = remember(catalog) {
         catalog.sortedByDescending { it.year }.take(20)
+    }
+    val forYou = remember(catalog, continueWatching) {
+        val watched = continueWatching.map { it.id }.toSet()
+        catalog.filterNot { it.id in watched }.take(5)
     }
     val genreRows = remember(catalog) {
         catalog.flatMap { it.genres }.filter { it.isNotBlank() }
@@ -325,6 +333,12 @@ fun FlixHomeScreen(
                         }
                     }
 
+                    if (!showCategoryFeed && uiState.searchQuery.isBlank()) {
+                        item("for_you") {
+                            ForYouMosaic(items = forYou, onItem = onOpenDetail)
+                        }
+                    }
+
                     if (!showCategoryFeed) item("trending") {
                         FlixMediaRow(
                             title = if (uiState.searchQuery.isBlank()) "Trending now" else "Matches",
@@ -495,6 +509,60 @@ private fun FlixHubRow(
             ) {
                 Icon(icon, contentDescription = label, tint = accent.primary, modifier = Modifier.size(20.dp))
                 Text(label, color = FlixColor.textPrimary, fontSize = FlixType.micro, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/**
+ * Shuffler-style mosaic: one wide still above a 2x2 block of stills.
+ */
+@Composable
+private fun ForYouMosaic(
+    items: List<MediaTitle>,
+    onItem: (MediaTitle) -> Unit,
+) {
+    if (items.size < 5) return
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = FlixDimen.s5),
+    ) {
+        val cell = (maxWidth - FlixDimen.screenPadding * 2 - FlixDimen.s2) / 2
+        Column {
+            SectionHeader(
+                title = "For you",
+                icon = Icons.Filled.AutoAwesome,
+                actionLabel = "See all",
+                onAction = { onItem(items.first()) },
+                modifier = Modifier.padding(horizontal = FlixDimen.screenPadding),
+            )
+            Spacer(Modifier.height(FlixDimen.s3))
+            Row(
+                Modifier.padding(horizontal = FlixDimen.screenPadding),
+                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+            ) {
+                LandscapeCard(
+                    item = items[0],
+                    width = cell * 2 + FlixDimen.s2,
+                    onClick = { onItem(items[0]) },
+                )
+            }
+            Spacer(Modifier.height(FlixDimen.s2))
+            Row(
+                Modifier.padding(horizontal = FlixDimen.screenPadding),
+                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+            ) {
+                LandscapeCard(items[1], width = cell) { onItem(items[1]) }
+                LandscapeCard(items[2], width = cell) { onItem(items[2]) }
+            }
+            Spacer(Modifier.height(FlixDimen.s2))
+            Row(
+                Modifier.padding(horizontal = FlixDimen.screenPadding),
+                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+            ) {
+                LandscapeCard(items[3], width = cell) { onItem(items[3]) }
+                LandscapeCard(items[4], width = cell) { onItem(items[4]) }
             }
         }
     }
