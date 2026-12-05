@@ -16,6 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,12 +38,16 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +71,7 @@ import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.design.LandscapeCard
 import com.flixvora.ui.design.PillTabs
+import com.flixvora.ui.design.PosterCard
 import com.flixvora.ui.design.SectionHeader
 import androidx.compose.material.icons.filled.PlayArrow
 import com.flixvora.ui.state.FlixvoraUiState
@@ -109,6 +119,7 @@ fun FlixHomeScreen(
     onOpenInbox: () -> Unit = {},
     onOpenBrowse: (Int, String) -> Unit = { _, _ -> },
     onRetryCategory: () -> Unit = {},
+    onLoadMoreCategory: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val catalog = if (uiState.searchQuery.isNotBlank()) uiState.safeSearchResults else uiState.safeCatalog
@@ -189,6 +200,23 @@ fun FlixHomeScreen(
                 )
             }
 
+            // A content chip is the whole catalogue for that family, so it gets a paged grid
+            // instead of a single horizontal row of the first page.
+            uiState.searchQuery.isBlank() && uiState.selectedCategory != "Trending" -> {
+                CategoryGrid(
+                    category = uiState.selectedCategory,
+                    items = uiState.safeCategoryItems,
+                    isLoading = uiState.categoryLoading,
+                    isLoadingMore = uiState.categoryLoadingMore,
+                    hasMore = uiState.categoryHasMore,
+                    error = uiState.categoryError,
+                    onRetry = onRetryCategory,
+                    onLoadMore = onLoadMoreCategory,
+                    onOpenBrowse = onOpenBrowse,
+                    onOpenDetail = onOpenDetail,
+                )
+            }
+
             else -> {
                 LazyColumn(
                     contentPadding = PaddingValues(bottom = 96.dp),
@@ -216,74 +244,7 @@ fun FlixHomeScreen(
                     }
 
 
-                    val showCategoryFeed = uiState.searchQuery.isBlank() &&
-                        uiState.selectedCategory != "Trending"
-                    if (showCategoryFeed) {
-                        item("category_header") {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = uiState.selectedCategory,
-                                    color = FlixColor.textPrimary,
-                                    fontSize = FlixType.titleMd,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (uiState.safeCategoryItems.isNotEmpty()) {
-                                    Text(
-                                        text = "See all",
-                                        color = accent.primary,
-                                        fontSize = FlixType.caption,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(FlixDimen.pill))
-                                            .clickable {
-                                                onOpenBrowse(
-                                                    when (uiState.selectedCategory) {
-                                                        "Movies" -> 1
-                                                        "Web Series" -> 5
-                                                        "Anime" -> 8
-                                                        else -> 1
-                                                    },
-                                                    uiState.selectedCategory,
-                                                )
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                                    )
-                                }
-                            }
-                        }
-                        when {
-                            uiState.categoryLoading && uiState.safeCategoryItems.isEmpty() -> item("category_loading") {
-                                FlixSkeletonRow(uiState.selectedCategory)
-                            }
-
-                            uiState.safeCategoryItems.isEmpty() -> item("category_empty") {
-                                FlixStateMessage(
-                                    title = "No ${uiState.selectedCategory} titles",
-                                    message = uiState.categoryError
-                                        ?: "The catalogue did not return anything for this section.",
-                                    actionLabel = "Retry",
-                                    onAction = onRetryCategory,
-                                    modifier = Modifier.padding(top = FlixDimen.s6),
-                                )
-                            }
-
-                            else -> item("category_row") {
-                                FlixMediaRow(
-                                    title = "${uiState.selectedCategory} · ${uiState.safeCategoryItems.size}",
-                                    items = uiState.safeCategoryItems,
-                                    onItem = onOpenDetail,
-                                )
-                            }
-                        }
-                    }
-
-                    if (!showCategoryFeed && continueWatching.isNotEmpty() && uiState.searchQuery.isBlank()) {
+                    if (continueWatching.isNotEmpty() && uiState.searchQuery.isBlank()) {
                         item("continue") {
                             FlixMediaRow(
                                 title = "Continue watching",
@@ -294,13 +255,13 @@ fun FlixHomeScreen(
                         }
                     }
 
-                    if (!showCategoryFeed && uiState.searchQuery.isBlank()) {
+                    if (uiState.searchQuery.isBlank()) {
                         item("for_you") {
                             ForYouMosaic(items = forYou, onItem = onOpenDetail)
                         }
                     }
 
-                    if (!showCategoryFeed) item("trending") {
+                    item("trending") {
                         FlixMediaRow(
                             title = if (uiState.searchQuery.isBlank()) "Trending now" else "Matches",
                             items = trending,
@@ -308,7 +269,7 @@ fun FlixHomeScreen(
                         )
                     }
 
-                    if (!showCategoryFeed && uiState.searchQuery.isBlank()) {
+                    if (uiState.searchQuery.isBlank()) {
                         item("new") {
                             FlixMediaRow(
                                 title = "New releases",
@@ -339,6 +300,139 @@ fun FlixHomeScreen(
                                 fontSize = FlixType.caption,
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The complete list for one content chip (Movies, Anime, Web Series).
+ *
+ * It used to be a single horizontal row fed by the first catalogue page, so a chip could never
+ * show more than those titles. The grid pages through the rest as the user scrolls and stops only
+ * when a page adds nothing new.
+ */
+@Composable
+private fun CategoryGrid(
+    category: String,
+    items: List<MediaTitle>,
+    isLoading: Boolean,
+    isLoadingMore: Boolean,
+    hasMore: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    onOpenBrowse: (Int, String) -> Unit,
+    onOpenDetail: (MediaTitle) -> Unit,
+) {
+    val accent = LocalAccentTheme.current
+    val gridState = rememberLazyGridState()
+    val nearEnd by remember(items.size, hasMore) {
+        derivedStateOf {
+            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            last >= items.size - 4
+        }
+    }
+    LaunchedEffect(nearEnd, hasMore, isLoadingMore, isLoading) {
+        if (nearEnd && hasMore && !isLoadingMore && !isLoading) onLoadMore()
+    }
+
+    when {
+        items.isEmpty() && isLoading -> Column(Modifier.fillMaxSize()) {
+            FlixSkeletonRow(category)
+            FlixSkeletonRow()
+        }
+
+        items.isEmpty() && error != null -> FlixStateMessage(
+            title = "Could not load $category",
+            message = error,
+            actionLabel = "Retry",
+            onAction = onRetry,
+            modifier = Modifier.padding(top = FlixDimen.s12),
+        )
+
+        items.isEmpty() -> FlixStateMessage(
+            title = "No $category titles",
+            message = "The catalogue did not return anything for this section.",
+            actionLabel = "Retry",
+            onAction = onRetry,
+            modifier = Modifier.padding(top = FlixDimen.s12),
+        )
+
+        else -> LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Fixed(3),
+            contentPadding = PaddingValues(
+                start = FlixDimen.screenPadding,
+                end = FlixDimen.screenPadding,
+                top = FlixDimen.s2,
+                bottom = 96.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+            verticalArrangement = Arrangement.spacedBy(FlixDimen.s3),
+        ) {
+            item(span = { GridItemSpan(3) }, key = "category_header") {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = FlixDimen.s2),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = category,
+                        color = FlixColor.textPrimary,
+                        fontSize = FlixType.titleMd,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "See all",
+                        color = accent.primary,
+                        fontSize = FlixType.caption,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(FlixDimen.pill))
+                            .clickable {
+                                onOpenBrowse(
+                                    when (category) {
+                                        "Movies" -> 1
+                                        "Web Series" -> 5
+                                        "Anime" -> 8
+                                        else -> 1
+                                    },
+                                    category,
+                                )
+                            }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            gridItems(items, key = { it.id }) { item ->
+                PosterCard(
+                    item = item,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onOpenDetail(item) },
+                )
+            }
+
+            item(span = { GridItemSpan(3) }, key = "category_footer") {
+                Box(
+                    Modifier.fillMaxWidth().padding(FlixDimen.s5),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        isLoadingMore -> CircularProgressIndicator(
+                            color = accent.primary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(22.dp),
+                        )
+
+                        !hasMore -> Text(
+                            text = TextPlural.count(items.size, "title") + " in $category",
+                            color = FlixColor.textTertiary,
+                            fontSize = FlixType.caption,
+                        )
                     }
                 }
             }

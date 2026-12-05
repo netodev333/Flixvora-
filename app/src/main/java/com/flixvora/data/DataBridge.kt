@@ -29,31 +29,46 @@ object DataBridge {
     private fun providerOf(movie: MovieSubject): String =
         if (movie.id.startsWith("anifam_")) "AniFam" else "MovieBox"
 
+    /**
+     * Every audio language the title publishes: its own track first, then one entry per dub.
+     *
+     * The detail endpoint lists dubs as `resourceDetectors` with ids of the form `dub_<subjectId>`
+     * and the language name, which is what play-info needs to hand back that language's stream.
+     * Reading only `movie.dubs` (names, no ids) is why the download sheet could offer nothing but
+     * "Original" and downloaded the original audio whatever the user picked.
+     */
     private fun audioTracksOf(movie: MovieSubject, category: MediaCategory): List<AudioTrackMetadata> {
-        if (movie.dubs.isNotEmpty()) {
-            return movie.dubs.mapIndexed { index, dub ->
+        val dubDetectors = movie.resourceDetectors.filter { it.resourceId.startsWith("dub_") }
+        val dubLanguages = if (dubDetectors.isNotEmpty()) {
+            dubDetectors.map { detector -> detector.name.trim() to detector.resourceId }
+        } else {
+            movie.dubs.filter { it.isNotBlank() }.map { it.trim() to "" }
+        }
+        val original = AudioTrackMetadata(
+            id = "${movie.id}_audio_original",
+            language = if (category == MediaCategory.ANIME) "Japanese (Original)" else "Original",
+            code = if (category == MediaCategory.ANIME) "JA" else "EN",
+            codec = "AAC",
+            channels = "2.0 Stereo",
+            bitrate = "-",
+            isDefault = true
+        )
+        val dubs = dubLanguages
+            .filter { (language, _) -> language.isNotBlank() }
+            .distinctBy { (language, _) -> language.lowercase() }
+            .mapIndexed { index, (language, resourceId) ->
                 AudioTrackMetadata(
-                    id = "${movie.id}_audio_$index",
-                    language = dub,
-                    code = dub.take(2).uppercase(),
+                    id = "${movie.id}_audio_dub_$index",
+                    language = language,
+                    code = language.take(2).uppercase(),
                     codec = "AAC",
                     channels = "2.0 Stereo",
                     bitrate = "-",
-                    isDefault = index == 0
+                    isDefault = false,
+                    dubResourceId = resourceId
                 )
             }
-        }
-        return listOf(
-            AudioTrackMetadata(
-                id = "${movie.id}_audio_original",
-                language = if (category == MediaCategory.ANIME) "Japanese (Original)" else "Original",
-                code = if (category == MediaCategory.ANIME) "JA" else "EN",
-                codec = "AAC",
-                channels = "2.0 Stereo",
-                bitrate = "-",
-                isDefault = true
-            )
-        )
+        return listOf(original) + dubs
     }
 
     private fun seasonsOf(movie: MovieSubject): List<SeasonItem> {

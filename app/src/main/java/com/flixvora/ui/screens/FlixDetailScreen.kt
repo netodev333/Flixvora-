@@ -114,6 +114,11 @@ fun FlixDetailScreen(
     /** Per-episode tiers and sizes for the open season. */
     episodeDownloadRows: List<com.flixvora.data.model.EpisodeDownloadRow> = emptyList(),
     onRequestDownloadQualities: () -> Unit = {},
+    /**
+     * Re-asks for tiers when the sheet's audio language changes: a dub is its own catalogue
+     * subject and can publish a different ladder than the original.
+     */
+    onRequestDownloadQualitiesFor: (String) -> Unit = {},
     /** Asks for the per-episode tiers of [season]; the sheet re-calls this when the picker moves. */
     onRequestEpisodeOptions: (Int) -> Unit = {},
     /** Audio languages this title publishes; the download sheet pins one before queuing. */
@@ -674,7 +679,12 @@ fun FlixDetailScreen(
                     audioOptions.forEach { language ->
                         FilterChip(
                             selected = language == selectedAudioLanguage,
-                            onClick = { selectedAudioLanguage = language },
+                            onClick = {
+                                if (language != selectedAudioLanguage) {
+                                    selectedAudioLanguage = language
+                                    onRequestDownloadQualitiesFor(language)
+                                }
+                            },
                             label = { Text(language, fontSize = FlixType.caption) },
                         )
                     }

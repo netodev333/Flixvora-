@@ -12,6 +12,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -476,12 +479,22 @@ fun HeroDeck(
     if (items.isEmpty()) return
     val accent = LocalAccentTheme.current
     var index by remember(items.size) { mutableIntStateOf(0) }
+    // Bumped on every manual swipe or side-card tap. It restarts the auto-advance timer, so the
+    // carousel does not slide away the card the user just chose a moment later.
+    var manualTick by remember(items.size) { mutableIntStateOf(0) }
+    var dragTotal by remember { mutableFloatStateOf(0f) }
     val current = items[index % items.size]
     val left = items[(index - 1 + items.size) % items.size]
     val right = items[(index + 1) % items.size]
     val settled by animateFloatAsState(targetValue = 0f, label = "deck")
 
-    LaunchedEffect(items.size, autoAdvance) {
+    fun step(delta: Int) {
+        if (items.size < 2) return
+        index = (index + delta + items.size) % items.size
+        manualTick++
+    }
+
+    LaunchedEffect(items.size, autoAdvance, manualTick) {
         if (items.size > 1 && autoAdvance) {
             while (true) {
                 delay(FlixMotion.heroAdvanceMs)
@@ -492,7 +505,25 @@ fun HeroDeck(
 
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth().height(360.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(360.dp)
+                .pointerInput(items.size) {
+                    // Swipe left for the next card, right for the previous one.
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragTotal = 0f },
+                        onDragCancel = { dragTotal = 0f },
+                        onDragEnd = {
+                            val distance = dragTotal
+                            dragTotal = 0f
+                            if (distance <= -HERO_SWIPE_THRESHOLD) step(1)
+                            else if (distance >= HERO_SWIPE_THRESHOLD) step(-1)
+                        },
+                    ) { change, dragAmount ->
+                        dragTotal += dragAmount
+                        change.consume()
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
             val cardWidth = maxWidth * 0.60f
@@ -508,7 +539,7 @@ fun HeroDeck(
                     .scale(0.84f)
                     .rotate(-7f)
                     .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                    .clickable { index = (index - 1 + items.size) % items.size },
+                    .clickable { step(-1) },
             ) {
                 DeckArt(left, Modifier.fillMaxSize())
             }
@@ -520,7 +551,7 @@ fun HeroDeck(
                     .scale(0.84f)
                     .rotate(7f)
                     .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                    .clickable { index = (index + 1) % items.size },
+                    .clickable { step(1) },
             ) {
                 DeckArt(right, Modifier.fillMaxSize())
             }
@@ -809,3 +840,6 @@ fun CentreSheet(
         }
     }
 }
+
+/** Drag distance, in pixels, that counts as a deliberate hero swipe. */
+private const val HERO_SWIPE_THRESHOLD = 60f

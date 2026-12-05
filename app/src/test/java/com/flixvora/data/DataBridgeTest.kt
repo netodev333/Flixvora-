@@ -2,6 +2,7 @@ package com.flixvora.data
 
 import com.flixvora.data.model.EpisodeInfo
 import com.flixvora.data.model.MovieSubject
+import com.flixvora.data.model.ResourceDetector
 import com.flixvora.data.model.SeasonInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,8 +36,11 @@ class DataBridgeTest {
         assertEquals(listOf("Action", "Drama"), title.genres)
         assertEquals(1, title.cast.size)
         assertEquals("Lead Actor", title.cast.first().name)
-        assertEquals(2, title.audioTracks.size)
-        assertEquals("Hindi", title.audioTracks.first().language)
+        // Original first, then every dub the title publishes.
+        assertEquals(3, title.audioTracks.size)
+        assertEquals("Original", title.audioTracks.first().language)
+        assertTrue(title.audioTracks.first().isDefault)
+        assertEquals(listOf("Hindi", "Tamil"), title.audioTracks.drop(1).map { it.language })
         assertTrue(title.seasons.isEmpty())
     }
 
@@ -81,5 +85,26 @@ class DataBridgeTest {
 
         assertEquals(MediaCategory.ANIME, title.category)
         assertEquals("AniFam", title.ottProvider)
+    }
+
+    @Test
+    fun `dub detectors become audio tracks carrying their play-info resource id`() {
+        val movie = MovieSubject(
+            id = "4242",
+            name = "Dubbed Movie",
+            poster = "",
+            dubs = listOf("Hindi"),
+            resourceDetectors = listOf(
+                ResourceDetector(resourceId = "dub_9001", name = "Hindi"),
+                ResourceDetector(resourceId = "res_77", name = "Server 1"),
+            ),
+        )
+
+        val title = DataBridge.movieSubjectToMediaTitle(movie)
+
+        assertEquals("Original", title.audioTracks.first().language)
+        assertEquals("", title.audioTracks.first().dubResourceId)
+        val hindi = title.audioTracks.first { it.language == "Hindi" }
+        assertEquals("dub_9001", hindi.dubResourceId)
     }
 }

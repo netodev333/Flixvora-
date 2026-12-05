@@ -29,7 +29,13 @@ data class AudioTrackMetadata(
     val codec: String,
     val channels: String,
     val bitrate: String,
-    val isDefault: Boolean = false
+    val isDefault: Boolean = false,
+    /**
+     * Play-info resource id that switches the catalogue to this dub (e.g. `dub_900123`), blank
+     * for the title's own audio. Downloads pass it to play-info so the file really carries the
+     * language the user picked.
+     */
+    val dubResourceId: String = ""
 )
 
 data class CastMember(

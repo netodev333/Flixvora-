@@ -188,8 +188,8 @@ fun FlixvoraApp(
                         onLoadMore = { viewModel.loadMoreSearch() },
                         onRefresh = { viewModel.refresh() },
                         onOpenTitle = { id ->
-                            uiState.liveCatalog.firstOrNull { it.id == id }?.let { viewModel.openDetail(it) }
                             overlay = AppOverlay.NONE
+                            viewModel.openDetailById(id)
                             viewModel.updateSearchQuery("")
                         },
                         onBack = {
@@ -201,8 +201,8 @@ fun FlixvoraApp(
                     overlay == AppOverlay.HISTORY -> FlixHistoryScreen(
                         uiState = uiState,
                         onOpenSubject = { subjectId ->
-                            uiState.liveCatalog.firstOrNull { it.id == subjectId }?.let { viewModel.openDetail(it) }
                             overlay = AppOverlay.NONE
+                            viewModel.openDetailById(subjectId)
                         },
                         onRemove = { viewModel.removeHistoryEntry(it) },
                         onClearAll = { viewModel.clearHistory() },
@@ -274,7 +274,7 @@ fun FlixvoraApp(
                     )
 
 
-                    uiState.browseTabId != null -> FlixBrowseScreen(
+                    uiState.browseTabId != null && uiState.selectedDetail == null -> FlixBrowseScreen(
                         title = uiState.browseTitle,
                         items = uiState.safeBrowseItems,
                         isLoading = uiState.browseLoading,
@@ -338,6 +338,9 @@ fun FlixvoraApp(
                             downloadQualities = uiState.detailQualities,
                             downloadTiers = uiState.detailTiers,
                             episodeDownloadRows = uiState.episodeDownloadRows,
+                            onRequestDownloadQualitiesFor = { language ->
+                                viewModel.loadDownloadQualities(detail, language)
+                            },
                             onRequestDownloadQualities = {
                                 viewModel.loadDownloadQualities(detail)
                                 val season = detail.seasons.firstOrNull()
@@ -393,18 +396,19 @@ fun FlixvoraApp(
                                         viewModel.loadInbox(force = true)
                                     },
                                     onOpenBrowse = { tabId, label -> viewModel.openBrowse(tabId, label) },
-                                    onRetryCategory = { viewModel.retryCategory() }
+                                    onRetryCategory = { viewModel.retryCategory() },
+                                    onLoadMoreCategory = { viewModel.loadMoreCategory() }
                                 )
 
                                 MainNavTab.ANIME -> FlixBrowseScreen(
                                     title = "Anime",
                                     items = uiState.safeCategoryItems,
-                                    isLoading = uiState.categoryLoading,
-                                    hasMore = false,
+                                    isLoading = uiState.categoryLoading || uiState.categoryLoadingMore,
+                                    hasMore = uiState.categoryHasMore,
                                     error = uiState.categoryError,
                                     onBack = {},
                                     onRetry = { viewModel.retryCategory() },
-                                    onLoadMore = {},
+                                    onLoadMore = { viewModel.loadMoreCategory() },
                                     onOpenDetail = { viewModel.openDetail(it) },
                                     showBack = false
                                 )
@@ -412,12 +416,12 @@ fun FlixvoraApp(
                                 MainNavTab.SERIES -> FlixBrowseScreen(
                                     title = "Web Series",
                                     items = uiState.safeCategoryItems,
-                                    isLoading = uiState.categoryLoading,
-                                    hasMore = false,
+                                    isLoading = uiState.categoryLoading || uiState.categoryLoadingMore,
+                                    hasMore = uiState.categoryHasMore,
                                     error = uiState.categoryError,
                                     onBack = {},
                                     onRetry = { viewModel.retryCategory() },
-                                    onLoadMore = {},
+                                    onLoadMore = { viewModel.loadMoreCategory() },
                                     onOpenDetail = { viewModel.openDetail(it) },
                                     showBack = false
                                 )

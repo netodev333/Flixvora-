@@ -188,6 +188,11 @@ data class FlixvoraUiState(
     val diagnosticsRunning: Boolean = false,
     val categoryItems: List<MediaTitle> = emptyList(),
     val categoryLoading: Boolean = false,
+    /** True while the next page of the open category is being fetched. */
+    val categoryLoadingMore: Boolean = false,
+    /** False once a category page adds nothing new, so the grid stops asking. */
+    val categoryHasMore: Boolean = false,
+    val categoryPage: Int = 1,
     val categoryError: String? = null,
     val vipStatus: com.flixvora.data.model.VipStatus? = null,
     val vipLoading: Boolean = false,
@@ -880,19 +885,35 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
      * only tacked a few extra rows on the end.
      */
     fun setCategory(category: String) {
-        _uiState.update { it.copy(selectedCategory = category, categoryError = null) }
+        _uiState.update {
+            it.copy(
+                selectedCategory = category,
+                categoryError = null,
+                categoryPage = 1,
+                categoryHasMore = false,
+                categoryLoadingMore = false
+            )
+        }
         if (category == "Trending") {
             _uiState.update { it.copy(categoryItems = emptyList(), categoryLoading = false) }
             return
         }
         categoryCache[category]?.let { cached ->
-            _uiState.update { it.copy(categoryItems = visibleForProfile(cached), categoryLoading = false) }
+            _uiState.update {
+                it.copy(
+                    categoryItems = visibleForProfile(cached),
+                    categoryLoading = false,
+                    // A cached first page is only the start: the grid keeps paging from page 2.
+                    categoryHasMore = cached.isNotEmpty()
+                )
+            }
             return
         }
         val tabId = categoryTabId(category)
         _uiState.update { it.copy(categoryItems = emptyList(), categoryLoading = true) }
         viewModelScope.launch(Dispatchers.IO) {
-            var subjects = runCatching { repository.getCategoryList(tabId, 1, 50) }.getOrDefault(emptyList())
+            var subjects = runCatching { repository.getCategoryList(tabId, 1, CATEGORY_PAGE_SIZE) }
+                .getOrDefault(emptyList())
             if (subjects.isEmpty()) {
                 subjects = runCatching { repository.getTabOperatingSubjects(tabId, 1) }.getOrDefault(emptyList())
             }
@@ -924,9 +945,47 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     else it.copy(
                         categoryItems = visibleForProfile(resolved),
                         categoryLoading = false,
+                        categoryPage = 1,
+                        // The local fallback is a slice of what is already in memory, so there is
+                        // no next page to ask the catalogue for.
+                        categoryHasMore = titles.isNotEmpty(),
                         categoryError = if (resolved.isEmpty()) {
                             "No $category titles could be loaded — the catalogue server is unreachable on this network"
                         } else null
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Pulls the next page of the open category, so Movies, Anime and Web Series scroll forever
+     * instead of stopping at the first 50 titles the tab returned.
+     */
+    fun loadMoreCategory() {
+        val state = _uiState.value
+        val category = state.selectedCategory
+        if (category == "Trending") return
+        if (state.categoryLoading || state.categoryLoadingMore || !state.categoryHasMore) return
+        val nextPage = state.categoryPage + 1
+        _uiState.update { it.copy(categoryLoadingMore = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val subjects = runCatching {
+                repository.getCategoryList(categoryTabId(category), nextPage, CATEGORY_PAGE_SIZE)
+            }.getOrDefault(emptyList())
+            val mapped = subjects.map { DataBridge.movieSubjectToMediaTitle(it) }.distinctBy { it.id }
+            rememberRestricted(mapped)
+            val visible = visibleForProfile(mapped)
+            withContext(Dispatchers.Main) {
+                _uiState.update { current ->
+                    if (current.selectedCategory != category) return@update current
+                    val merged = com.flixvora.core.CategoryPaging.merge(current.categoryItems, visible)
+                    categoryCache[category] = merged.items
+                    current.copy(
+                        categoryItems = merged.items,
+                        categoryPage = nextPage,
+                        categoryLoadingMore = false,
+                        categoryHasMore = merged.added > 0
                     )
                 }
             }
@@ -1122,6 +1181,13 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(
                 selectedDetail = item,
+                // The browse list is drawn above the tabs. Leaving it open kept the tapped title
+                // behind it, so tapping a card there looked like nothing happened.
+                browseTabId = null,
+                browseItems = emptyList(),
+                browsePage = 1,
+                browseLoading = false,
+                browseHasMore = false,
                 detailRecommendations = emptyList(),
                 detailQualities = emptyList(),
                 detailTiers = emptyList(),
@@ -1178,6 +1244,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
      * back to the title's own tier list.
      */
     private val EPISODE_PROBE_LIMIT = 24
+    private val CATEGORY_PAGE_SIZE = 50
 
     /**
      * Resolves the available qualities for the download sheet on demand.
@@ -1186,8 +1253,16 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
      * downloaded anything; now only the sheet asks. The offered tiers come from the stream's own
      * master playlist, because the catalogue answers every tier with the same URL.
      */
-    fun loadDownloadQualities(item: MediaTitle) {
+    fun loadDownloadQualities(item: MediaTitle, audioLanguage: String = "") {
         if (_uiState.value.selectedDetail?.id != item.id) return
+        // A dub is a separate catalogue subject, so the ladder (and the file) has to come from
+        // play-info asked for that language's resource id.
+        val dubResourceId = item.audioTracks.firstOrNull { track ->
+            audioLanguage.isNotBlank() && (
+                track.language.equals(audioLanguage, ignoreCase = true) ||
+                    com.flixvora.core.LanguageCodes.same(track.language, audioLanguage)
+                )
+        }?.dubResourceId?.takeIf { it.isNotBlank() }
         viewModelScope.launch(Dispatchers.IO) {
             // The catalogue answers ONE stream per play-info call and lists the heights its
             // ladder contains, so the sheet is built from that answer instead of from a probe per
@@ -1201,6 +1276,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     subjectId = item.id,
                     season = if (isSeries) season?.seasonNumber ?: 1 else 0,
                     episode = if (isSeries) firstEpisode?.number ?: 1 else 0,
+                    resourceId = dubResourceId,
                 )
             }.getOrNull()
 
@@ -1213,31 +1289,23 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 PlaylistProbe.renditions(it.url, buildHeaders(it.cookie, item))
             }.orEmpty()
 
-            val tiers: List<com.flixvora.data.model.DownloadTier> = if (masterVariants.isNotEmpty()) {
-                masterVariants
-                    .filter { it.hasMuxedAudio }
-                    .sortedByDescending { it.height }
-                    .map { variant ->
-                        com.flixvora.data.model.DownloadTier(
-                            label = "${variant.height}p",
-                            height = variant.height,
-                            sizeBytes = estimateSize(stream?.sizeBytes ?: 0L, variant.height, masterVariants.maxOf { it.height }),
-                        )
-                    }
-            } else {
-                // No master to probe. The catalogue knows the heights and the size of the stream,
-                // so the sheet shows one row per height with the size scaled by bitrate-heuristic.
-                val heights = stream?.heights.orEmpty()
-                    .ifEmpty { listOf(1080, 720, 480) }
-                val totalSize = stream?.sizeBytes ?: 0L
-                val top = heights.maxOrNull() ?: 1080
-                heights.map { height ->
-                    com.flixvora.data.model.DownloadTier(
-                        label = "${height}p",
-                        height = height,
-                        sizeBytes = estimateSize(totalSize, height, top),
-                    )
-                }
+            // Every format the source can serve: the master's renditions plus the heights the
+            // catalogue advertises. Filtering the master down to muxed-audio variants used to empty
+            // the list on streams that carry audio separately, which left the sheet with a single
+            // row.
+            val heights = (masterVariants.map { it.height } + stream?.heights.orEmpty())
+                .filter { it > 0 }
+                .distinct()
+                .sortedDescending()
+                .ifEmpty { listOf(1080, 720, 480) }
+            val topHeight = heights.first()
+            val totalSize = stream?.sizeBytes ?: 0L
+            val tiers: List<com.flixvora.data.model.DownloadTier> = heights.map { height ->
+                com.flixvora.data.model.DownloadTier(
+                    label = "${height}p",
+                    height = height,
+                    sizeBytes = estimateSize(totalSize, height, topHeight),
+                )
             }
 
             val subtitleLanguages = probe?.subTitleList.orEmpty()
@@ -1288,6 +1356,37 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         likes = likeCount
     )
 
+    /**
+     * Opens the detail screen for an id that came from a list which only kept the id (search
+     * results, history rows). The old code looked the id up in `liveCatalog` alone, so tapping a
+     * search hit that was not already on the home feed did nothing at all.
+     */
+    fun openDetailById(subjectId: String) {
+        if (subjectId.isBlank()) return
+        val state = _uiState.value
+        val known = sequenceOf(
+            state.liveCatalog,
+            state.categoryItems,
+            state.browseItems,
+            state.searchResults,
+            state.detailRecommendations,
+            state.safeRankItems,
+        ).flatMap { it.asSequence() }.firstOrNull { it.id == subjectId }
+        if (known != null) {
+            openDetail(known)
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val subject = runCatching { repository.getDetail(subjectId) }.getOrNull()
+            if (subject == null) {
+                withContext(Dispatchers.Main) { showToast("This title is no longer available") }
+                return@launch
+            }
+            val title = DataBridge.movieSubjectToMediaTitle(subject)
+            withContext(Dispatchers.Main) { openDetail(title) }
+        }
+    }
+
     fun closeDetail() {
         _uiState.update { it.copy(selectedDetail = null) }
     }
@@ -1333,6 +1432,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 selectedCategory = "Trending",
                 categoryItems = emptyList(),
                 categoryLoading = false,
+                categoryLoadingMore = false,
+                categoryHasMore = false,
+                categoryPage = 1,
                 categoryError = null,
                 selectedGenre = "Trending",
                 selectedOtt = "All",
@@ -2088,24 +2190,18 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 }.orEmpty()
                 val topHeight = master.maxOfOrNull { it.height } ?: stream?.heights?.maxOrNull() ?: 0
                 val totalSize = stream?.sizeBytes ?: 0L
-                val tiers = if (master.isNotEmpty()) {
-                    master.filter { it.hasMuxedAudio }
-                        .sortedByDescending { it.height }
-                        .map { v ->
-                            com.flixvora.data.model.DownloadTier(
-                                label = "${v.height}p",
-                                height = v.height,
-                                sizeBytes = estimateSize(totalSize, v.height, topHeight),
-                            )
-                        }
-                } else {
-                    (stream?.heights.orEmpty().ifEmpty { listOf(1080, 720, 480) }).map { h ->
-                        com.flixvora.data.model.DownloadTier(
-                            label = "${h}p",
-                            height = h,
-                            sizeBytes = estimateSize(totalSize, h, topHeight.takeIf { it > 0 } ?: h),
-                        )
-                    }
+                val heights = (master.map { it.height } + stream?.heights.orEmpty())
+                    .filter { it > 0 }
+                    .distinct()
+                    .sortedDescending()
+                    .ifEmpty { listOf(1080, 720, 480) }
+                val episodeTop = topHeight.takeIf { it > 0 } ?: heights.first()
+                val tiers = heights.map { h ->
+                    com.flixvora.data.model.DownloadTier(
+                        label = "${h}p",
+                        height = h,
+                        sizeBytes = estimateSize(totalSize, h, episodeTop),
+                    )
                 }
                 com.flixvora.data.model.EpisodeDownloadRow(
                     season = season,
@@ -2177,10 +2273,17 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     ): Pair<StreamItem?, String> {
         // A language-pinned request must not be satisfied by a different audio track, so the
         // tier ordering below only ever runs inside the filtered set.
-        val all = resolveStreamsRaw(item, season, episode, requestedTier)
-        if (all.isEmpty()) return null to requestedTier
         val wanted = language.trim()
-        val byLanguage = if (wanted.isBlank()) {
+        val audioTrack = item.audioTracks.firstOrNull { track ->
+            track.language.equals(wanted, ignoreCase = true) ||
+                com.flixvora.core.LanguageCodes.same(track.language, wanted)
+        }
+        // Each dub is its own catalogue subject, so the language has to be asked for at play-info
+        // time: filtering the original's stream list can only ever find the original audio.
+        val dubResourceId = audioTrack?.dubResourceId?.takeIf { it.isNotBlank() }
+        val all = resolveStreamsRaw(item, season, episode, requestedTier, dubResourceId)
+        if (all.isEmpty()) return null to requestedTier
+        val byLanguage = if (wanted.isBlank() || dubResourceId != null) {
             emptyList()
         } else {
             all.filter { stream ->
@@ -2232,7 +2335,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         item: MediaTitle,
         season: Int,
         episode: Int,
-        quality: String
+        quality: String,
+        resourceId: String? = null
     ): List<StreamItem> {
         val attempts = mutableListOf(season to episode)
         if (item.category != MediaCategory.MOVIE) {
@@ -2240,8 +2344,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             if (episode <= 0) attempts.add(0 to 0)
         }
         for ((s, e) in attempts.distinct()) {
-            val info = runCatching { repository.getPlayInfo(item.id, s, e, quality = quality) }.getOrNull()
-                ?: continue
+            val info = runCatching {
+                repository.getPlayInfo(item.id, s, e, quality = quality, resourceId = resourceId)
+            }.getOrNull() ?: continue
             val playable = info.streamList
                 .filter { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
             if (playable.isNotEmpty()) return playable
