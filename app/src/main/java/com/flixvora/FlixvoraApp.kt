@@ -5,8 +5,10 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -35,6 +37,8 @@ import com.flixvora.data.*
 import com.flixvora.ui.components.*
 import com.flixvora.ui.design.CentreEntry
 import com.flixvora.ui.design.CentreSheet
+import com.flixvora.ui.design.FlixMotion
+import com.flixvora.ui.design.bouncyEnter
 import com.flixvora.ui.design.NavEntry
 import com.flixvora.ui.design.ShufflerNavBar
 import com.flixvora.ui.screens.*
@@ -144,25 +148,19 @@ fun FlixvoraApp(
                         ShufflerNavBar(
                             entries = listOf(
                                 NavEntry("Movies", Icons.Filled.Movie),
-                                NavEntry("Anime", Icons.Filled.Animation),
-                                NavEntry("Web Series", Icons.Filled.Tv),
                                 NavEntry("Downloads", Icons.Filled.Download),
                                 NavEntry("Me", Icons.Filled.Person)
                             ),
                             selected = when (uiState.activeTab) {
                                 MainNavTab.HOME -> 0
-                                MainNavTab.ANIME -> 1
-                                MainNavTab.SERIES -> 2
-                                MainNavTab.DOWNLOADS -> 3
-                                MainNavTab.ME -> 4
+                                MainNavTab.DOWNLOADS -> 1
+                                MainNavTab.ME -> 2
                             },
                             onSelect = { index ->
                                 viewModel.selectTab(
                                     when (index) {
                                         0 -> MainNavTab.HOME
-                                        1 -> MainNavTab.ANIME
-                                        2 -> MainNavTab.SERIES
-                                        3 -> MainNavTab.DOWNLOADS
+                                        1 -> MainNavTab.DOWNLOADS
                                         else -> MainNavTab.ME
                                     }
                                 )
@@ -173,11 +171,19 @@ fun FlixvoraApp(
                 }
             }
         ) { innerPadding ->
+            // One bouncy entrance per screen: overlays, detail, browse and each tab replay it.
+            val screenKey: Any = when {
+                overlay != AppOverlay.NONE -> overlay.name
+                uiState.selectedDetail != null -> "detail:${uiState.selectedDetail!!.id}"
+                uiState.browseTabId != null -> "browse:${uiState.browseTabId}"
+                else -> "tab:${uiState.activeTab.name}"
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(accent.canvas)
                     .padding(innerPadding)
+                    .bouncyEnter(screenKey)
             ) {
                 when {
                     overlay == AppOverlay.SEARCH -> FlixSearchScreen(
@@ -232,6 +238,7 @@ fun FlixvoraApp(
                         onClearCache = { viewModel.clearAllCache() },
                         onRefreshCache = { viewModel.refreshCacheSize() },
                         onCheckUpdates = { viewModel.checkForUpdates(isManual = true) },
+                        onDownloadUpdate = { viewModel.downloadUpdate() },
                         onNotificationsChange = { viewModel.setNotificationsEnabled(it) },
                         onLanguageChange = { viewModel.setAppLanguage(it) },
                         onClearHistory = { viewModel.clearHistory() },
@@ -377,7 +384,11 @@ fun FlixvoraApp(
                     else -> {
                         AnimatedContent(
                             targetState = uiState.activeTab,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            transitionSpec = {
+                                (fadeIn(tween(FlixMotion.fast)) +
+                                    scaleIn(initialScale = 0.96f, animationSpec = FlixMotion.bouncySnap)) togetherWith
+                                    fadeOut(tween(FlixMotion.instant))
+                            },
                             label = "MainTabTransition"
                         ) { tab ->
                             when (tab) {
@@ -398,32 +409,6 @@ fun FlixvoraApp(
                                     onOpenBrowse = { tabId, label -> viewModel.openBrowse(tabId, label) },
                                     onRetryCategory = { viewModel.retryCategory() },
                                     onLoadMoreCategory = { viewModel.loadMoreCategory() }
-                                )
-
-                                MainNavTab.ANIME -> FlixBrowseScreen(
-                                    title = "Anime",
-                                    items = uiState.safeCategoryItems,
-                                    isLoading = uiState.categoryLoading || uiState.categoryLoadingMore,
-                                    hasMore = uiState.categoryHasMore,
-                                    error = uiState.categoryError,
-                                    onBack = {},
-                                    onRetry = { viewModel.retryCategory() },
-                                    onLoadMore = { viewModel.loadMoreCategory() },
-                                    onOpenDetail = { viewModel.openDetail(it) },
-                                    showBack = false
-                                )
-
-                                MainNavTab.SERIES -> FlixBrowseScreen(
-                                    title = "Web Series",
-                                    items = uiState.safeCategoryItems,
-                                    isLoading = uiState.categoryLoading || uiState.categoryLoadingMore,
-                                    hasMore = uiState.categoryHasMore,
-                                    error = uiState.categoryError,
-                                    onBack = {},
-                                    onRetry = { viewModel.retryCategory() },
-                                    onLoadMore = { viewModel.loadMoreCategory() },
-                                    onOpenDetail = { viewModel.openDetail(it) },
-                                    showBack = false
                                 )
 
                                 MainNavTab.DOWNLOADS -> FlixDownloadsScreen(

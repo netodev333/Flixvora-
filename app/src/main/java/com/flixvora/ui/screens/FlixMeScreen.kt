@@ -55,7 +55,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import com.flixvora.core.ByteSize
 import com.flixvora.data.ProfileType
+import com.flixvora.ui.components.FlixUpdateCard
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.bounceClickable
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.design.GhostPill
@@ -146,7 +148,7 @@ fun FlixMeScreen(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                        .clickable(onClick = onOpenSearch)
+                        .bounceClickable(pressedScale = 0.92f, onClick = onOpenSearch)
                         .padding(9.dp),
                 )
                 Spacer(Modifier.width(2.dp))
@@ -157,7 +159,7 @@ fun FlixMeScreen(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                        .clickable(onClick = onOpenSettings)
+                        .bounceClickable(pressedScale = 0.92f, onClick = onOpenSettings)
                         .padding(9.dp),
                 )
             }
@@ -250,7 +252,7 @@ fun FlixMeScreen(
                     .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3)
                     .clip(RoundedCornerShape(FlixDimen.radiusLg))
                     .background(Brush.linearGradient(listOf(accent.primary, accent.bright)))
-                    .clickable(onClick = onOpenRewards)
+                    .bounceClickable(pressedScale = 0.96f, onClick = onOpenRewards)
                     .padding(FlixDimen.s4),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -418,6 +420,22 @@ fun FlixMeScreen(
             }
         }
 
+        item("update") {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2),
+            ) {
+                SectionLabel("APP UPDATE")
+                Spacer(Modifier.height(FlixDimen.s2))
+                FlixUpdateCard(
+                    update = uiState.update,
+                    onCheck = onCheckUpdates,
+                    onDownload = onDownloadUpdate,
+                )
+            }
+        }
+
         item("preferences") {
             Column(
                 Modifier
@@ -445,14 +463,6 @@ fun FlixMeScreen(
                         label = "Clear downloads",
                         value = ByteSize.fromMb(uiState.safeDownloads.sumOf { it.sizeMb }),
                         onClick = onClearDownloads,
-                    )
-                    ActionRow(
-                        label = if (uiState.update.isUpdateAvailable) "Update available: ${uiState.update.latestVersion}"
-                        else "Check for updates",
-                        value = uiState.update.currentVersion,
-                        onClick = {
-                            if (uiState.update.isUpdateAvailable) onDownloadUpdate() else onCheckUpdates()
-                        },
                     )
                     ActionRow(label = "All settings", value = "", onClick = onOpenSettings)
                 }
@@ -500,7 +510,7 @@ private fun ActionRow(label: String, value: String, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 50.dp)
-            .clickable(onClick = onClick),
+            .bounceClickable(pressedScale = 0.97f, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

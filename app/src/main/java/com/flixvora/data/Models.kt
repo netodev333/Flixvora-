@@ -16,8 +16,6 @@ enum class ProfileType(val id: String, val label: String) {
 
 enum class MainNavTab(val label: String) {
     HOME("Movies"),
-    ANIME("Anime"),
-    SERIES("Web Series"),
     DOWNLOADS("Downloads"),
     ME("Me")
 }

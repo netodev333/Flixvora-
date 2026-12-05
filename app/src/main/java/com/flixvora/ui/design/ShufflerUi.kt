@@ -3,12 +3,19 @@ package com.flixvora.ui.design
 import android.content.Context
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,16 +66,21 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.theme.LocalAccentTheme
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
 /**
@@ -118,9 +131,11 @@ fun PillTabs(
     ) {
         items.forEachIndexed { index, label ->
             val active = index == selected
+            val activeScale = bouncySelectedScale(active, selectedScale = 1.05f)
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .scale(activeScale)
                     .clip(RoundedCornerShape(FlixDimen.pill))
                     .background(
                         when {
@@ -129,7 +144,7 @@ fun PillTabs(
                             else -> Color.White
                         }
                     )
-                    .clickable { onSelect(index) }
+                    .bounceClickable(pressedScale = 0.94f) { onSelect(index) }
                     .padding(vertical = 8.dp, horizontal = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -203,7 +218,7 @@ fun AccentPill(
         modifier = modifier
             .clip(RoundedCornerShape(FlixDimen.pill))
             .background(accent.primary)
-            .clickable(onClick = onClick)
+            .bounceClickable(pressedScale = 0.93f, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -229,7 +244,7 @@ fun GhostPill(
         modifier = modifier
             .clip(RoundedCornerShape(FlixDimen.pill))
             .background(if (selected) accent.primary else FlixColor.card)
-            .clickable(onClick = onClick)
+            .bounceClickable(pressedScale = 0.93f, onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -259,7 +274,7 @@ fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(FlixDimen.pill))
             .background(if (selected) FlixColor.raised else FlixColor.card)
-            .clickable(onClick = onClick)
+            .bounceClickable(pressedScale = 0.93f, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -352,7 +367,7 @@ fun PosterCard(
     onClick: () -> Unit,
 ) {
     val progress = item.continueProgress
-    Column(modifier.width(width).clickable(onClick = onClick)) {
+    Column(modifier.width(width).bounceClickable(pressedScale = 0.95f, onClick = onClick)) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -409,7 +424,7 @@ fun LandscapeCard(
     width: Dp = FlixDimen.landscapeWidth,
     onClick: () -> Unit,
 ) {
-    Column(modifier.width(width).clickable(onClick = onClick)) {
+    Column(modifier.width(width).bounceClickable(pressedScale = 0.96f, onClick = onClick)) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -467,6 +482,10 @@ fun FilterPillRow(
 
 /**
  * Fanned three-poster deck: centre card opens details, side cards step the deck.
+ *
+ * The card follows the finger, then hands the deck over with a spring: the outgoing card slides
+ * out, the incoming one arrives from the other side and overshoots slightly before settling. Auto
+ * advance and side taps run the same transition, so a swipe never looks like a jump cut.
  */
 @Composable
 fun HeroDeck(
@@ -478,150 +497,203 @@ fun HeroDeck(
 ) {
     if (items.isEmpty()) return
     val accent = LocalAccentTheme.current
-    var index by remember(items.size) { mutableIntStateOf(0) }
-    // Bumped on every manual swipe or side-card tap. It restarts the auto-advance timer, so the
-    // carousel does not slide away the card the user just chose a moment later.
-    var manualTick by remember(items.size) { mutableIntStateOf(0) }
-    var dragTotal by remember { mutableFloatStateOf(0f) }
-    val current = items[index % items.size]
-    val left = items[(index - 1 + items.size) % items.size]
-    val right = items[(index + 1) % items.size]
-    val settled by animateFloatAsState(targetValue = 0f, label = "deck")
+    val scope = rememberCoroutineScope()
+    // Keyed by the cards on show, not by list size: a grid that pages in more titles must not
+    // throw the deck back to its first card.
+    val deckKey = remember(items) { items.take(5).joinToString("|") { it.id } }
+    val busy = remember(deckKey) { AtomicBoolean(false) }
+    var index by remember(deckKey) { mutableIntStateOf(0) }
+    // Bumped on every user gesture so the auto-advance timer restarts instead of sliding away the
+    // card the user just chose.
+    var manualTick by remember(deckKey) { mutableIntStateOf(0) }
+    var dragX by remember(deckKey) { mutableFloatStateOf(0f) }
+    var dragTotal by remember(deckKey) { mutableFloatStateOf(0f) }
 
-    fun step(delta: Int) {
-        if (items.size < 2) return
-        index = (index + delta + items.size) % items.size
-        manualTick++
-    }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        val cardWidth = maxWidth * 0.60f
+        val deckWidthPx = with(density) { cardWidth.toPx() }
 
-    LaunchedEffect(items.size, autoAdvance, manualTick) {
-        if (items.size > 1 && autoAdvance) {
-            while (true) {
-                delay(FlixMotion.heroAdvanceMs)
-                index = (index + 1) % items.size
+        suspend fun animateStep(delta: Int) {
+            if (items.size < 2 || !busy.compareAndSet(false, true)) return
+            try {
+                val travel = deckWidthPx * 0.62f
+                animate(dragX, -delta * travel, animationSpec = tween(150)) { value, _ -> dragX = value }
+                index = (index + delta + items.size) % items.size
+                dragX = delta * travel
+                animate(dragX, 0f, animationSpec = FlixMotion.bouncySpring) { value, _ -> dragX = value }
+            } finally {
+                busy.set(false)
             }
         }
-    }
 
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(360.dp)
-                .pointerInput(items.size) {
-                    // Swipe left for the next card, right for the previous one.
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragTotal = 0f },
-                        onDragCancel = { dragTotal = 0f },
-                        onDragEnd = {
-                            val distance = dragTotal
-                            dragTotal = 0f
-                            if (distance <= -HERO_SWIPE_THRESHOLD) step(1)
-                            else if (distance >= HERO_SWIPE_THRESHOLD) step(-1)
-                        },
-                    ) { change, dragAmount ->
-                        dragTotal += dragAmount
-                        change.consume()
-                    }
+        fun step(delta: Int) {
+            if (items.size < 2) return
+            manualTick++
+            scope.launch { animateStep(delta) }
+        }
+
+        LaunchedEffect(deckKey, autoAdvance, manualTick) {
+            if (items.size > 1 && autoAdvance) {
+                while (true) {
+                    delay(FlixMotion.heroAdvanceMs)
+                    scope.launch { animateStep(1) }
+                }
+            }
+        }
+
+        val current = items[index % items.size]
+        val left = items[(index - 1 + items.size) % items.size]
+        val right = items[(index + 1) % items.size]
+        val pull = if (deckWidthPx > 0f) (dragX / deckWidthPx).coerceIn(-1f, 1f) else 0f
+
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(360.dp)
+                    .pointerInput(items.size, deckWidthPx) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragTotal = 0f },
+                            onDragCancel = {
+                                dragTotal = 0f
+                                scope.launch {
+                                    animate(dragX, 0f, animationSpec = FlixMotion.bouncySpring) { value, _ -> dragX = value }
+                                }
+                            },
+                            onDragEnd = {
+                                val distance = dragTotal
+                                dragTotal = 0f
+                                val threshold = (deckWidthPx * 0.18f).coerceAtLeast(48f)
+                                when {
+                                    distance <= -threshold -> step(1)
+                                    distance >= threshold -> step(-1)
+                                    else -> scope.launch {
+                                        animate(dragX, 0f, animationSpec = FlixMotion.bouncySpring) { value, _ -> dragX = value }
+                                    }
+                                }
+                            },
+                        ) { change, dragAmount ->
+                            dragTotal += dragAmount
+                            dragX += dragAmount
+                            change.consume()
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                val cardHeight = 340.dp
+                val sideWidth = cardWidth * 0.82f
+                val sideHeight = cardHeight * 0.84f
+
+                // Side cards drift and grow with the pull, so the deck reads as one object.
+                Box(
+                    modifier = Modifier
+                        .offset(x = -(cardWidth * 0.56f) + cardWidth * 0.14f * pull)
+                        .width(sideWidth)
+                        .height(sideHeight)
+                        .scale(0.84f + 0.06f * pull.coerceAtLeast(0f))
+                        .rotate(-7f)
+                        .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                        .bounceClickable(pressedScale = 0.9f) { step(-1) },
+                ) {
+                    DeckArt(left, Modifier.fillMaxSize())
+                }
+                Box(
+                    modifier = Modifier
+                        .offset(x = cardWidth * 0.56f + cardWidth * 0.14f * pull)
+                        .width(sideWidth)
+                        .height(sideHeight)
+                        .scale(0.84f - 0.06f * pull.coerceAtMost(0f))
+                        .rotate(7f)
+                        .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                        .bounceClickable(pressedScale = 0.9f) { step(1) },
+                ) {
+                    DeckArt(right, Modifier.fillMaxSize())
+                }
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(dragX.roundToInt(), 0) }
+                        .width(cardWidth)
+                        .height(cardHeight)
+                        .rotate(-pull * 6f)
+                        .clip(RoundedCornerShape(FlixDimen.radiusMd))
+                        .bounceClickable(pressedScale = 0.97f) { onDetails(current) },
+                ) {
+                    DeckArt(current, Modifier.fillMaxSize(), showChips = true)
+                }
+            }
+
+            Spacer(Modifier.height(FlixDimen.s4))
+            AnimatedContent(
+                targetState = current,
+                transitionSpec = {
+                    (slideInVertically { it / 5 } + fadeIn(tween(FlixMotion.fast))) togetherWith
+                        (slideOutVertically { -it / 5 } + fadeOut(tween(FlixMotion.instant)))
                 },
-            contentAlignment = Alignment.Center,
-        ) {
-            val cardWidth = maxWidth * 0.60f
-            val cardHeight = 340.dp
-            val sideWidth = cardWidth * 0.82f
-            val sideHeight = cardHeight * 0.84f
-
-            Box(
-                modifier = Modifier
-                    .offset(x = -(cardWidth * 0.56f))
-                    .width(sideWidth)
-                    .height(sideHeight)
-                    .scale(0.84f)
-                    .rotate(-7f)
-                    .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                    .clickable { step(-1) },
-            ) {
-                DeckArt(left, Modifier.fillMaxSize())
+                label = "heroTitle",
+            ) { title ->
+                Text(
+                    text = title.title,
+                    color = FlixColor.textPrimary,
+                    fontSize = FlixType.titleLg,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = FlixDimen.s6),
+                )
             }
-            Box(
-                modifier = Modifier
-                    .offset(x = cardWidth * 0.56f)
-                    .width(sideWidth)
-                    .height(sideHeight)
-                    .scale(0.84f)
-                    .rotate(7f)
-                    .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                    .clickable { step(1) },
-            ) {
-                DeckArt(right, Modifier.fillMaxSize())
-            }
-            Box(
-                modifier = Modifier
-                    .width(cardWidth)
-                    .height(cardHeight)
-                    .rotate(settled)
-                    .clip(RoundedCornerShape(FlixDimen.radiusMd))
-                    .clickable { onDetails(current) },
-            ) {
-                DeckArt(current, Modifier.fillMaxSize(), showChips = true)
-            }
-        }
-
-        Spacer(Modifier.height(FlixDimen.s4))
-        Text(
-            text = current.title,
-            color = FlixColor.textPrimary,
-            fontSize = FlixType.titleLg,
-            fontWeight = FontWeight.ExtraBold,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = FlixDimen.s6),
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = listOfNotNull(
-                current.year.takeIf { it > 0 }?.toString(),
-                current.genres.firstOrNull()?.uppercase(),
-            ).joinToString(" · "),
-            color = FlixColor.textSecondary,
-            fontSize = FlixType.caption,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp,
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AccentPill(text = "View Details", onClick = { onDetails(current) })
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
-                text = "${(index + 1).toString().padStart(2, '0')} / ${items.size.toString().padStart(2, '0')}",
+                text = listOfNotNull(
+                    current.year.takeIf { it > 0 }?.toString(),
+                    current.genres.firstOrNull()?.uppercase(),
+                ).joinToString(" · "),
                 color = FlixColor.textSecondary,
                 fontSize = FlixType.caption,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
             )
-            Spacer(Modifier.width(12.dp))
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(accent.primary.copy(alpha = 0.16f))
-                    .clickable { onPlay(current) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.PlayArrow, "Play", tint = accent.primary, modifier = Modifier.size(18.dp))
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            items.indices.take(6).forEach { i ->
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AccentPill(text = "View Details", onClick = { onDetails(current) })
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    text = "${(index + 1).toString().padStart(2, '0')} / ${items.size.toString().padStart(2, '0')}",
+                    color = FlixColor.textSecondary,
+                    fontSize = FlixType.caption,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                )
+                Spacer(Modifier.width(12.dp))
                 Box(
                     modifier = Modifier
-                        .width(if (i == index % 6) 16.dp else 5.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(if (i == index % 6) accent.primary else FlixColor.border),
-                )
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(accent.primary.copy(alpha = 0.16f))
+                        .bounceClickable(pressedScale = 0.86f) { onPlay(current) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.PlayArrow, "Play", tint = accent.primary, modifier = Modifier.size(18.dp))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                items.indices.take(6).forEach { i ->
+                    val active = i == index % 6
+                    val width by animateDpAsState(
+                        targetValue = if (active) 16.dp else 5.dp,
+                        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+                        label = "dotWidth",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(width)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (active) accent.primary else FlixColor.border),
+                    )
+                }
             }
         }
     }
@@ -672,7 +744,7 @@ fun TileCard(
         modifier = modifier
             .clip(RoundedCornerShape(FlixDimen.radiusLg))
             .background(FlixColor.card)
-            .clickable(onClick = onClick)
+            .bounceClickable(pressedScale = 0.95f, onClick = onClick)
             .height(96.dp)
             .padding(14.dp),
     ) {
@@ -710,8 +782,9 @@ fun ShufflerNavBar(
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalAccentTheme.current
-    val left = entries.take(2)
-    val right = entries.drop(2)
+    // Odd counts (three tabs) split as 1 + 2 so the raised button stays near the middle.
+    val left = entries.take((entries.size + 1) / 2)
+    val right = entries.drop((entries.size + 1) / 2)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -730,7 +803,7 @@ fun ShufflerNavBar(
                 .size(48.dp)
                 .clip(RoundedCornerShape(FlixDimen.radiusMd))
                 .background(accent.primary)
-                .clickable(onClick = onCentre),
+                .bounceClickable(pressedScale = 0.88f, onClick = onCentre),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Filled.PlayArrow, contentDescription = "Menu", tint = accent.onPrimary, modifier = Modifier.size(26.dp))
@@ -745,18 +818,19 @@ fun ShufflerNavBar(
 @Composable
 private fun NavIcon(entry: NavEntry, active: Boolean, onClick: () -> Unit) {
     val accent = LocalAccentTheme.current
+    val scale = bouncySelectedScale(active, selectedScale = 1.12f)
     Box(
         modifier = Modifier
             .size(40.dp)
             .clip(RoundedCornerShape(FlixDimen.radiusSm))
-            .clickable(onClick = onClick),
+            .bounceClickable(pressedScale = 0.86f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             entry.icon,
             contentDescription = entry.label,
             tint = if (active) accent.primary else FlixColor.textSecondary,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(22.dp).scale(scale),
         )
     }
 }
@@ -788,8 +862,8 @@ fun CentreSheet(
         AnimatedVisibility(
             visible = visible,
             modifier = Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
+            enter = slideInVertically(animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f)) { it } + fadeIn(),
+            exit = slideOutVertically(animationSpec = tween(FlixMotion.fast)) { it } + fadeOut(),
         ) {
             Column(
                 modifier = Modifier

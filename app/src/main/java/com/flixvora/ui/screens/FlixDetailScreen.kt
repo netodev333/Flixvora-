@@ -69,6 +69,7 @@ import com.flixvora.data.CommentItem
 import com.flixvora.data.EpisodeItem
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.bounceClickable
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixMediaRow
 import com.flixvora.ui.design.FlixSectionHeader
@@ -998,7 +999,7 @@ private fun FlixActionIcon(
         Modifier
             .width(64.dp)
             .clip(RoundedCornerShape(FlixDimen.radiusSm))
-            .clickable(onClick = onClick)
+            .bounceClickable(pressedScale = 0.9f, onClick = onClick)
             .padding(vertical = FlixDimen.s1),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

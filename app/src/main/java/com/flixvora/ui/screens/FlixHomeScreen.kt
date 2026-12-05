@@ -18,9 +18,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,6 +69,7 @@ import com.flixvora.ui.design.FlixRowLayout
 import com.flixvora.ui.design.FlixSkeletonRow
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
+import com.flixvora.ui.design.HeroDeck
 import com.flixvora.ui.design.LandscapeCard
 import com.flixvora.ui.design.PillTabs
 import com.flixvora.ui.design.PosterCard
@@ -212,8 +213,8 @@ fun FlixHomeScreen(
                     error = uiState.categoryError,
                     onRetry = onRetryCategory,
                     onLoadMore = onLoadMoreCategory,
-                    onOpenBrowse = onOpenBrowse,
                     onOpenDetail = onOpenDetail,
+                    onPlay = onPlayTitle,
                 )
             }
 
@@ -324,11 +325,13 @@ private fun CategoryGrid(
     error: String?,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
-    onOpenBrowse: (Int, String) -> Unit,
     onOpenDetail: (MediaTitle) -> Unit,
+    onPlay: (MediaTitle) -> Unit,
 ) {
     val accent = LocalAccentTheme.current
-    val gridState = rememberLazyGridState()
+    // Keyed by chip: a new category starts at the top instead of inheriting the previous scroll,
+    // which also stopped the next page loading the moment the chip was tapped.
+    val gridState = remember(category) { LazyGridState() }
     val nearEnd by remember(items.size, hasMore) {
         derivedStateOf {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -373,6 +376,15 @@ private fun CategoryGrid(
             horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
             verticalArrangement = Arrangement.spacedBy(FlixDimen.s3),
         ) {
+            item(span = { GridItemSpan(3) }, key = "category_hero") {
+                // Every chip gets the same deck the Trending feed has, built from its own titles.
+                HeroDeck(
+                    items = items.take(5),
+                    onPlay = onPlay,
+                    onDetails = onOpenDetail,
+                )
+            }
+
             item(span = { GridItemSpan(3) }, key = "category_header") {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = FlixDimen.s2),
@@ -386,24 +398,10 @@ private fun CategoryGrid(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = "See all",
-                        color = accent.primary,
+                        text = if (hasMore) "Loading more…" else "${items.size} titles",
+                        color = FlixColor.textTertiary,
                         fontSize = FlixType.caption,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(FlixDimen.pill))
-                            .clickable {
-                                onOpenBrowse(
-                                    when (category) {
-                                        "Movies" -> 1
-                                        "Web Series" -> 5
-                                        "Anime" -> 8
-                                        else -> 1
-                                    },
-                                    category,
-                                )
-                            }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }
@@ -411,7 +409,8 @@ private fun CategoryGrid(
             gridItems(items, key = { it.id }) { item ->
                 PosterCard(
                     item = item,
-                    modifier = Modifier.fillMaxWidth(),
+                    // New pages slide into place instead of appearing in one frame.
+                    modifier = Modifier.fillMaxWidth().animateItem(),
                     onClick = { onOpenDetail(item) },
                 )
             }

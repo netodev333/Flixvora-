@@ -1,5 +1,7 @@
 package com.flixvora.ui.design
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,4 +95,10 @@ object FlixMotion {
     const val screen = 300
     const val shimmer = 1200
     const val heroAdvanceMs = 6000L
+
+    /** Press feedback and card settles: one visible overshoot, then rest. */
+    val bouncySpring = spring<Float>(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow)
+
+    /** Same overshoot with a shorter tail, for small elements that must not wobble long. */
+    val bouncySnap = spring<Float>(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)
 }

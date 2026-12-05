@@ -77,6 +77,7 @@ import com.flixvora.BuildConfig
 import com.flixvora.R
 import com.flixvora.data.ProfileType
 import com.flixvora.ui.design.AccentPill
+import com.flixvora.ui.components.FlixUpdateCard
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
@@ -127,6 +128,7 @@ fun FlixSettingsScreen(
     onClearCache: () -> Unit,
     onRefreshCache: () -> Unit,
     onCheckUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit = {},
     onNotificationsChange: (Boolean) -> Unit = {},
     onLanguageChange: (String) -> Unit = {},
     onClearHistory: () -> Unit = {},
@@ -554,26 +556,17 @@ fun FlixSettingsScreen(
 
         item("about") {
             SettingsSection("About", Icons.Filled.Info) {
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = FlixDimen.s1),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Flixvora ${BuildConfig.VERSION_NAME}", color = FlixColor.textPrimary, fontSize = FlixType.bodyMd)
-                        Text(
-                            if (uiState.update.isUpdateAvailable) {
-                                "Update available: ${uiState.update.latestVersion}"
-                            } else {
-                                "Build ${BuildConfig.VERSION_CODE} · up to date"
-                            },
-                            color = if (uiState.update.isUpdateAvailable) accent.primary else FlixColor.textTertiary,
-                            fontSize = FlixType.caption,
-                        )
-                    }
-                    TextButton(onClick = onCheckUpdates) {
-                        Text(stringResource(R.string.check), color = accent.primary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
-                    }
-                }
+                FlixUpdateCard(
+                    update = uiState.update,
+                    onCheck = onCheckUpdates,
+                    onDownload = onDownloadUpdate,
+                )
+                Text(
+                    "Build ${BuildConfig.VERSION_CODE} · ${BuildConfig.VERSION_NAME}",
+                    color = FlixColor.textTertiary,
+                    fontSize = FlixType.caption,
+                    modifier = Modifier.padding(top = FlixDimen.s1),
+                )
                 TextButton(
                     onClick = {
                         runCatching {

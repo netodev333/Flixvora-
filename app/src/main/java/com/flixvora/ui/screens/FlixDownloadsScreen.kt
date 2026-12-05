@@ -65,6 +65,7 @@ import coil.compose.AsyncImage
 import com.flixvora.data.DownloadStatus
 import com.flixvora.data.DownloadTask
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.bounceClickable
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.design.PillTabs
@@ -418,7 +419,7 @@ private fun FlixSegment(label: String, selected: Boolean, onClick: () -> Unit) {
                 if (selected) accent.primary else FlixColor.border,
                 RoundedCornerShape(FlixDimen.pill),
             )
-            .clickable(onClick = onClick)
+            .bounceClickable(pressedScale = 0.93f, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }

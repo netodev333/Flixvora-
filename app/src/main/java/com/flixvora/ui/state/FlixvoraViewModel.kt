@@ -766,12 +766,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 browseHasMore = false
             )
         }
-        when (tab) {
-            MainNavTab.ANIME -> setCategory("Anime")
-            MainNavTab.SERIES -> setCategory("Web Series")
-            MainNavTab.HOME -> setCategory("Trending")
-            else -> Unit
-        }
+        if (tab == MainNavTab.HOME) setCategory("Trending")
     }
 
     /**
