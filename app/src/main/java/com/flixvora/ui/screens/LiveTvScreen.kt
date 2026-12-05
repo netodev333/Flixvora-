@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
@@ -37,7 +38,11 @@ import com.flixvora.data.LiveChannel
 import com.flixvora.data.model.TvCountry
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.AccentPill
 import com.flixvora.ui.design.FlixType
+import com.flixvora.ui.design.GhostPill
+import com.flixvora.ui.design.InfoChip
+import com.flixvora.ui.design.SectionHeader
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -170,18 +175,13 @@ fun LiveTvScreen(
                     Text(stringResource(R.string.live_tv), color = LiveCrimson, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.broadcast_simulcast), color = Color.White, fontSize = FlixType.titleMd, fontWeight = FontWeight.ExtraBold)
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                        .background(LiveCrimson.copy(alpha = 0.16f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(LiveCrimson))
                     Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (visibleChannels.size == liveList.size) "${liveList.size} CHANNELS"
-                        else "${visibleChannels.size}/${liveList.size} CHANNELS", color = Color.White, fontSize = FlixType.caption, fontWeight = FontWeight.Bold)
+                    InfoChip(
+                        if (visibleChannels.size == liveList.size) "${liveList.size} channels"
+                        else "${visibleChannels.size}/${liveList.size} channels"
+                    )
                 }
             }
         }
@@ -191,26 +191,13 @@ fun LiveTvScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
                     items(countries, key = { it.countryCode }) { country ->
                         val active = country.countryCode.equals(selectedCountryCode, true)
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(FlixDimen.pill))
-                                .background(if (active) accent.primary else FlixColor.card)
-                                .clickable { onSelectCountry(country.countryCode) }
-                                .padding(horizontal = FlixDimen.s3, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            if (country.countryFlag.isNotBlank()) {
-                                Text(country.countryFlag, fontSize = FlixType.bodySm)
-                            }
-                            Text(
-                                country.countryName.ifBlank { country.countryCode },
-                                color = if (active) accent.onPrimary else FlixColor.textSecondary,
-                                fontSize = FlixType.caption,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                            )
-                        }
+                        GhostPill(
+                            text = listOf(country.countryFlag, country.countryName.ifBlank { country.countryCode })
+                                .filter { it.isNotBlank() }
+                                .joinToString(" "),
+                            selected = active,
+                            onClick = { onSelectCountry(country.countryCode) },
+                        )
                     }
                 }
             }
@@ -288,25 +275,17 @@ fun LiveTvScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2), modifier = Modifier.padding(top = 4.dp)) {
-                        Button(
-                            onClick = { onWatchChannel(selected) },
-                            colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
-                            shape = RoundedCornerShape(FlixDimen.radiusSm),
-                            modifier = Modifier.weight(1f).height(40.dp)
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.watch_live), fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(
-                            onClick = { onPlayAudioCommentary(selected) },
-                            shape = RoundedCornerShape(FlixDimen.radiusSm),
-                            modifier = Modifier.height(40.dp)
-                        ) {
-                            Icon(Icons.Default.Headphones, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.audio_only), color = Color.White, fontSize = FlixType.bodySm)
-                        }
+                        AccentPill(
+                            text = stringResource(R.string.watch_live),
+                            icon = Icons.Default.PlayArrow,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onWatchChannel(selectedChannel) },
+                        )
+                        GhostPill(
+                            text = stringResource(R.string.audio_only),
+                            icon = Icons.Default.Headphones,
+                            onClick = { onPlayAudioCommentary(selectedChannel) },
+                        )
                     }
                     Text(
                         if (backgroundAudioEnabled) "Audio only keeps the channel playing while you use other apps."
@@ -405,7 +384,11 @@ fun LiveTvScreen(
         }
 
         item {
-            Text(stringResource(R.string.all_channels), color = Color.White, fontSize = FlixType.titleSm, fontWeight = FontWeight.Bold)
+            SectionHeader(
+                title = stringResource(R.string.all_channels),
+                icon = Icons.Default.Tv,
+                actionLabel = if (visibleChannels.isNotEmpty()) "${visibleChannels.size}" else null,
+            )
         }
 
         if (visibleChannels.isEmpty()) {

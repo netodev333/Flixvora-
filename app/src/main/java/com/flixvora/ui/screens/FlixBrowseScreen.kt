@@ -44,6 +44,7 @@ import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
 import com.flixvora.R
+import com.flixvora.ui.design.PosterCard
 import com.flixvora.ui.theme.LocalAccentTheme
 
 /**
@@ -177,56 +178,11 @@ fun FlixBrowseScreen(
                 verticalArrangement = Arrangement.spacedBy(FlixDimen.s3),
             ) {
                 items(visibleItems, key = { it.id }) { item ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenDetail(item) },
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(0.68f)
-                                .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                                .background(FlixColor.raised),
-                        ) {
-                            AsyncImage(
-                                model = item.posterUrl,
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            val progress = item.continueProgress
-                            if (progress != null && progress > 0) {
-                                LinearProgressIndicator(
-                                    progress = { progress / 100f },
-                                    color = accent.primary,
-                                    trackColor = FlixColor.border,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .height(3.dp),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(FlixDimen.s1))
-                        Text(
-                            item.title,
-                            color = FlixColor.textPrimary,
-                            fontSize = FlixType.bodySm,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            MetaLine.join(
-                                item.year.takeIf { it > 0 }?.toString(),
-                                item.quality,
-                            ),
-                            color = FlixColor.textTertiary,
-                            fontSize = FlixType.caption,
-                            maxLines = 1,
-                        )
-                    }
+                    PosterCard(
+                        item = item,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onOpenDetail(item) },
+                    )
                 }
                 if (isLoading) {
                     item(span = { GridItemSpan(3) }) {

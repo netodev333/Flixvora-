@@ -13,8 +13,8 @@ object FlixColor {
     val brand100 = Color(0xFFD6F7E3)
     val brand200 = Color(0xFFA0EBB4)
     val brand300 = Color(0xFF73DE93)
-    val brand400 = Color(0xFF27C461)
-    val brand500 = Color(0xFF07B84E)
+    val brand400 = Color(0xFF4BE891)
+    val brand500 = Color(0xFF38E07B)
     val brand600 = Color(0xFF00913F)
     val brand700 = Color(0xFF006B32)
     val brand800 = Color(0xFF004522)
@@ -25,17 +25,17 @@ object FlixColor {
     val gradStart = Color(0xFF1CB7FF)
     val gradEnd = Color(0xFF2FF58B)
 
-    val bg = Color(0xFF07110C)
-    val card = Color(0xFF0E1C17)
-    val raised = Color(0xFF12261D)
+    val bg = Color(0xFF0B0D0C)
+    val card = Color(0xFF16191B)
+    val raised = Color(0xFF1F2427)
     val scrim = Color(0xCC000000)
 
-    val textPrimary = Color(0xFFE8F7EE)
-    val textSecondary = Color(0xFF9FB8AA)
-    val textTertiary = Color(0xFF6F8A7C)
+    val textPrimary = Color(0xFFFFFFFF)
+    val textSecondary = Color(0xFF9AA3A9)
+    val textTertiary = Color(0xFF6B7378)
     val onBrand = Color(0xFF04150C)
 
-    val border = Color(0xFF1F3A2B)
+    val border = Color(0xFF2A3033)
     val warning = Color(0xFFF59E0B)
     val error = Color(0xFFF87171)
     val info = Color(0xFF38BDF8)
@@ -59,11 +59,11 @@ object FlixDimen {
     val topBar = 56.dp
     val minTouch = 48.dp
 
-    val radiusXs = 4.dp
-    val radiusSm = 8.dp
-    val radiusMd = 12.dp
-    val radiusLg = 16.dp
-    val radiusXl = 24.dp
+    val radiusXs = 6.dp
+    val radiusSm = 14.dp
+    val radiusMd = 16.dp
+    val radiusLg = 20.dp
+    val radiusXl = 28.dp
     val pill = 999.dp
 
     val posterWidth = 116.dp

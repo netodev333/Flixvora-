@@ -32,7 +32,11 @@ import com.flixvora.data.model.SportMatch
 import com.flixvora.data.model.SportNewsItem
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.FilterPillRow
+import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixStateMessage
+import com.flixvora.ui.design.GhostPill
+import com.flixvora.ui.design.InfoChip
 import com.flixvora.ui.design.FlixType
 import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
@@ -60,36 +64,34 @@ fun FlixSportsScreen(
     }
 
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
+        FlixScreenBar(
+            title = "Sports",
+            subtitle = "Live fixtures and match news",
+            onBack = onBack,
+            actions = {
+                if (isLoading) CircularProgressIndicator(
+                    color = accent.primary,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+        )
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = FlixDimen.s1, vertical = FlixDimen.s2),
+                .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s1),
+            horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = FlixColor.textPrimary)
-            }
-            Text(stringResource(R.string.sports),
-                color = FlixColor.textPrimary,
-                fontSize = FlixType.titleMd,
-                fontWeight = FontWeight.ExtraBold,
+            FilterPillRow(
+                options = listOf("Matches", "News"),
+                selected = if (showNews) "News" else "Matches",
+                onSelect = { showNews = it == "News" },
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(0.dp),
             )
-            if (isLoading) CircularProgressIndicator(
-                color = accent.primary,
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-
-        Row(
-            modifier = Modifier.padding(horizontal = FlixDimen.screenPadding),
-            horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-        ) {
-            SegmentChip("Matches", !showNews, accent.primary) { showNews = false }
-            SegmentChip("News", showNews, accent.primary) { showNews = true }
-            SegmentChip("Leagues", false, accent.primary) { onOpenLeagues() }
+            GhostPill(text = "Leagues", onClick = onOpenLeagues)
         }
 
         when {
@@ -133,7 +135,7 @@ fun FlixSportsScreen(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .size(width = 104.dp, height = 68.dp)
-                                        .clip(RoundedCornerShape(10.dp)),
+                                        .clip(RoundedCornerShape(FlixDimen.radiusSm)),
                                 )
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(

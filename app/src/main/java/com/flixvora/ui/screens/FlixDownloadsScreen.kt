@@ -67,6 +67,7 @@ import com.flixvora.data.DownloadTask
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
+import com.flixvora.ui.design.PillTabs
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.core.ByteSize
@@ -188,16 +189,15 @@ fun FlixDownloadsScreen(
 
         if (!selectionMode) {
             item("tabs") {
-                // Three segments (a failure adds one) do not fit a 360dp screen side by side.
-                FlowRow(
-                    Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding),
-                    horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-                    verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-                ) {
-                    buckets.forEachIndexed { index, bucket ->
-                        FlixSegment("${bucket.first} (${bucket.second.size})", activeTab == index) { tab = index }
-                    }
-                }
+                PillTabs(
+                    items = buckets.map { "${it.first} (${it.second.size})" },
+                    selected = activeTab.coerceIn(0, buckets.lastIndex.coerceAtLeast(0)),
+                    onSelect = { tab = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = FlixDimen.screenPadding)
+                        .padding(bottom = FlixDimen.s3),
+                )
             }
 
             item("storage") {

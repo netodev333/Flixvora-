@@ -124,6 +124,16 @@ android {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
   }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.systemProperty("robolectric.graphicsMode", "NATIVE")
+        it.systemProperty("roborazzi.test.record", "true")
+      }
+    }
+  }
+
   buildFeatures {
     compose = true
     buildConfig = true
@@ -189,6 +199,12 @@ dependencies {
   }
 
   testImplementation("junit:junit:4.13.2")
+  testImplementation(libs.robolectric)
+  testImplementation(libs.roborazzi)
+  testImplementation(libs.roborazzi.compose)
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  testImplementation("androidx.test.ext:junit:1.2.1")
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
   testImplementation(libs.converter.moshi)
   testImplementation(libs.okhttp)
 }

@@ -42,6 +42,9 @@ import com.flixvora.data.model.VipStatus
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
+import com.flixvora.ui.design.GhostPill
+import com.flixvora.ui.design.InfoChip
+import com.flixvora.ui.design.SectionHeader
 import com.flixvora.ui.design.FlixType
 import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
@@ -120,6 +123,15 @@ fun FlixOffersScreen(
                     }
                 }
             }
+        }
+
+        item("offers_header") {
+            SectionHeader(
+                title = "All offers",
+                icon = Icons.Filled.LocalOffer,
+                actionLabel = if (promotions.isNotEmpty()) "${promotions.size}" else null,
+                modifier = Modifier.padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2),
+            )
         }
 
         when {
@@ -212,27 +224,10 @@ fun FlixOffersScreen(
                         Spacer(Modifier.height(FlixDimen.s2))
                         Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
                             if (promo.badge.isNotBlank()) {
-                                Text(
-                                    promo.badge,
-                                    color = accent.onPrimary,
-                                    fontSize = FlixType.micro,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(FlixDimen.pill))
-                                        .background(accent.primary)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
+                                GhostPill(text = promo.badge, selected = true, onClick = {})
                             }
                             if (promo.endsAt.isNotBlank()) {
-                                Text(
-                                    "ends ${promo.endsAt}",
-                                    color = FlixColor.textTertiary,
-                                    fontSize = FlixType.micro,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(FlixDimen.pill))
-                                        .background(FlixColor.raised)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
+                                InfoChip("ends ${promo.endsAt}")
                             }
                         }
                     }

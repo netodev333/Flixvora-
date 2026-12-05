@@ -33,6 +33,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.flixvora.data.*
 import com.flixvora.ui.components.*
+import com.flixvora.ui.design.CentreEntry
+import com.flixvora.ui.design.CentreSheet
+import com.flixvora.ui.design.NavEntry
+import com.flixvora.ui.design.ShufflerNavBar
 import com.flixvora.ui.screens.*
 import com.flixvora.ui.state.FlixvoraViewModel
 import com.flixvora.ui.theme.BorderHairline
@@ -57,10 +61,13 @@ fun FlixvoraApp(
     // Remembered across configuration changes: rotating while Settings or Shorts
     // was open used to drop the user back on Home.
     var overlay by rememberSaveable { mutableStateOf(AppOverlay.NONE) }
+    var centreOpen by remember { mutableStateOf(false) }
 
     // System back pops one layer (player, detail, filters, tab) before exiting.
     BackHandler {
-        if (overlay != AppOverlay.NONE) {
+        if (centreOpen) {
+            centreOpen = false
+        } else if (overlay != AppOverlay.NONE) {
             overlay = AppOverlay.NONE
             viewModel.updateSearchQuery("")
         } else if (!viewModel.handleBack()) {
@@ -141,46 +148,32 @@ fun FlixvoraApp(
                                 onClose = { viewModel.closeMiniPlayer() }
                             )
                         }
-                        NavigationBar(
-                            containerColor = com.flixvora.ui.design.FlixColor.card,
-                            tonalElevation = 0.dp
-                        ) {
-                            MainNavTab.entries.forEach { tab ->
-                                val selected = uiState.activeTab == tab
-                                val icon = when (tab) {
-                                    MainNavTab.HOME -> Icons.Default.Home
-                                    MainNavTab.LIVE_TV -> Icons.Default.LiveTv
-                                    MainNavTab.WATCHLIST -> Icons.Default.Bookmark
-                                    MainNavTab.DOWNLOADS -> Icons.Default.Download
-                                    MainNavTab.ME -> Icons.Default.Person
-                                }
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { viewModel.selectTab(tab) },
-                                    icon = { Icon(icon, contentDescription = stringResource(tab.labelRes())) },
-                                    label = {
-                                        Text(
-                                            stringResource(tab.labelRes()),
-                                            fontSize = 10.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            // A wrapped label changed the bar height mid-tap on
-                                            // large font scales; keep every tab one line.
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = accent.primary,
-                                        selectedTextColor = accent.primary,
-                                        unselectedIconColor = TextSecondary,
-                                        unselectedTextColor = TextSecondary,
-                                        indicatorColor = accent.primary.copy(alpha = 0.14f)
-                                    )
+                        ShufflerNavBar(
+                            entries = listOf(
+                                NavEntry("Home", Icons.Filled.Home),
+                                NavEntry("Live TV", Icons.Filled.LiveTv),
+                                NavEntry("Watchlist", Icons.Filled.Bookmark),
+                                NavEntry("Me", Icons.Filled.Person)
+                            ),
+                            selected = when (uiState.activeTab) {
+                                MainNavTab.HOME -> 0
+                                MainNavTab.LIVE_TV -> 1
+                                MainNavTab.WATCHLIST -> 2
+                                MainNavTab.ME -> 3
+                                else -> 0
+                            },
+                            onSelect = { index ->
+                                viewModel.selectTab(
+                                    when (index) {
+                                        0 -> MainNavTab.HOME
+                                        1 -> MainNavTab.LIVE_TV
+                                        2 -> MainNavTab.WATCHLIST
+                                        else -> MainNavTab.ME
+                                    }
                                 )
-                            }
-                        }
+                            },
+                            onCentre = { centreOpen = true }
+                        )
                     }
                 }
             }
@@ -543,6 +536,52 @@ fun FlixvoraApp(
                         }
                     }
                 }
+
+                CentreSheet(
+                    visible = centreOpen,
+                    entries = listOf(
+                        CentreEntry("search", "Search", Icons.Filled.Search),
+                        CentreEntry("downloads", "Downloads", Icons.Filled.Download),
+                        CentreEntry("shorts", "Shorts", Icons.Filled.PlayCircle),
+                        CentreEntry("sports", "Sports", Icons.Filled.SportsSoccer),
+                        CentreEntry("rank", "Rankings", Icons.Filled.Leaderboard),
+                        CentreEntry("inbox", "Inbox", Icons.Filled.Notifications),
+                        CentreEntry("history", "History", Icons.Filled.History),
+                        CentreEntry("offers", "Offers", Icons.Filled.LocalOffer),
+                        CentreEntry("settings", "Settings", Icons.Filled.Settings)
+                    ),
+                    onDismiss = { centreOpen = false },
+                    onPick = { key ->
+                        centreOpen = false
+                        when (key) {
+                            "search" -> overlay = AppOverlay.SEARCH
+                            "downloads" -> viewModel.selectTab(MainNavTab.DOWNLOADS)
+                            "shorts" -> {
+                                overlay = AppOverlay.SHORTS
+                                viewModel.loadShorts()
+                            }
+                            "sports" -> {
+                                overlay = AppOverlay.SPORTS
+                                viewModel.loadSports()
+                            }
+                            "rank" -> {
+                                overlay = AppOverlay.RANK
+                                viewModel.loadRank()
+                            }
+                            "inbox" -> {
+                                overlay = AppOverlay.INBOX
+                                viewModel.loadInbox(force = true)
+                            }
+                            "history" -> overlay = AppOverlay.HISTORY
+                            "offers" -> {
+                                overlay = AppOverlay.OFFERS
+                                viewModel.loadVipStatus()
+                                viewModel.loadPromotions()
+                            }
+                            "settings" -> overlay = AppOverlay.SETTINGS
+                        }
+                    }
+                )
             }
         }
 

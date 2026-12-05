@@ -20,11 +20,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.AlertDialog
@@ -49,10 +58,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -61,16 +72,22 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.flixvora.BuildConfig
 import com.flixvora.R
 import com.flixvora.data.ProfileType
+import com.flixvora.ui.design.AccentPill
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixType
+import com.flixvora.ui.design.InfoChip
+import com.flixvora.ui.design.SectionHeader
+import com.flixvora.ui.design.TileCard
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.FlixvoraAccentTheme
 import com.flixvora.ui.theme.LocalAccentTheme
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.flixvora.core.ByteSize
 import com.flixvora.core.TextPlural
@@ -125,7 +142,26 @@ fun FlixSettingsScreen(
 
     LaunchedEffect(Unit) { onRefreshCache() }
 
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val sectionIndex = remember {
+        mapOf(
+            "playback" to 3,
+            "downloads" to 4,
+            "storage" to 5,
+            "profile" to 6,
+            "appearance" to 7,
+            "language" to 8,
+            "privacy" to 9,
+            "about" to 10,
+        )
+    }
+    fun jumpTo(section: String) {
+        scope.launch { listState.animateScrollToItem(sectionIndex[section] ?: 0) }
+    }
+
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize().background(FlixColor.bg),
         contentPadding = PaddingValues(bottom = 96.dp),
     ) {
@@ -133,8 +169,127 @@ fun FlixSettingsScreen(
             FlixScreenBar(title = "Settings", subtitle = "Playback, storage and profiles", onBack = onBack)
         }
 
+        item("header") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(FlixDimen.pill))
+                        .background(Brush.linearGradient(listOf(accent.primary, accent.bright))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = uiState.activeProfile.label.take(1),
+                        color = accent.onPrimary,
+                        fontSize = FlixType.titleMd,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+                Spacer(Modifier.width(FlixDimen.s3))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        uiState.activeProfile.label,
+                        color = FlixColor.textPrimary,
+                        fontSize = FlixType.titleSm,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        InfoChip(uiState.activeProfile.label.uppercase())
+                        InfoChip("v${BuildConfig.VERSION_NAME}")
+                    }
+                }
+                AccentPill(
+                    text = "Manage",
+                    icon = null,
+                    onClick = { jumpTo("profile") },
+                )
+            }
+        }
+
+        item("tiles") {
+            Column(Modifier.padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2)) {
+                SectionHeader(title = "Quick settings", icon = Icons.Filled.Tune)
+                Spacer(Modifier.height(FlixDimen.s2))
+                Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                    TileCard(
+                        label = "Playback",
+                        icon = Icons.Filled.PlayArrow,
+                        watermark = Icons.Filled.PlayArrow,
+                        modifier = Modifier.weight(1f),
+                        onClick = { jumpTo("playback") },
+                    )
+                    TileCard(
+                        label = "Downloads",
+                        icon = Icons.Filled.Download,
+                        watermark = Icons.Filled.Download,
+                        modifier = Modifier.weight(1f),
+                        onClick = { jumpTo("downloads") },
+                    )
+                }
+                Spacer(Modifier.height(FlixDimen.s2))
+                Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                    TileCard(
+                        label = "Storage",
+                        icon = Icons.Filled.Storage,
+                        watermark = Icons.Filled.Storage,
+                        modifier = Modifier.weight(1f),
+                        onClick = { jumpTo("storage") },
+                    )
+                    TileCard(
+                        label = "Parental lock",
+                        icon = Icons.Filled.Lock,
+                        watermark = Icons.Filled.Lock,
+                        modifier = Modifier.weight(1f),
+                        onClick = { jumpTo("profile") },
+                    )
+                }
+                Spacer(Modifier.height(FlixDimen.s2))
+                Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                    TileCard(
+                        label = "Appearance",
+                        icon = Icons.Filled.Palette,
+                        watermark = Icons.Filled.Palette,
+                        modifier = Modifier.weight(1f),
+                        onClick = { jumpTo("appearance") },
+                    )
+                    TileCard(
+                        label = "Language",
+                        icon = Icons.Filled.Language,
+                        watermark = Icons.Filled.Language,
+                        modifier = Modifier.weight(1f),
+                        onClick = { jumpTo("language") },
+                    )
+                }
+                Spacer(Modifier.height(FlixDimen.s2))
+                Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                    TileCard(
+                        label = "Privacy",
+                        icon = Icons.Filled.PrivacyTip,
+                        watermark = Icons.Filled.PrivacyTip,
+                        modifier = Modifier.weight(1f),
+                        onClick = { jumpTo("privacy") },
+                    )
+                    TileCard(
+                        label = "About",
+                        icon = Icons.Filled.Info,
+                        watermark = Icons.Filled.Info,
+                        modifier = Modifier.weight(1f),
+                        onClick = { jumpTo("about") },
+                    )
+                }
+            }
+        }
+
         item("playback") {
-            SettingsSection("Playback") {
+            SettingsSection("Playback", Icons.Filled.PlayArrow) {
                 SettingsSwitchRow(
                     title = "Autoplay next episode",
                     subtitle = "Start the next episode automatically",
@@ -196,7 +351,7 @@ fun FlixSettingsScreen(
         }
 
         item("downloads") {
-            SettingsSection("Downloads") {
+            SettingsSection("Downloads", Icons.Filled.Download) {
                 SettingsSwitchRow(
                     title = "Download on Wi-Fi only",
                     subtitle = "Mobile data is never used for downloads",
@@ -219,7 +374,7 @@ fun FlixSettingsScreen(
         }
 
         item("storage") {
-            SettingsSection("Storage") {
+            SettingsSection("Storage", Icons.Filled.Storage) {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = FlixDimen.s2),
                     verticalAlignment = Alignment.CenterVertically,
@@ -243,7 +398,7 @@ fun FlixSettingsScreen(
         }
 
         item("profile") {
-            SettingsSection("Profiles and parental lock") {
+            SettingsSection("Profiles and parental lock", Icons.Filled.Lock) {
                 ProfileType.entries.forEach { type ->
                     val active = uiState.activeProfile == type
                     val locked = (type == ProfileType.ADULT && !uiState.adultUnlocked) ||
@@ -302,7 +457,7 @@ fun FlixSettingsScreen(
         }
 
         item("appearance") {
-            SettingsSection("Appearance") {
+            SettingsSection("Appearance", Icons.Filled.Palette) {
                 // A plain Row clipped the last accents on narrow screens; chips wrap.
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
@@ -343,7 +498,7 @@ fun FlixSettingsScreen(
         }
 
         item("language") {
-            SettingsSection("Language and notifications") {
+            SettingsSection("Language and notifications", Icons.Filled.Language) {
                 SettingsSwitchRow(
                     title = "Notifications",
                     subtitle = stringResource(R.string.notifications_permission_hint),
@@ -367,7 +522,7 @@ fun FlixSettingsScreen(
         }
 
         item("privacy") {
-            SettingsSection("Privacy and data") {
+            SettingsSection("Privacy and data", Icons.Filled.PrivacyTip) {
                 SettingsActionRow(
                     title = "Watch history",
                     subtitle = "Stored in this device's Room database",
@@ -405,7 +560,7 @@ fun FlixSettingsScreen(
         }
 
         item("about") {
-            SettingsSection("About") {
+            SettingsSection("About", Icons.Filled.Info) {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = FlixDimen.s1),
                     verticalAlignment = Alignment.CenterVertically,
@@ -530,19 +685,18 @@ fun FlixSettingsScreen(
 private enum class PinDialogMode { HIDDEN, SET, REMOVE }
 
 @Composable
-private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+private fun SettingsSection(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    content: @Composable () -> Unit,
+) {
     Column(Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2)) {
-        Text(
-            title.uppercase(),
-            color = FlixColor.textTertiary,
-            fontSize = FlixType.micro,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = FlixDimen.s1),
-        )
+        SectionHeader(title = title, icon = icon)
+        Spacer(Modifier.height(FlixDimen.s2))
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(FlixDimen.radiusMd))
+                .clip(RoundedCornerShape(FlixDimen.radiusLg))
                 .background(FlixColor.card)
                 .padding(FlixDimen.s3),
         ) { content() }

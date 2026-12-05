@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Close
@@ -58,6 +60,10 @@ import com.flixvora.ui.design.FlixRowLayout
 import com.flixvora.ui.design.FlixSkeletonRow
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
+import com.flixvora.ui.design.LandscapeCard
+import com.flixvora.ui.design.PillTabs
+import com.flixvora.ui.design.SectionHeader
+import androidx.compose.material.icons.filled.PlayArrow
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.core.TextPlural
@@ -124,6 +130,10 @@ fun FlixHomeScreen(
     val newReleases = remember(catalog) {
         catalog.sortedByDescending { it.year }.take(20)
     }
+    val forYou = remember(catalog, continueWatching) {
+        val watched = continueWatching.map { it.id }.toSet()
+        catalog.filterNot { it.id in watched }.take(5)
+    }
     val genreRows = remember(catalog) {
         catalog.flatMap { it.genres }.filter { it.isNotBlank() }
             .groupingBy { it }.eachCount()
@@ -133,9 +143,9 @@ fun FlixHomeScreen(
 
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
         FlixTopBar(
-            query = uiState.searchQuery,
-            onQueryChange = onSearchChange,
-            accentColor = accent.primary,
+            categories = HOME_CATEGORIES,
+            selectedCategory = uiState.selectedCategory,
+            onSelectCategory = onSelectCategory,
             onOpenSearch = onOpenSearch,
             onOpenProfile = onOpenProfile,
             profileInitial = uiState.activeProfile.label.take(1),
@@ -214,17 +224,6 @@ fun FlixHomeScreen(
                                 onOpenShorts = onOpenShorts,
                                 onOpenSports = onOpenSports,
                                 onOpenBrowse = onOpenBrowse,
-                            )
-                        }
-                    }
-
-                    if (uiState.searchQuery.isBlank()) {
-                        item("chips") {
-                            Spacer(Modifier.height(FlixDimen.s4))
-                            FlixFilterChips(
-                                options = HOME_CATEGORIES,
-                                selected = uiState.selectedCategory,
-                                onSelect = onSelectCategory,
                             )
                         }
                     }
@@ -334,6 +333,12 @@ fun FlixHomeScreen(
                         }
                     }
 
+                    if (!showCategoryFeed && uiState.searchQuery.isBlank()) {
+                        item("for_you") {
+                            ForYouMosaic(items = forYou, onItem = onOpenDetail)
+                        }
+                    }
+
                     if (!showCategoryFeed) item("trending") {
                         FlixMediaRow(
                             title = if (uiState.searchQuery.isBlank()) "Trending now" else "Matches",
@@ -382,72 +387,68 @@ fun FlixHomeScreen(
 
 @Composable
 private fun FlixTopBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    accentColor: Color,
+    categories: List<String>,
+    selectedCategory: String,
+    onSelectCategory: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenProfile: () -> Unit,
     profileInitial: String,
     unreadCount: Int = 0,
     onOpenInbox: () -> Unit = {},
 ) {
+    val accent = LocalAccentTheme.current
     Row(
         Modifier
             .fillMaxWidth()
-            .height(FlixDimen.topBar)
             .background(FlixColor.bg)
-            .padding(horizontal = FlixDimen.screenPadding),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = "FLIXVORA",
-            color = FlixColor.textPrimary,
-            fontSize = FlixType.bodyLg,
-            fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.padding(end = FlixDimen.s3),
-        )
-        IconButton(onClick = onOpenSearch, modifier = Modifier.size(FlixDimen.minTouch)) {
-            Icon(Icons.Filled.Search, contentDescription = "Search", tint = FlixColor.textSecondary, modifier = Modifier.size(20.dp))
-        }
-        com.flixvora.ui.components.CastRouteButton(Modifier.size(36.dp))
-        Spacer(Modifier.weight(1f))
-        Box(contentAlignment = Alignment.TopEnd) {
-            IconButton(onClick = onOpenInbox, modifier = Modifier.size(FlixDimen.minTouch)) {
-                Icon(
-                    Icons.Filled.Notifications,
-                    contentDescription = "Notifications",
-                    tint = FlixColor.textSecondary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            if (unreadCount > 0) {
-                Box(
-                    Modifier
-                        .padding(top = 9.dp, end = 9.dp)
-                        .size(16.dp)
-                        .clip(RoundedCornerShape(FlixDimen.pill))
-                        .background(accentColor),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        if (unreadCount > 9) "9+" else unreadCount.toString(),
-                        color = FlixColor.onBrand,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                }
-            }
-        }
         Box(
             Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(FlixDimen.pill))
-                .background(Brush.linearGradient(listOf(accentColor, accentColor.copy(alpha = 0.65f))))
+                .size(38.dp)
+                .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                .background(accent.primary.copy(alpha = 0.16f))
                 .clickable(onClick = onOpenProfile),
             contentAlignment = Alignment.Center,
         ) {
-            Text(profileInitial, color = Color.White, fontSize = FlixType.caption, fontWeight = FontWeight.ExtraBold)
+            Icon(Icons.Filled.PlayArrow, contentDescription = "Profile", tint = accent.primary, modifier = Modifier.size(20.dp))
         }
+        Spacer(Modifier.width(8.dp))
+        PillTabs(
+            items = categories,
+            selected = categories.indexOf(selectedCategory).coerceAtLeast(0),
+            onSelect = { onSelectCategory(categories[it]) },
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(6.dp))
+        Box(contentAlignment = Alignment.TopEnd) {
+            Icon(
+                Icons.Filled.Notifications,
+                contentDescription = "Notifications",
+                tint = FlixColor.textSecondary,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                    .clickable(onClick = onOpenInbox)
+                    .padding(9.dp),
+            )
+            if (unreadCount > 0) {
+                Box(
+                    Modifier.size(7.dp).clip(RoundedCornerShape(FlixDimen.pill)).background(accent.primary),
+                )
+            }
+        }
+        Icon(
+            Icons.Filled.Search,
+            contentDescription = "Search",
+            tint = FlixColor.textSecondary,
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                .clickable(onClick = onOpenSearch)
+                .padding(9.dp),
+        )
     }
 }
 
@@ -508,6 +509,60 @@ private fun FlixHubRow(
             ) {
                 Icon(icon, contentDescription = label, tint = accent.primary, modifier = Modifier.size(20.dp))
                 Text(label, color = FlixColor.textPrimary, fontSize = FlixType.micro, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/**
+ * Shuffler-style mosaic: one wide still above a 2x2 block of stills.
+ */
+@Composable
+private fun ForYouMosaic(
+    items: List<MediaTitle>,
+    onItem: (MediaTitle) -> Unit,
+) {
+    if (items.size < 5) return
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = FlixDimen.s5),
+    ) {
+        val cell = (maxWidth - FlixDimen.screenPadding * 2 - FlixDimen.s2) / 2
+        Column {
+            SectionHeader(
+                title = "For you",
+                icon = Icons.Filled.AutoAwesome,
+                actionLabel = "See all",
+                onAction = { onItem(items.first()) },
+                modifier = Modifier.padding(horizontal = FlixDimen.screenPadding),
+            )
+            Spacer(Modifier.height(FlixDimen.s3))
+            Row(
+                Modifier.padding(horizontal = FlixDimen.screenPadding),
+                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+            ) {
+                LandscapeCard(
+                    item = items[0],
+                    width = cell * 2 + FlixDimen.s2,
+                    onClick = { onItem(items[0]) },
+                )
+            }
+            Spacer(Modifier.height(FlixDimen.s2))
+            Row(
+                Modifier.padding(horizontal = FlixDimen.screenPadding),
+                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+            ) {
+                LandscapeCard(items[1], width = cell) { onItem(items[1]) }
+                LandscapeCard(items[2], width = cell) { onItem(items[2]) }
+            }
+            Spacer(Modifier.height(FlixDimen.s2))
+            Row(
+                Modifier.padding(horizontal = FlixDimen.screenPadding),
+                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+            ) {
+                LandscapeCard(items[3], width = cell) { onItem(items[3]) }
+                LandscapeCard(items[4], width = cell) { onItem(items[4]) }
             }
         }
     }
