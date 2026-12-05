@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.sp
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
@@ -136,11 +137,22 @@ fun FlixWatchlistScreen(
                 verticalArrangement = Arrangement.spacedBy(FlixDimen.s3),
             ) {
                 items(saved, key = { it.id }) { item ->
-                    FlixPosterCard(
-                        item = item,
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { onOpenDetail(item) },
-                    )
+                    Column {
+                        Text(
+                            text = if ((item.continueProgress ?: 0) > 0) "WATCHING" else "PLAN TO WATCH",
+                            color = accent.primary,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            maxLines = 1,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                        FlixPosterCard(
+                            item = item,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { onOpenDetail(item) },
+                        )
+                    }
                 }
             }
         } else {

@@ -72,7 +72,16 @@ import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixMediaRow
 import com.flixvora.ui.design.FlixSectionHeader
+import com.flixvora.ui.design.AccentPill
 import com.flixvora.ui.design.FlixType
+import com.flixvora.ui.design.GhostPill
+import com.flixvora.ui.design.InfoChip
+import com.flixvora.ui.design.PillTabs
+import com.flixvora.ui.design.RatingChip
+import com.flixvora.ui.design.posterBrush
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.ui.unit.sp
 import com.flixvora.ui.theme.LocalAccentTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -149,6 +158,7 @@ fun FlixDetailScreen(
     var revealedSpoilers by remember(title.id) { mutableStateOf(setOf<String>()) }
     var selectedSeasonIndex by remember(title.id) { mutableStateOf(0) }
     var showCastSheet by remember { mutableStateOf(false) }
+    var detailTab by remember(title.id) { mutableStateOf(0) }
 
     LaunchedEffect(title.id) { onOpenSeasonInfo(title.id) }
 
@@ -205,34 +215,60 @@ fun FlixDetailScreen(
                         )
                     }
                 }
-                Column(
+                Row(
                     Modifier
                         .align(Alignment.BottomStart)
+                        .fillMaxWidth()
                         .padding(horizontal = FlixDimen.screenPadding)
                         .padding(bottom = FlixDimen.s3),
+                    verticalAlignment = Alignment.Bottom,
                 ) {
-                    Text(
-                        text = title.title,
-                        color = FlixColor.textPrimary,
-                        fontSize = FlixType.titleLg,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(FlixDimen.s1))
-                    Text(
-                        text = MetaLine.join(
-                            title.year.takeIf { it > 0 }?.toString(),
-                            title.duration,
-                            MetaLine.rating(title.rating)?.let { "★ $it" },
-                            title.quality,
-                            title.ageRating,
-                        ),
-                        color = FlixColor.textSecondary,
-                        fontSize = FlixType.bodySm,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Box(
+                        Modifier
+                            .width(96.dp)
+                            .aspectRatio(FlixDimen.posterAspect)
+                            .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                            .background(posterBrush(title.id)),
+                    ) {
+                        AsyncImage(
+                            model = title.posterUrl,
+                            contentDescription = title.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (title.rating.isNotBlank()) {
+                            RatingChip(title.rating, Modifier.align(Alignment.TopStart).padding(6.dp))
+                        }
+                    }
+                    Spacer(Modifier.width(FlixDimen.s3))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = title.title,
+                            color = FlixColor.textPrimary,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = title.genres.take(2).joinToString(" · ").uppercase(),
+                            color = accent.primary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (title.year > 0) InfoChip(title.year.toString())
+                            if (title.duration.isNotBlank()) InfoChip(title.duration)
+                            if (title.rating.isNotBlank()) InfoChip("★ ${title.rating}")
+                            if (title.quality.isNotBlank()) InfoChip(title.quality)
+                        }
+                    }
                 }
             }
         }
@@ -244,23 +280,11 @@ fun FlixDetailScreen(
                     .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Button(
+                AccentPill(
+                    text = if (resumePercent != null && resumePercent > 0) "Resume $resumePercent%" else "Play",
+                    modifier = Modifier.weight(1f),
                     onClick = onPlay,
-                    modifier = Modifier.weight(1f).height(48.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accent.primary,
-                        contentColor = accent.onPrimary,
-                    ),
-                    shape = RoundedCornerShape(FlixDimen.radiusSm),
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(FlixDimen.s2))
-                    Text(
-                        text = if (resumePercent != null && resumePercent > 0) "Resume $resumePercent%" else "Play",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = FlixType.bodyMd,
-                    )
-                }
+                )
                 Spacer(Modifier.width(FlixDimen.s2))
                 FlixActionIcon(
                     icon = if (inWatchlist) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
@@ -286,8 +310,65 @@ fun FlixDetailScreen(
             }
         }
 
-        item("synopsis") {
+        item("tastes") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlixDimen.screenPadding)
+                    .padding(bottom = FlixDimen.s3),
+            ) {
+                GhostPill(
+                    text = if (inWatchlist) "In your tastes" else "Add to your tastes",
+                    icon = if (inWatchlist) Icons.Filled.Check else Icons.Filled.Add,
+                    selected = inWatchlist,
+                    onClick = onToggleWatchlist,
+                )
+                Spacer(Modifier.width(FlixDimen.s2))
+                GhostPill(text = "Sources", icon = Icons.Filled.Dns, onClick = onOpenSources)
+            }
+        }
+
+        item("tabs") {
+            PillTabs(
+                items = listOf("Watch", "About", "More like this", "Community"),
+                selected = detailTab,
+                onSelect = { detailTab = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlixDimen.screenPadding)
+                    .padding(bottom = FlixDimen.s3),
+            )
+        }
+
+        if (detailTab == 0) item("sources") {
             Column(Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding)) {
+                Text(
+                    "SOURCE",
+                    color = FlixColor.textTertiary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                )
+                Spacer(Modifier.height(FlixDimen.s2))
+                Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                    GhostPill("Direct", icon = Icons.Filled.PlayArrow, selected = true, onClick = onOpenSources)
+                    GhostPill("Torrent", icon = Icons.Filled.Download, onClick = onOpenSources)
+                    GhostPill("CloudStream", icon = Icons.Filled.Cast, onClick = onOpenSources)
+                }
+                Spacer(Modifier.height(FlixDimen.s4))
+            }
+        }
+
+        if (detailTab == 1) item("synopsis") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding)) {
+                Text(
+                    "SYNOPSIS",
+                    color = FlixColor.textTertiary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                )
+                Spacer(Modifier.height(FlixDimen.s2))
                 Text(
                     text = title.synopsis.ifBlank { title.editorialTagline },
                     color = FlixColor.textSecondary,
@@ -341,7 +422,7 @@ fun FlixDetailScreen(
             }
         }
 
-        if (title.seasons.isNotEmpty()) {
+        if (detailTab == 0 && title.seasons.isNotEmpty()) {
             val season = title.seasons.getOrNull(selectedSeasonIndex.coerceIn(0, title.seasons.lastIndex))
             item("season-chips") {
                 Spacer(Modifier.height(FlixDimen.sectionGap))
@@ -391,7 +472,7 @@ fun FlixDetailScreen(
             }
         }
 
-        item("comments") {
+        if (detailTab == 3) item("comments") {
             Spacer(Modifier.height(FlixDimen.sectionGap))
             FlixSectionHeader(title = "Comments", actionLabel = "${comments.size}")
             Column(Modifier.padding(horizontal = FlixDimen.screenPadding)) {
@@ -474,7 +555,7 @@ fun FlixDetailScreen(
             }
         }
 
-        item("recommendations") {
+        if (detailTab == 2) item("recommendations") {
             FlixMediaRow(
                 title = "More like this",
                 items = recommendations,

@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.flixvora.BuildConfig
 import com.flixvora.R
 import com.flixvora.data.ProfileType
@@ -535,14 +536,15 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
         Text(
             title.uppercase(),
             color = FlixColor.textTertiary,
-            fontSize = FlixType.micro,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
             modifier = Modifier.padding(bottom = FlixDimen.s1),
         )
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(FlixDimen.radiusMd))
+                .clip(RoundedCornerShape(FlixDimen.radiusLg))
                 .background(FlixColor.card)
                 .padding(FlixDimen.s3),
         ) { content() }

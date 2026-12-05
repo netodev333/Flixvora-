@@ -1,0 +1,336 @@
+package com.flixvora.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.flixvora.data.AppNotification
+import com.flixvora.data.DownloadChunk
+import com.flixvora.data.DownloadStatus
+import com.flixvora.data.DownloadTask
+import com.flixvora.data.MediaCategory
+import com.flixvora.data.MediaTitle
+import com.flixvora.data.model.VipStatus
+import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.screens.FlixBrowseScreen
+import com.flixvora.ui.screens.FlixDetailScreen
+import com.flixvora.ui.screens.FlixDownloadsScreen
+import com.flixvora.ui.screens.FlixHistoryScreen
+import com.flixvora.ui.screens.FlixHomeScreen
+import com.flixvora.ui.screens.FlixMeScreen
+import com.flixvora.ui.screens.FlixNotificationsScreen
+import com.flixvora.ui.screens.FlixSearchScreen
+import com.flixvora.ui.screens.FlixSettingsScreen
+import com.flixvora.ui.screens.FlixWatchlistScreen
+import com.flixvora.ui.state.FlixvoraUiState
+import com.flixvora.ui.state.HistoryProgress
+import com.flixvora.ui.state.HistoryRow
+import com.flixvora.ui.theme.FlixvoraAccentTheme
+import com.flixvora.ui.theme.FlixvoraTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w390dp-h844dp-xxhdpi")
+class ScreenGalleryTest {
+
+  @get:Rule val compose = createComposeRule()
+
+  private fun capture(name: String, content: @Composable () -> Unit) {
+    compose.setContent {
+      FlixvoraTheme(accentTheme = FlixvoraAccentTheme.EMERALD_NEON) {
+        Box(Modifier.fillMaxSize().background(FlixColor.bg)) { content() }
+      }
+    }
+    compose.onRoot().captureRoboImage("build/screens/$name.png")
+  }
+
+  @Test
+  fun home() = capture("01-home") {
+    FlixHomeScreen(
+      uiState = state(),
+      onRefresh = {},
+      onSearchChange = {},
+      onSelectCategory = {},
+      onPlayTitle = {},
+      onOpenDetail = {},
+      unreadCount = 3,
+    )
+  }
+
+  @Test
+  fun detail() = capture("02-detail") {
+    FlixDetailScreen(
+      title = sampleCatalog().first(),
+      inWatchlist = true,
+      comments = emptyList(),
+      staff = emptyList(),
+      onOpenStaff = {},
+      seasonInfo = emptyList(),
+      onOpenSeasonInfo = {},
+      shareUrl = "",
+      onBack = {},
+      recommendations = sampleCatalog().take(4),
+      downloadQualities = listOf("4K", "1080p"),
+      onRequestDownloadQualities = {},
+      onOpenRecommendation = {},
+      onPlay = {},
+      onPlayEpisode = { _, _ -> },
+      onDownloadQuality = { _, _ -> },
+      onDownloadEpisode = { _, _ -> },
+      onToggleWatchlist = {},
+      onOpenWatchParty = {},
+      onOpenSources = {},
+      onPostComment = { _, _ -> },
+      onNotify = {},
+    )
+  }
+
+  @Test
+  fun watchlist() = capture("03-watchlist") {
+    FlixWatchlistScreen(
+      uiState = state(),
+      onOpenDetail = {},
+      onRemoveWatchlist = {},
+      onClearAll = {},
+      onBrowse = {},
+    )
+  }
+
+  @Test
+  fun downloads() = capture("04-downloads") {
+    FlixDownloadsScreen(
+      uiState = state(),
+      onToggleTaskStatus = {},
+      onRemoveTask = {},
+      onClearAll = {},
+      onPlayTask = {},
+      onBrowse = {},
+    )
+  }
+
+  @Test
+  fun me() = capture("05-me") {
+    FlixMeScreen(
+      uiState = state(),
+      onSwitchProfile = {},
+      onSelectTheme = {},
+      onToggleBackgroundAudio = {},
+      onToggleWifiOnly = {},
+      onToggleAutoDelete = {},
+      onClearTempCache = {},
+      onClearDownloads = {},
+      onCheckUpdates = {},
+      onDownloadUpdate = {},
+      onOpenDownloads = {},
+    )
+  }
+
+  @Test
+  fun settings() = capture("06-settings") {
+    FlixSettingsScreen(
+      uiState = state(),
+      onBack = {},
+      onAutoplayChange = {},
+      onDataSaverChange = {},
+      onSubtitleSizeChange = {},
+      onSubtitleLanguageChange = {},
+      onStreamQualityChange = {},
+      onDownloadQualityChange = {},
+      onWifiOnlyChange = {},
+      onAutoDeleteChange = {},
+      onBackgroundAudioChange = {},
+      onTvModeChange = {},
+      onAccentTheme = {},
+      onProfileSwitch = {},
+      onSetPin = { _, _ -> },
+      onRemovePin = {},
+      onClearCache = {},
+      onRefreshCache = {},
+      onCheckUpdates = {},
+      onClearHistory = {},
+      onClearDownloads = {},
+      onClearSearchHistory = {},
+    )
+  }
+
+  @Test
+  fun search() = capture("07-search") {
+    FlixSearchScreen(
+      uiState = state().copy(searchQuery = "love", searchResults = sampleCatalog().take(6)),
+      onQueryChange = {},
+      onOpenTitle = {},
+      onBack = {},
+    )
+  }
+
+  @Test
+  fun browse() = capture("08-browse") {
+    FlixBrowseScreen(
+      title = "Music",
+      items = sampleCatalog(),
+      isLoading = false,
+      hasMore = false,
+      onBack = {},
+      onRetry = {},
+      onLoadMore = {},
+      onOpenDetail = {},
+    )
+  }
+
+  @Test
+  fun history() = capture("09-history") {
+    FlixHistoryScreen(
+      uiState = state(),
+      onOpenSubject = {},
+      onRemove = {},
+      onClearAll = {},
+      onBrowse = {},
+      onBack = {},
+    )
+  }
+
+  @Test
+  fun notifications() = capture("10-inbox") {
+    FlixNotificationsScreen(
+      items = inboxItems(),
+      isLoading = false,
+      error = null,
+      onBack = {},
+      onRetry = {},
+      onOpen = {},
+    )
+  }
+
+  private fun state(): FlixvoraUiState {
+    val rows = sampleCatalog().take(4).mapIndexed { index, item ->
+      HistoryRow(
+        id = "h$index",
+        subjectId = item.id,
+        title = item.title,
+        posterUrl = item.posterUrl,
+        isTvShow = item.category == MediaCategory.SERIES,
+        season = 1,
+        episode = index + 1,
+        percent = 20 + index * 15,
+        watchedMs = 600_000L,
+        totalMs = 2_400_000L,
+        updatedAt = 1_700_000_000_000L + index,
+      )
+    }
+    return FlixvoraUiState(
+      liveCatalog = sampleCatalog(),
+      categoryItems = sampleCatalog(),
+      searchResults = sampleCatalog(),
+      watchlistItems = sampleCatalog().take(5),
+      watchlist = sampleCatalog().take(5).map { it.id }.toSet(),
+      historyRows = rows,
+      downloads = downloadTasks(),
+      recentSearches = listOf("love", "action", "anime"),
+      inbox = inboxItems(),
+      unreadCount = 2,
+      vipStatus = VipStatus(isMember = true, level = "Gold", points = "1,240", expiresAt = "12 Dec"),
+      progressByTitle = rows.associate { it.subjectId to HistoryProgress(it.percent) }
+    )
+  }
+
+  private fun downloadTasks() = listOf(
+    DownloadTask(
+      id = "d1",
+      titleId = sampleCatalog()[0].id,
+      title = sampleCatalog()[0].title,
+      subtitle = "S1 E3 · 1080p",
+      posterUrl = "",
+      sizeMb = 820,
+      progress = 42,
+      quality = "1080p",
+      status = DownloadStatus.DOWNLOADING,
+      chunks = listOf(DownloadChunk(0, 0, 410, 172, false, 12.4f)),
+    ),
+    DownloadTask(
+      id = "d2",
+      titleId = sampleCatalog()[1].id,
+      title = sampleCatalog()[1].title,
+      subtitle = "Movie · 4K",
+      posterUrl = "",
+      sizeMb = 2400,
+      progress = 100,
+      quality = "4K",
+      status = DownloadStatus.COMPLETED,
+      chunks = emptyList(),
+    ),
+  )
+
+  private fun inboxItems() = listOf(
+    AppNotification(
+      id = "n1",
+      title = "New episode of The Eminence in Shadow",
+      body = "Episode 12 is ready to stream.",
+      imageUrl = "",
+      timeLabel = "2h ago",
+      unread = true,
+      linkUrl = null,
+    ),
+    AppNotification(
+      id = "n2",
+      title = "Your watchlist is trending",
+      body = "3 titles in your list are on the chart this week.",
+      imageUrl = "",
+      timeLabel = "1d ago",
+      unread = false,
+      linkUrl = null,
+    ),
+  )
+
+  private fun sampleCatalog() = listOf(
+    sample("t1", "Nosferatu", MediaCategory.MOVIE, 2024, "7.1", "Horror", 62),
+    sample("t2", "Heart of the Beast", MediaCategory.MOVIE, 2024, "7.2", "Action", 11),
+    sample("t3", "Black Clover", MediaCategory.ANIME, 2026, "8.3", "Action", 62),
+    sample("t4", "The Apothecary Diaries", MediaCategory.ANIME, 2026, "8.9", "Mystery", 34),
+    sample("t5", "Sakamoto Days", MediaCategory.ANIME, 2026, "8.4", "Comedy", null),
+    sample("t6", "Firefly Wedding", MediaCategory.SERIES, 2025, "7.9", "Romance", null),
+    sample("t7", "Kaiju No. 8", MediaCategory.ANIME, 2025, "8.0", "Action", 25),
+    sample("t8", "Terror in Resonance", MediaCategory.ANIME, 2024, "8.2", "Thriller", 48),
+    sample("t9", "Aoashi", MediaCategory.ANIME, 2024, "8.1", "Sports", null),
+    sample("t10", "The Eminence in Shadow", MediaCategory.ANIME, 2026, "8.1", "Fantasy", 48),
+    sample("t11", "Dune: Part Two", MediaCategory.MOVIE, 2024, "8.6", "Sci-Fi", null),
+    sample("t12", "Shogun", MediaCategory.SERIES, 2024, "8.7", "Drama", 12),
+  )
+
+  private fun sample(
+    id: String,
+    title: String,
+    category: MediaCategory,
+    year: Int,
+    rating: String,
+    genre: String,
+    progress: Int?,
+  ) = MediaTitle(
+    id = id,
+    tmdbId = id.hashCode(),
+    title = title,
+    editorialTagline = "A story worth staying up for",
+    category = category,
+    year = year,
+    duration = "2h 13m",
+    rating = rating,
+    ageRating = "16+",
+    quality = "4K",
+    genres = listOf(genre, "Drama"),
+    ottProvider = "Netflix",
+    synopsis = "A gothic tale of obsession that keeps unfolding long after the credits.",
+    posterUrl = "",
+    backdropUrl = "",
+    continueProgress = progress,
+    continueEpisode = progress?.let { "S1 E3" },
+  )
+}

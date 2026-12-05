@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,22 +21,20 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -56,17 +52,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.sp
+import com.flixvora.core.ByteSize
 import com.flixvora.data.ProfileType
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
+import com.flixvora.ui.design.GhostPill
+import com.flixvora.ui.design.TileCard
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.FlixvoraAccentTheme
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.R
 import com.flixvora.core.ByteSize
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FlixMeScreen(
     uiState: FlixvoraUiState,
@@ -94,7 +93,8 @@ fun FlixMeScreen(
     val points = (uiState.storageConfig.watchMinutesTotal * 10).coerceAtLeast(0)
     val dailyGoalMinutes = 30
     val todayMinutes = uiState.storageConfig.watchMinutesTotal % 60
-    var showPreferences by remember { mutableStateOf(false) }
+    val vip = uiState.vipStatus
+    val member = vip?.isMember == true
     var showVipDetail by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -110,11 +110,9 @@ fun FlixMeScreen(
             ) {
                 Box(
                     Modifier
-                        .size(64.dp)
+                        .size(62.dp)
                         .clip(RoundedCornerShape(FlixDimen.pill))
-                        .background(
-                            Brush.linearGradient(listOf(accent.primary, accent.bright)),
-                        ),
+                        .background(Brush.linearGradient(listOf(accent.primary, accent.bright))),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -124,7 +122,7 @@ fun FlixMeScreen(
                         fontWeight = FontWeight.ExtraBold,
                     )
                 }
-                Spacer(Modifier.width(FlixDimen.s4))
+                Spacer(Modifier.width(FlixDimen.s3))
                 Column(Modifier.weight(1f)) {
                     Text(
                         uiState.activeProfile.label,
@@ -135,127 +133,112 @@ fun FlixMeScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "FLIX-${uiState.activeProfile.id.uppercase()}-2481",
-                        color = FlixColor.textTertiary,
+                        "${uiState.watchlist.size} in watchlist · %.1f h watched".format(hours),
+                        color = FlixColor.textSecondary,
                         fontSize = FlixType.caption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = { showPreferences = !showPreferences }) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Preferences", tint = FlixColor.textSecondary)
-                }
+                Icon(
+                    Icons.Filled.Search,
+                    contentDescription = "Search",
+                    tint = FlixColor.textSecondary,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                        .clickable(onClick = onOpenSearch)
+                        .padding(9.dp),
+                )
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    Icons.Filled.Settings,
+                    contentDescription = "Settings",
+                    tint = FlixColor.textSecondary,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                        .clickable(onClick = onOpenSettings)
+                        .padding(9.dp),
+                )
             }
         }
 
-        item("stats") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = FlixDimen.screenPadding),
-            ) {
-                FlixStatCell("Watch time", "%.1f h".format(hours), Modifier.weight(1f))
-                FlixStatCell("Watchlist", "${uiState.watchlist.size}", Modifier.weight(1f))
-                FlixStatCell("Downloads", "${uiState.safeDownloads.size}", Modifier.weight(1f))
-            }
-        }
-
-        item("vip") {
-            val vip = uiState.vipStatus
-            val member = vip?.isMember == true
+        item("membership") {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2)
-                    .clip(RoundedCornerShape(FlixDimen.radiusMd))
-                    .background(
-                        if (member) Brush.linearGradient(listOf(accent.primary, accent.bright))
-                        else androidx.compose.ui.graphics.SolidColor(FlixColor.card)
-                    )
+                    .padding(horizontal = FlixDimen.screenPadding)
+                    .clip(RoundedCornerShape(FlixDimen.radiusLg))
+                    .background(FlixColor.card)
                     .clickable { showVipDetail = !showVipDetail }
-                    .padding(FlixDimen.s3),
+                    .padding(FlixDimen.s4),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Filled.Star,
-                        contentDescription = null,
-                        tint = if (member) accent.onPrimary else FlixColor.textSecondary,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(FlixDimen.pill))
+                            .background(accent.primary.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.Star, contentDescription = null, tint = accent.primary, modifier = Modifier.size(15.dp))
+                    }
                     Spacer(Modifier.width(FlixDimen.s2))
-                    Text(
-                        when {
-                            uiState.vipLoading -> "Checking membership…"
-                            member && vip?.level?.isNotBlank() == true -> "VIP · ${vip.level}"
-                            member -> "VIP member"
-                            else -> "VIP membership"
-                        },
-                        color = if (member) accent.onPrimary else FlixColor.textPrimary,
-                        fontSize = FlixType.titleSm,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        when {
-                            member && vip?.expiresAt?.isNotBlank() == true -> "until ${vip.expiresAt}"
-                            member -> "active"
-                            vip == null && !uiState.vipLoading -> "not available"
-                            else -> "offers"
-                        },
-                        color = if (member) accent.onPrimary.copy(alpha = 0.85f) else FlixColor.textTertiary,
-                        fontSize = FlixType.caption,
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            when {
+                                uiState.vipLoading -> "Checking membership…"
+                                member && vip?.level?.isNotBlank() == true -> "VIP · ${vip.level}"
+                                member -> "VIP member"
+                                else -> "VIP membership"
+                            },
+                            color = FlixColor.textPrimary,
+                            fontSize = FlixType.titleSm,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            when {
+                                member && vip?.expiresAt?.isNotBlank() == true -> "Active until ${vip.expiresAt}"
+                                member -> "Active"
+                                vip == null && !uiState.vipLoading -> "Not available in this region"
+                                else -> "See what is included"
+                            },
+                            color = FlixColor.textSecondary,
+                            fontSize = FlixType.caption,
+                        )
+                    }
+                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlixColor.textTertiary)
                 }
                 if (showVipDetail) {
-                    Spacer(Modifier.height(FlixDimen.s2))
+                    Spacer(Modifier.height(FlixDimen.s3))
                     val benefits = vip?.benefits.orEmpty()
                     if (benefits.isEmpty()) {
                         Text(
                             if (uiState.vipLoading) "Loading membership detail…"
                             else "Membership detail is not published for this region. Plans and prices are shown under Offers.",
-                            color = if (member) accent.onPrimary.copy(alpha = 0.9f) else FlixColor.textTertiary,
+                            color = FlixColor.textSecondary,
                             fontSize = FlixType.bodySm,
                         )
                     } else {
                         benefits.forEach { line ->
                             Text(
                                 "• $line",
-                                color = if (member) accent.onPrimary.copy(alpha = 0.95f) else FlixColor.textSecondary,
+                                color = FlixColor.textSecondary,
                                 fontSize = FlixType.bodySm,
                             )
                         }
                     }
                     if (!vip?.points.isNullOrBlank()) {
                         Spacer(Modifier.height(FlixDimen.s1))
-                        Text(
-                            "${vip?.points} points",
-                            color = if (member) accent.onPrimary.copy(alpha = 0.85f) else FlixColor.textTertiary,
-                            fontSize = FlixType.caption,
-                        )
+                        Text("${vip?.points} points", color = FlixColor.textTertiary, fontSize = FlixType.caption)
                     }
-                    Spacer(Modifier.height(FlixDimen.s1))
-                    Row {
-                        Text(stringResource(R.string.see_offers),
-                            color = if (member) accent.onPrimary else accent.primary,
-                            fontSize = FlixType.bodySm,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(FlixDimen.pill))
-                                .border(1.dp, if (member) accent.onPrimary else accent.primary, RoundedCornerShape(FlixDimen.pill))
-                                .clickable { onOpenOffers() }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                        Spacer(Modifier.width(FlixDimen.s2))
-                        Text(stringResource(R.string.refresh),
-                            color = if (member) accent.onPrimary else accent.primary,
-                            fontSize = FlixType.bodySm,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(FlixDimen.pill))
-                                .border(1.dp, if (member) accent.onPrimary else FlixColor.border, RoundedCornerShape(FlixDimen.pill))
-                                .clickable { onRefreshVip() }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
+                    Spacer(Modifier.height(FlixDimen.s3))
+                    Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                        GhostPill(stringResource(R.string.see_offers), onClick = onOpenOffers)
+                        GhostPill(stringResource(R.string.refresh), onClick = onRefreshVip)
                     }
                 }
             }
@@ -265,13 +248,14 @@ fun FlixMeScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s4)
-                    .clip(RoundedCornerShape(FlixDimen.radiusMd))
+                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3)
+                    .clip(RoundedCornerShape(FlixDimen.radiusLg))
                     .background(Brush.linearGradient(listOf(accent.primary, accent.bright)))
+                    .clickable(onClick = onOpenRewards)
                     .padding(FlixDimen.s4),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Star, contentDescription = null, tint = accent.onPrimary, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = accent.onPrimary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(FlixDimen.s2))
                     Text(
                         "$points points",
@@ -292,7 +276,7 @@ fun FlixMeScreen(
                     color = accent.onPrimary.copy(alpha = 0.9f),
                     fontSize = FlixType.bodySm,
                 )
-                Spacer(Modifier.height(FlixDimen.s2))
+                Spacer(Modifier.height(FlixDimen.s3))
                 LinearProgressIndicator(
                     progress = { (todayMinutes.toFloat() / dailyGoalMinutes).coerceIn(0f, 1f) },
                     color = accent.onPrimary,
@@ -302,75 +286,126 @@ fun FlixMeScreen(
             }
         }
 
+        item("shortcuts") {
+            Column(Modifier.padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3)) {
+                SectionLabel("SHORTCUTS")
+                Spacer(Modifier.height(FlixDimen.s2))
+                Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                    TileCard(
+                        label = "Watch history",
+                        icon = Icons.Filled.History,
+                        watermark = Icons.Filled.History,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenHistory,
+                    )
+                    TileCard(
+                        label = "Downloads",
+                        icon = Icons.Filled.Download,
+                        watermark = Icons.Filled.Download,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenDownloads,
+                    )
+                }
+                Spacer(Modifier.height(FlixDimen.s2))
+                Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                    TileCard(
+                        label = "Rewards",
+                        icon = Icons.Filled.Star,
+                        watermark = Icons.Filled.Star,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenRewards,
+                    )
+                    TileCard(
+                        label = "Rankings",
+                        icon = Icons.Filled.TrendingUp,
+                        watermark = Icons.Filled.TrendingUp,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenRank,
+                    )
+                }
+                Spacer(Modifier.height(FlixDimen.s2))
+                Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                    TileCard(
+                        label = "Offers",
+                        icon = Icons.Filled.LocalOffer,
+                        watermark = Icons.Filled.LocalOffer,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenOffers,
+                    )
+                    TileCard(
+                        label = "Connection check",
+                        icon = Icons.Filled.BugReport,
+                        watermark = Icons.Filled.BugReport,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenDiagnostics,
+                    )
+                }
+            }
+        }
+
         item("profiles") {
-            Column(Modifier.padding(horizontal = FlixDimen.screenPadding)) {
-                Text(stringResource(R.string.switch_profile),
-                    color = FlixColor.textPrimary,
-                    fontSize = FlixType.bodyMd,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            Column(Modifier.padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2)) {
+                SectionLabel(stringResource(R.string.switch_profile).uppercase())
                 Spacer(Modifier.height(FlixDimen.s2))
                 Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
                     ProfileType.entries.forEach { profile ->
                         val active = profile == uiState.activeProfile
-                        Text(
-                            text = profile.label,
-                            color = if (active) accent.onPrimary else FlixColor.textSecondary,
-                            fontSize = FlixType.bodySm,
-                            fontWeight = FontWeight.SemiBold,
+                        Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(FlixDimen.pill))
-                                .background(if (active) accent.primary else FlixColor.raised)
-                                .border(
-                                    1.dp,
-                                    if (active) accent.primary else FlixColor.border,
-                                    RoundedCornerShape(FlixDimen.pill),
-                                )
+                                .background(if (active) accent.primary else FlixColor.card)
                                 .clickable { onSwitchProfile(profile) }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.Person,
+                                contentDescription = null,
+                                tint = if (active) accent.onPrimary else FlixColor.textSecondary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                profile.label,
+                                color = if (active) accent.onPrimary else FlixColor.textPrimary,
+                                fontSize = FlixType.caption,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
         }
 
         item("theme") {
-            Column(Modifier.padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s4)) {
-                Text(stringResource(R.string.accent_theme),
-                    color = FlixColor.textPrimary,
-                    fontSize = FlixType.bodyMd,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            Column(Modifier.padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3)) {
+                SectionLabel(stringResource(R.string.accent_theme).uppercase())
                 Spacer(Modifier.height(FlixDimen.s2))
-                // Five swatches at 72dp do not fit a 360dp phone side by side; wrapping keeps
-                // the last theme reachable without a horizontal scroll nobody knows about.
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-                    verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-                ) {
-                    FlixvoraAccentTheme.entries.forEach { theme ->
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                    items(FlixvoraAccentTheme.entries.toList()) { theme ->
                         val active = theme == uiState.accentTheme
                         Column(
                             Modifier
-                                .width(72.dp)
-                                .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                                .width(76.dp)
+                                .clip(RoundedCornerShape(FlixDimen.radiusMd))
                                 .clickable { onSelectTheme(theme) }
-                                .padding(FlixDimen.s1),
+                                .padding(3.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(36.dp)
-                                    .clip(RoundedCornerShape(FlixDimen.radiusSm))
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(FlixDimen.radiusMd))
                                     .background(Brush.linearGradient(listOf(theme.primary, theme.bright)))
                                     .border(
-                                        if (active) 2.dp else 1.dp,
-                                        if (active) FlixColor.textPrimary else FlixColor.border,
-                                        RoundedCornerShape(FlixDimen.radiusSm),
+                                        if (active) 2.dp else 0.dp,
+                                        if (active) FlixColor.textPrimary else FlixColor.card,
+                                        RoundedCornerShape(FlixDimen.radiusMd),
                                     ),
                             )
-                            Spacer(Modifier.height(FlixDimen.s1))
+                            Spacer(Modifier.height(5.dp))
                             Text(
                                 theme.label,
                                 color = if (active) FlixColor.textPrimary else FlixColor.textTertiary,
@@ -384,131 +419,65 @@ fun FlixMeScreen(
             }
         }
 
-        item("menu") {
-            Column(Modifier.padding(horizontal = FlixDimen.screenPadding)) {
-                FlixMenuRow(
-                    icon = Icons.Filled.History,
-                    label = "Watch history",
-                    value = "${uiState.historyRows.size}",
-                    onClick = onOpenHistory,
-                )
-                FlixMenuRow(
-                    icon = Icons.Filled.Star,
-                    label = "Rewards",
-                    value = "${uiState.storageConfig.watchMinutesTotal * 10} pts",
-                    onClick = onOpenRewards,
-                )
-                FlixMenuRow(
-                    icon = Icons.Filled.TrendingUp,
-                    label = "Rankings",
-                    value = "",
-                    onClick = onOpenRank,
-                )
-                FlixMenuRow(
-                    icon = Icons.Filled.BugReport,
-                    label = "Connection check",
-                    value = if (uiState.diagnostics.any { !it.ok }) "issues" else "",
-                    onClick = onOpenDiagnostics,
-                )
-                FlixMenuRow(
-                    icon = Icons.Filled.LocalOffer,
-                    label = "Offers & promotions",
-                    value = if (uiState.promotions.isEmpty()) "" else "${uiState.promotions.size}",
-                    onClick = onOpenOffers,
-                )
-                FlixMenuRow(
-                    icon = Icons.Filled.Settings,
-                    label = "Settings",
-                    value = "",
-                    onClick = onOpenSettings,
-                )
-                FlixMenuRow(
-                    icon = Icons.Filled.Search,
-                    label = "Search",
-                    value = "",
-                    onClick = onOpenSearch,
-                )
-                FlixMenuRow(
-                    icon = Icons.Filled.Download,
-                    label = "Downloads",
-                    value = "${uiState.safeDownloads.size}",
-                    onClick = onOpenDownloads,
-                )
-                FlixMenuRow(
-                    icon = Icons.Filled.Delete,
-                    label = "Clear downloads",
-                    value = ByteSize.fromMb(uiState.safeDownloads.sumOf { it.sizeMb }),
-                    onClick = onClearDownloads,
-                )
-                FlixMenuRow(
-                    icon = Icons.Filled.Refresh,
-                    label = if (uiState.update.isUpdateAvailable) "Update available: ${uiState.update.latestVersion}" else "Check for updates",
-                    value = uiState.update.currentVersion,
-                    onClick = {
-                        if (uiState.update.isUpdateAvailable) onDownloadUpdate() else onCheckUpdates()
-                    },
-                )
-            }
-        }
-
-        if (showPreferences) {
-            item("preferences") {
+        item("preferences") {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2),
+            ) {
+                SectionLabel("PREFERENCES")
+                Spacer(Modifier.height(FlixDimen.s2))
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2)
-                        .clip(RoundedCornerShape(FlixDimen.radiusMd))
+                        .clip(RoundedCornerShape(FlixDimen.radiusLg))
                         .background(FlixColor.card)
-                        .padding(FlixDimen.s3),
+                        .padding(horizontal = FlixDimen.s4, vertical = FlixDimen.s1),
                 ) {
-                    FlixToggleRow("Download over Wi-Fi only", uiState.storageConfig.wifiOnly, onToggleWifiOnly)
-                    FlixToggleRow("Auto-delete watched episodes", uiState.storageConfig.autoDeleteWatched, onToggleAutoDelete)
-                    FlixToggleRow("Background audio", uiState.backgroundAudioEnabled) { onToggleBackgroundAudio() }
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .clickable(onClick = onClearTempCache),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(stringResource(R.string.clear_cache),
-                            color = FlixColor.textPrimary,
-                            fontSize = FlixType.bodySm,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            ByteSize.fromMb(uiState.storageConfig.totalTempCacheMb),
-                            color = FlixColor.textTertiary,
-                            fontSize = FlixType.caption,
-                        )
-                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlixColor.textTertiary)
-                    }
+                    ToggleRow("Download over Wi-Fi only", uiState.storageConfig.wifiOnly, onToggleWifiOnly)
+                    ToggleRow("Auto-delete watched episodes", uiState.storageConfig.autoDeleteWatched, onToggleAutoDelete)
+                    ToggleRow("Background audio", uiState.backgroundAudioEnabled) { onToggleBackgroundAudio() }
+                    ActionRow(
+                        label = stringResource(R.string.clear_cache),
+                        value = ByteSize.fromMb(uiState.storageConfig.totalTempCacheMb),
+                        onClick = onClearTempCache,
+                    )
+                    ActionRow(
+                        label = "Clear downloads",
+                        value = ByteSize.fromMb(uiState.safeDownloads.sumOf { it.sizeMb }),
+                        onClick = onClearDownloads,
+                    )
+                    ActionRow(
+                        label = if (uiState.update.isUpdateAvailable) "Update available: ${uiState.update.latestVersion}"
+                        else "Check for updates",
+                        value = uiState.update.currentVersion,
+                        onClick = {
+                            if (uiState.update.isUpdateAvailable) onDownloadUpdate() else onCheckUpdates()
+                        },
+                    )
+                    ActionRow(label = "All settings", value = "", onClick = onOpenSettings)
                 }
             }
         }
 
         item("about") {
-            Column(Modifier.fillMaxWidth().padding(FlixDimen.s6), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                Modifier.fillMaxWidth().padding(FlixDimen.s6),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 if (uiState.update.isChecking) {
-                    CircularProgressIndicator(color = accent.primary, modifier = Modifier.size(20.dp))
+                    CircularProgressIndicator(color = accent.primary, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.height(FlixDimen.s2))
                 }
                 Text(
-                    "Flixvora ${uiState.update.currentVersion}",
-                    color = FlixColor.textTertiary,
-                    fontSize = FlixType.caption,
-                )
-                Text(stringResource(R.string.design_system_v12_tokens_applied),
-                    color = FlixColor.textTertiary,
+                    "Flixvora ${uiState.update.currentVersion} · Shuffler UI",
+                    color = accent.primary.copy(alpha = 0.85f),
                     fontSize = FlixType.micro,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 if (!uiState.update.message.isNullOrBlank()) {
                     Spacer(Modifier.height(FlixDimen.s1))
-                    Text(
-                        uiState.update.message.orEmpty(),
-                        color = FlixColor.textTertiary,
-                        fontSize = FlixType.micro,
-                    )
+                    Text(uiState.update.message.orEmpty(), color = FlixColor.textTertiary, fontSize = FlixType.micro)
                 }
             }
         }
@@ -516,64 +485,46 @@ fun FlixMeScreen(
 }
 
 @Composable
-private fun FlixStatCell(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .padding(vertical = FlixDimen.s2)
-            .clip(RoundedCornerShape(FlixDimen.radiusMd))
-            .background(FlixColor.card)
-            .padding(vertical = FlixDimen.s3),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(value, color = FlixColor.textPrimary, fontSize = FlixType.titleSm, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(2.dp))
-        Text(label, color = FlixColor.textTertiary, fontSize = FlixType.micro)
-    }
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        color = FlixColor.textTertiary,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.sp,
+    )
 }
 
 @Composable
-private fun FlixMenuRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    value: String,
-    onClick: () -> Unit,
-) {
+private fun ActionRow(label: String, value: String, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(onClick = onClick)
-            .padding(vertical = FlixDimen.s2),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = FlixColor.textSecondary, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(FlixDimen.s3))
-        Text(
-            label,
-            color = FlixColor.textPrimary,
-            fontSize = FlixType.bodyMd,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(value, color = FlixColor.textTertiary, fontSize = FlixType.caption)
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlixColor.textTertiary)
-    }
-}
-
-@Composable
-private fun FlixToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val accent = LocalAccentTheme.current
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            .heightIn(min = 50.dp)
+            .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             label,
             color = FlixColor.textPrimary,
             fontSize = FlixType.bodySm,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        Text(value, color = FlixColor.textTertiary, fontSize = FlixType.caption)
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlixColor.textTertiary, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val accent = LocalAccentTheme.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = FlixColor.textPrimary, fontSize = FlixType.bodySm, modifier = Modifier.weight(1f))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
