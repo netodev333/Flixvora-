@@ -1,9 +1,9 @@
 {
-  "versionName": "13.9",
-  "versionCode": 88,
+  "versionName": "14.0",
+  "versionCode": 89,
   "forceUpdate": false,
-  "changelog": "v13.9: download sheet offers every format. The play-info answer states one stream with a resolution ladder (480,720,1080) and a byte size; the app read neither, so only one quality ever appeared. Formats, sizes and episodes now come from that ladder: each format shows what it costs, the size next to every episode follows the format you pick, audio language is always selectable, and episodes have checkboxes with a select-all so you download only what you want.",
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v13.9/Flixvora.apk",
-  "sha256": "dd40663f0f6c8fb619d1fad48b76afc904258f062625184236a6a91a5afad50d",
-  "sizeBytes": 7209991
+  "changelog": "v14.0: the Shuffler mobile UI now covers every screen. Settings has a profile header and a two-column tile grid that jumps to a section. Home leads with the deck hero and a For you mosaic. Live TV, Sports, Leagues, Rankings, Rewards and Offers use the same screen bar, filter pills, section headers and info chips, and the Shorts toggle moved into the top bar so it no longer covers search.",
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v14.0/Flixvora.apk",
+  "sha256": "293f8b3ecd9b2974d6b19b20c98f5bfa885363702370cebab1e02fe6c713afd6",
+  "sizeBytes": 7209471
 }
