@@ -1,13 +1,13 @@
 package com.flixvora.ui.design
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,11 +32,18 @@ fun Modifier.bounceClickable(
         animationSpec = FlixMotion.bouncySpring,
         label = "bounceScale",
     )
-    return this
-        .graphicsLayer {
+    // Only the pressed surface gets a layer. Giving every card, chip and row in a grid its own
+    // RenderNode for a bounce it is not playing cost more than the bounce itself.
+    val bounce = if (scale == 1f) {
+        Modifier
+    } else {
+        Modifier.graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
+    }
+    return this
+        .then(bounce)
         .clickable(
             interactionSource = interaction,
             indication = LocalIndication.current,
@@ -50,33 +57,30 @@ fun Modifier.bounceClickable(
  * replays the animation while recompositions of the same screen do not.
  */
 @Composable
-fun Modifier.bouncyEnter(key: Any, initialScale: Float = 0.94f): Modifier {
+fun Modifier.bouncyEnter(key: Any, initialScale: Float = 0.97f): Modifier {
     var shown by remember(key) { mutableStateOf(false) }
     LaunchedEffect(key) { shown = true }
     val scale by animateFloatAsState(
         targetValue = if (shown) 1f else initialScale,
-        animationSpec = FlixMotion.bouncySpring,
+        animationSpec = FlixMotion.screenEnter,
         label = "enterScale",
     )
-    val alpha by animateFloatAsState(
-        targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(FlixMotion.fast),
-        label = "enterAlpha",
-    )
+    // Scale only: fading a whole screen forces an offscreen buffer every frame, and the content
+    // already has its own entrance animations.
     return graphicsLayer {
         scaleX = scale
         scaleY = scale
-        this.alpha = alpha
     }
 }
 
-/** Scale used by selected chips and nav icons: the active one sits slightly larger. */
+/**
+ * Scale used by selected chips and nav icons: the active one sits slightly larger. Returned as a
+ * [State] so callers can read it inside `graphicsLayer`, which animates without recomposing.
+ */
 @Composable
-fun bouncySelectedScale(selected: Boolean, selectedScale: Float = 1.06f): Float {
-    val scale by animateFloatAsState(
+fun bouncySelectedScale(selected: Boolean, selectedScale: Float = 1.06f): State<Float> =
+    animateFloatAsState(
         targetValue = if (selected) selectedScale else 1f,
         animationSpec = FlixMotion.bouncySnap,
         label = "selectedScale",
     )
-    return scale
-}

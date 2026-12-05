@@ -1,5 +1,6 @@
 package com.flixvora.data
 
+import androidx.compose.runtime.Immutable
 import com.flixvora.data.model.SubtitleItem
 
 enum class MediaCategory(val label: String) {
@@ -20,6 +21,7 @@ enum class MainNavTab(val label: String) {
     ME("Me")
 }
 
+@Immutable
 data class AudioTrackMetadata(
     val id: String,
     val language: String,
@@ -36,11 +38,13 @@ data class AudioTrackMetadata(
     val dubResourceId: String = ""
 )
 
+@Immutable
 data class CastMember(
     val name: String,
     val role: String
 )
 
+@Immutable
 data class EpisodeItem(
     val number: Int,
     val title: String,
@@ -49,12 +53,14 @@ data class EpisodeItem(
     val sizeMb: Int
 )
 
+@Immutable
 data class SeasonItem(
     val seasonNumber: Int,
     val label: String,
     val episodes: List<EpisodeItem>
 )
 
+@Immutable
 data class MediaTitle(
     val id: String,
     val tmdbId: Int,
@@ -82,12 +88,14 @@ data class MediaTitle(
     val releaseEpochMs: Long? = null
 )
 
+@Immutable
 data class PersonalizedRecommendation(
     val item: MediaTitle,
     val matchPercent: Int,
     val reason: String
 )
 
+@Immutable
 data class MoodCollection(
     val id: String,
     val title: String,
@@ -96,12 +104,14 @@ data class MoodCollection(
     val accentTag: String
 )
 
+@Immutable
 data class DiagnosticRow(
     val label: String,
     val detail: String,
     val ok: Boolean,
 )
 
+@Immutable
 data class ComingSoonRelease(
     val id: String,
     val title: String,
@@ -113,12 +123,14 @@ data class ComingSoonRelease(
     val genres: List<String>
 )
 
+@Immutable
 data class EpgSlot(
     val timeWindow: String,
     val title: String,
     val isNow: Boolean = false
 )
 
+@Immutable
 data class LiveChannel(
     val id: String,
     val number: String,
@@ -136,6 +148,7 @@ data class LiveChannel(
 enum class DownloadStatus { DOWNLOADING, PAUSED, COMPLETED, FAILED }
 
 /** One clip of the vertical community feed (Shorts). */
+@Immutable
 data class ShortClip(
     val id: String,
     val title: String,
@@ -153,6 +166,7 @@ data class ShortClip(
 }
 
 /** One row of the in-app notification inbox. */
+@Immutable
 data class AppNotification(
     val id: String,
     val title: String,
@@ -163,6 +177,7 @@ data class AppNotification(
     val linkUrl: String?
 )
 
+@Immutable
 data class DownloadChunk(
     val chunkIndex: Int,
     val startMb: Int,
@@ -172,6 +187,7 @@ data class DownloadChunk(
     val speedMbps: Float
 )
 
+@Immutable
 data class DownloadTask(
     val id: String,
     val titleId: String,
@@ -186,6 +202,7 @@ data class DownloadTask(
     val failureReason: String? = null
 )
 
+@Immutable
 data class StreamSource(
     val id: String,
     val name: String,
@@ -199,6 +216,7 @@ data class StreamSource(
     val headers: Map<String, String> = emptyMap()
 )
 
+@Immutable
 data class CommentItem(
     val id: String,
     val author: String,
@@ -208,6 +226,7 @@ data class CommentItem(
     val likes: Int
 )
 
+@Immutable
 data class SmartStorageConfig(
     val wifiOnly: Boolean = true,
     val autoDeleteWatched: Boolean = false,
@@ -221,6 +240,7 @@ data class SmartStorageConfig(
         get() = mediaBufferMb + thumbCacheMb + feedCacheMb + dbCacheMb
 }
 
+@Immutable
 data class PlayerSession(
     val title: String,
     val subtitle: String,
@@ -246,6 +266,7 @@ data class PlayerSession(
 )
 
 /** One real, titled row of the home feed (e.g. "Trending Movies"). */
+@Immutable
 data class CatalogRail(
     val id: String,
     val title: String,
@@ -253,6 +274,7 @@ data class CatalogRail(
 )
 
 /** Real update state sourced from GitHub Releases. */
+@Immutable
 data class AppUpdateState(
     val currentVersion: String = "",
     val latestVersion: String? = null,

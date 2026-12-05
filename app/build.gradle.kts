@@ -188,6 +188,9 @@ dependencies {
   implementation(libs.androidx.media3.exoplayer.hls)
   implementation("com.google.android.gms:play-services-cast-framework:21.4.0")
   implementation("androidx.mediarouter:mediarouter:1.7.0")
+  // Installs the baseline profile shipped in the APK, so release builds start and scroll on the
+  // AOT-compiled paths instead of the interpreter (only Play installs it automatically).
+  implementation("androidx.profileinstaller:profileinstaller:1.4.0")
 
   constraints {
     // cast-framework 21.4.0 pins play-services-base 18.0.1 / basement 18.0.0. Those builds

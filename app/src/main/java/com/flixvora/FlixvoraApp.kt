@@ -8,7 +8,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -384,10 +383,10 @@ fun FlixvoraApp(
                     else -> {
                         AnimatedContent(
                             targetState = uiState.activeTab,
+                            // Fade only: the screen slot already plays bouncyEnter, and stacking a
+                            // second full-screen scale on top meant two layers per transition.
                             transitionSpec = {
-                                (fadeIn(tween(FlixMotion.fast)) +
-                                    scaleIn(initialScale = 0.96f, animationSpec = FlixMotion.bouncySnap)) togetherWith
-                                    fadeOut(tween(FlixMotion.instant))
+                                fadeIn(tween(FlixMotion.fast)) togetherWith fadeOut(tween(FlixMotion.instant))
                             },
                             label = "MainTabTransition"
                         ) { tab ->

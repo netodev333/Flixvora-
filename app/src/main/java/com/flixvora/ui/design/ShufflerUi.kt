@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,9 +57,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,7 +69,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -135,7 +132,10 @@ fun PillTabs(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .scale(activeScale)
+                    .graphicsLayer {
+                        scaleX = activeScale.value
+                        scaleY = activeScale.value
+                    }
                     .clip(RoundedCornerShape(FlixDimen.pill))
                     .background(
                         when {
@@ -367,13 +367,14 @@ fun PosterCard(
     onClick: () -> Unit,
 ) {
     val progress = item.continueProgress
+    val placeholder = remember(item.id) { posterBrush(item.id) }
     Column(modifier.width(width).bounceClickable(pressedScale = 0.95f, onClick = onClick)) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(FlixDimen.posterAspect)
                 .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                .background(posterBrush(item.id)),
+                .background(placeholder),
         ) {
             AsyncImage(
                 model = item.posterUrl,
@@ -424,13 +425,14 @@ fun LandscapeCard(
     width: Dp = FlixDimen.landscapeWidth,
     onClick: () -> Unit,
 ) {
+    val placeholder = remember(item.id) { posterBrush(item.id) }
     Column(modifier.width(width).bounceClickable(pressedScale = 0.96f, onClick = onClick)) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(FlixDimen.landscapeAspect)
                 .clip(RoundedCornerShape(FlixDimen.radiusMd))
-                .background(posterBrush(item.id)),
+                .background(placeholder),
         ) {
             AsyncImage(
                 model = item.backdropUrl.ifBlank { item.posterUrl },
@@ -513,6 +515,9 @@ fun HeroDeck(
         val density = LocalDensity.current
         val cardWidth = maxWidth * 0.60f
         val deckWidthPx = with(density) { cardWidth.toPx() }
+        val pullFraction = {
+            if (deckWidthPx > 0f) (dragX / deckWidthPx).coerceIn(-1f, 1f) else 0f
+        }
 
         suspend fun animateStep(delta: Int) {
             if (items.size < 2 || !busy.compareAndSet(false, true)) return
@@ -545,7 +550,6 @@ fun HeroDeck(
         val current = items[index % items.size]
         val left = items[(index - 1 + items.size) % items.size]
         val right = items[(index + 1) % items.size]
-        val pull = if (deckWidthPx > 0f) (dragX / deckWidthPx).coerceIn(-1f, 1f) else 0f
 
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
@@ -586,13 +590,21 @@ fun HeroDeck(
                 val sideHeight = cardHeight * 0.84f
 
                 // Side cards drift and grow with the pull, so the deck reads as one object.
+                // Everything that depends on dragX is read inside graphicsLayer, which invalidates
+                // the layer only: recomposing three cards (and their posters) every drag frame is
+                // what made the swipe stutter.
                 Box(
                     modifier = Modifier
-                        .offset(x = -(cardWidth * 0.56f) + cardWidth * 0.14f * pull)
                         .width(sideWidth)
                         .height(sideHeight)
-                        .scale(0.84f + 0.06f * pull.coerceAtLeast(0f))
-                        .rotate(-7f)
+                        .graphicsLayer {
+                            val p = pullFraction()
+                            translationX = -cardWidth.toPx() * 0.56f + cardWidth.toPx() * 0.14f * p
+                            val grow = 0.84f + 0.06f * p.coerceAtLeast(0f)
+                            scaleX = grow
+                            scaleY = grow
+                            rotationZ = -7f
+                        }
                         .clip(RoundedCornerShape(FlixDimen.radiusSm))
                         .bounceClickable(pressedScale = 0.9f) { step(-1) },
                 ) {
@@ -600,11 +612,16 @@ fun HeroDeck(
                 }
                 Box(
                     modifier = Modifier
-                        .offset(x = cardWidth * 0.56f + cardWidth * 0.14f * pull)
                         .width(sideWidth)
                         .height(sideHeight)
-                        .scale(0.84f - 0.06f * pull.coerceAtMost(0f))
-                        .rotate(7f)
+                        .graphicsLayer {
+                            val p = pullFraction()
+                            translationX = cardWidth.toPx() * 0.56f + cardWidth.toPx() * 0.14f * p
+                            val grow = 0.84f - 0.06f * p.coerceAtMost(0f)
+                            scaleX = grow
+                            scaleY = grow
+                            rotationZ = 7f
+                        }
                         .clip(RoundedCornerShape(FlixDimen.radiusSm))
                         .bounceClickable(pressedScale = 0.9f) { step(1) },
                 ) {
@@ -612,10 +629,12 @@ fun HeroDeck(
                 }
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(dragX.roundToInt(), 0) }
                         .width(cardWidth)
                         .height(cardHeight)
-                        .rotate(-pull * 6f)
+                        .graphicsLayer {
+                            translationX = dragX
+                            rotationZ = -pullFraction() * 6f
+                        }
                         .clip(RoundedCornerShape(FlixDimen.radiusMd))
                         .bounceClickable(pressedScale = 0.97f) { onDetails(current) },
                 ) {
@@ -701,7 +720,8 @@ fun HeroDeck(
 
 @Composable
 private fun DeckArt(item: MediaTitle, modifier: Modifier, showChips: Boolean = false) {
-    Box(modifier.background(posterBrush(item.id))) {
+    val placeholder = remember(item.id) { posterBrush(item.id) }
+    Box(modifier.background(placeholder)) {
         AsyncImage(
             model = item.posterUrl,
             contentDescription = item.title,
@@ -830,7 +850,12 @@ private fun NavIcon(entry: NavEntry, active: Boolean, onClick: () -> Unit) {
             entry.icon,
             contentDescription = entry.label,
             tint = if (active) accent.primary else FlixColor.textSecondary,
-            modifier = Modifier.size(22.dp).scale(scale),
+            modifier = Modifier
+                .size(22.dp)
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                },
         )
     }
 }

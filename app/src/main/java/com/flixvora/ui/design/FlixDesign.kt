@@ -96,9 +96,16 @@ object FlixMotion {
     const val shimmer = 1200
     const val heroAdvanceMs = 6000L
 
-    /** Press feedback and card settles: one visible overshoot, then rest. */
-    val bouncySpring = spring<Float>(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow)
+    /**
+     * Press feedback and card settles: one visible overshoot, then rest. Tuned to settle in about
+     * a third of a second — the earlier 0.42 damping wobbled for over a second, which read as lag
+     * rather than bounce.
+     */
+    val bouncySpring = spring<Float>(dampingRatio = 0.6f, stiffness = 700f)
 
     /** Same overshoot with a shorter tail, for small elements that must not wobble long. */
-    val bouncySnap = spring<Float>(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)
+    val bouncySnap = spring<Float>(dampingRatio = 0.72f, stiffness = 950f)
+
+    /** Screen entrance: barely an overshoot, done before the eye notices the transform. */
+    val screenEnter = spring<Float>(dampingRatio = 0.9f, stiffness = 900f)
 }

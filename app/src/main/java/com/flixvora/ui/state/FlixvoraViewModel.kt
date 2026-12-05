@@ -230,6 +230,20 @@ data class FlixvoraUiState(
      */
     val restrictedTitleIds: Set<String> = emptySet()
 ) {
+    /**
+     * Derived lists are cached for the lifetime of this state instance. Every `_uiState.update`
+     * builds a new instance, so the cache is invalidated exactly when the state changes — while
+     * recomposition, which reads these getters many times per frame, stops re-filtering and
+     * re-copying the whole catalogue. Without this, every scroll frame of a grid rebuilt the
+     * catalogue list and forced every visible card to recompose.
+     */
+    private val derived = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    private fun <T : Any> cached(key: String, compute: () -> T): T {
+        @Suppress("UNCHECKED_CAST")
+        return derived.getOrPut(key) { compute() } as T
+    }
+
     private fun titles(rows: List<MediaTitle>): List<MediaTitle> =
         ProfileVisibility.visible(
             rows = rows,
@@ -242,9 +256,8 @@ data class FlixvoraUiState(
         )
 
     val safeCatalog: List<MediaTitle>
-        get() {
-            val base = titles(liveCatalog)
-            return base.map { item ->
+        get() = cached("catalog") {
+            titles(liveCatalog).map { item ->
                 val progress = progressByTitle[item.id]
                 if (progress != null) {
                     item.copy(continueProgress = progress.percent, continueEpisode = progress.label)
@@ -259,28 +272,30 @@ data class FlixvoraUiState(
             if (items.isEmpty()) null else rail.copy(items = items)
         }
 
-    val safeRankItems: List<MediaTitle> get() = titles(rankItems)
+    val safeRankItems: List<MediaTitle> get() = cached("rank") { titles(rankItems) }
 
-    val safeBrowseItems: List<MediaTitle> get() = titles(browseItems)
+    val safeBrowseItems: List<MediaTitle> get() = cached("browse") { titles(browseItems) }
 
-    val safeCategoryItems: List<MediaTitle> get() = titles(categoryItems)
+    val safeCategoryItems: List<MediaTitle> get() = cached("category") { titles(categoryItems) }
 
-    val safeSearchResults: List<MediaTitle> get() = titles(searchResults)
+    val safeSearchResults: List<MediaTitle> get() = cached("search") { titles(searchResults) }
 
-    val safeDetailRecommendations: List<MediaTitle> get() = titles(detailRecommendations)
+    val safeDetailRecommendations: List<MediaTitle> get() = cached("detailRecs") { titles(detailRecommendations) }
 
-    val safeWatchlistItems: List<MediaTitle> get() = titles(watchlistItems)
+    val safeWatchlistItems: List<MediaTitle> get() = cached("watchlist") { titles(watchlistItems) }
 
     val safeDownloads: List<DownloadTask>
-        get() = ProfileVisibility.visible(
-            rows = downloads,
-            profile = activeProfile,
-            adultUnlocked = adultUnlocked,
-            restrictedIds = restrictedTitleIds,
-            idOf = { it.titleId.ifBlank { it.id } },
-            restrictedOf = { false },
-            ageRatingOf = { "" }
-        )
+        get() = cached("downloads") {
+            ProfileVisibility.visible(
+                rows = downloads,
+                profile = activeProfile,
+                adultUnlocked = adultUnlocked,
+                restrictedIds = restrictedTitleIds,
+                idOf = { it.titleId.ifBlank { it.id } },
+                restrictedOf = { false },
+                ageRatingOf = { "" }
+            )
+        }
 
     val displayComingSoon: List<ComingSoonRelease>
         get() = liveComingSoon
@@ -706,10 +721,13 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     private fun observeDownloads() {
         viewModelScope.launch {
+            // The service emits per chunk. Skipping snapshots that map to the same task list keeps
+            // a running download from rebuilding the whole UI state (and every derived list) many
+            // times a second, which showed up as scroll jank on Home.
             DownloadService.snapshots.collect { snapshot ->
-                _uiState.update {
-                    it.copy(downloads = snapshot.tasks.map { task -> mapDownload(task) })
-                }
+                val mapped = snapshot.tasks.map { task -> mapDownload(task) }
+                if (mapped == _uiState.value.downloads) return@collect
+                _uiState.update { it.copy(downloads = mapped) }
             }
         }
     }

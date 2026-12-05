@@ -409,8 +409,7 @@ private fun CategoryGrid(
             gridItems(items, key = { it.id }) { item ->
                 PosterCard(
                     item = item,
-                    // New pages slide into place instead of appearing in one frame.
-                    modifier = Modifier.fillMaxWidth().animateItem(),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = { onOpenDetail(item) },
                 )
             }
