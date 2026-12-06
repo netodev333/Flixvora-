@@ -41,7 +41,8 @@ data class AudioTrackMetadata(
 @Immutable
 data class CastMember(
     val name: String,
-    val role: String
+    val role: String,
+    val avatar: String = ""
 )
 
 @Immutable

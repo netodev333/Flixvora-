@@ -1307,13 +1307,19 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             // The detail payload usually carries no staff, which left the "Cast: …" row and its
             // sheet unreachable for every title; the cast endpoint is asked for explicitly.
             // AniFam ids resolve to an empty staff response, so only MovieBox ids are asked.
-            val staff = if (loaded.cast.isEmpty() && !loaded.id.startsWith("anifam_")) {
+            // The cast rail wants faces, and the detail payload carries names only, so the staff
+            // endpoint is asked whenever nothing on the cast has a portrait yet.
+            val staff = if (!loaded.id.startsWith("anifam_") &&
+                loaded.cast.none { it.avatar.isNotBlank() }
+            ) {
                 runCatching { repository.getStaffInfo(loaded.id) }.getOrDefault(emptyList())
             } else {
                 emptyList()
             }
             val updated = if (staff.isEmpty()) loaded
-            else loaded.copy(cast = staff.map { com.flixvora.data.CastMember(it.name, it.role) })
+            else loaded.copy(
+                cast = staff.map { com.flixvora.data.CastMember(it.name, it.role, it.avatar) }
+            )
             val recs = visibleForProfile(
                 runCatching { repository.getDetailRec(item.id) }.getOrDefault(emptyList())
                     .map { DataBridge.movieSubjectToMediaTitle(it) }

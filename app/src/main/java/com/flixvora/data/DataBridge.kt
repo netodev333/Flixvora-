@@ -140,7 +140,7 @@ object DataBridge {
             rank = null,
             introEndSeconds = 85,
             isRestricted = movie.isAdult,
-            cast = movie.cast.map { CastMember(it.name, it.role) },
+            cast = movie.cast.map { CastMember(it.name, it.role, it.avatar) },
             seasons = seasons,
             audioTracks = audioTracksOf(movie, category),
             releaseEpochMs = parseReleaseEpoch(movie.releaseDate)

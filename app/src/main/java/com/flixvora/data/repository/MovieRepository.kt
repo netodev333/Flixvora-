@@ -1,5 +1,6 @@
 package com.flixvora.data.repository
 
+import com.flixvora.core.ContentPolicy
 import com.flixvora.core.SportStreamCandidates
 import com.flixvora.data.local.FavoriteEntity
 import com.flixvora.data.local.HistoryEntity
@@ -94,11 +95,13 @@ class MovieRepository(
      * here, so a new call path cannot forget the check.
      */
     private fun List<MovieSubject>.filterAdultMovies(): List<MovieSubject> =
-        if (adultContentEnabled) this else this.filterNot { it.isAdult }
+        filterNot { ContentPolicy.isBlockedSubject(it.name, it.genres) }
+            .let { if (adultContentEnabled) it else it.filterNot { s -> s.isAdult } }
 
     private fun List<CategorySection>.filterAdultSections(): List<CategorySection> =
-        if (adultContentEnabled) this else this.mapNotNull { section ->
-            val kept = section.items.filterNot { it.isAdult }
+        filterNot { ContentPolicy.isBlockedRowTitle(it.title) }.mapNotNull { section ->
+            val kept = section.items.filterNot { s -> ContentPolicy.isBlockedSubject(s.name, s.genres) }
+                .filterNot { !adultContentEnabled && it.isAdult }
             if (kept.isEmpty()) null else section.copy(items = kept)
         }
 
@@ -1082,8 +1085,11 @@ class MovieRepository(
     suspend fun getTabOperatingSubjects(tabId: Int, page: Int = 1): List<MovieSubject> =
         safeExt {
             it.getTabOperating(tabId, page, 30).data?.items
+                ?.filterNot { module -> ContentPolicy.isBlockedRowTitle(module.title) }
                 ?.flatMap { module ->
-                    module.subjects + (module.customData?.items ?: emptyList()).mapNotNull { c -> c.subject }
+                    module.subjects + (module.customData?.items ?: emptyList())
+                        .filterNot { c -> ContentPolicy.isBlockedLink(c.deepLink) }
+                        .mapNotNull { c -> c.subject }
                 }
                 ?.filterAdultMovies()
         } ?: emptyList()
@@ -1098,9 +1104,12 @@ class MovieRepository(
     suspend fun getTabOperatingModules(tabId: Int, page: Int = 1): List<CategorySection> {
         val typed = safeExt {
             it.getTabOperating(tabId, page, 30).data?.items
+                ?.filterNot { module -> ContentPolicy.isBlockedRowTitle(module.title) }
                 ?.mapNotNull { module ->
                     val items = module.subjects +
-                        (module.customData?.items ?: emptyList()).mapNotNull { c -> c.subject }
+                        (module.customData?.items ?: emptyList())
+                            .filterNot { c -> ContentPolicy.isBlockedLink(c.deepLink) }
+                            .mapNotNull { c -> c.subject }
                     val filtered = items.distinctBy { s -> s.id }.filterAdultMovies()
                     if (filtered.isEmpty()) null
                     else CategorySection(

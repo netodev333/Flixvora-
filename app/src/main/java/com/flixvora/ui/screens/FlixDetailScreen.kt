@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -420,6 +422,16 @@ fun FlixDetailScreen(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clickable {
+                            showCastSheet = true
+                            onOpenStaff(title.id)
+                        },
+                    )
+                    // Faces for this title only: whoever the payload lists for this film, anime or
+                    // series, and nobody else.
+                    Spacer(Modifier.height(FlixDimen.s3))
+                    FlixCastRail(
+                        members = title.cast,
+                        onMemberClick = {
                             showCastSheet = true
                             onOpenStaff(title.id)
                         },
@@ -1094,3 +1106,58 @@ internal fun formatDownloadSize(bytes: Long): String {
  * that happens to share a number in another season.
  */
 private fun EpisodeItem.key(): String = "$number|$title"
+
+/** Portrait rail under the synopsis: one small round photo per cast member of this title. */
+@Composable
+private fun FlixCastRail(
+    members: List<com.flixvora.data.CastMember>,
+    onMemberClick: () -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = FlixDimen.screenPadding),
+        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s3),
+    ) {
+        items(members, key = { it.name + it.role }) { member ->
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .width(72.dp)
+                    .clip(RoundedCornerShape(FlixDimen.radiusMd))
+                    .clickable(onClick = onMemberClick),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(FlixColor.card),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (member.avatar.isNotBlank()) {
+                        AsyncImage(
+                            model = member.avatar,
+                            contentDescription = member.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Text(
+                            text = member.name.trim().take(1).uppercase(),
+                            color = FlixColor.textSecondary,
+                            fontSize = FlixType.titleSm,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(FlixDimen.s1))
+                Text(
+                    text = member.name,
+                    color = FlixColor.textSecondary,
+                    fontSize = FlixType.caption,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
