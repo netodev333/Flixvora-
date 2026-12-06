@@ -1,23 +1,11 @@
 package com.flixvora.ui
 
 import androidx.compose.foundation.background
-
 import androidx.compose.foundation.layout.Box
-
-
-
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-
-
-
 import androidx.compose.ui.Modifier
-
 import androidx.compose.ui.test.junit4.createComposeRule
-
-
-
 import androidx.compose.ui.test.onRoot
 import com.flixvora.data.AppNotification
 import com.flixvora.data.DownloadChunk
@@ -28,9 +16,6 @@ import com.flixvora.data.MediaTitle
 import com.flixvora.data.model.Promotion
 import com.flixvora.data.model.RankingCategory
 import com.flixvora.data.model.VipStatus
-
-
-
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.screens.FlixBrowseScreen
 import com.flixvora.ui.screens.FlixOffersScreen

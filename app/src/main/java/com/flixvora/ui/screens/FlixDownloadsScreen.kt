@@ -65,7 +65,6 @@ import coil.compose.AsyncImage
 import com.flixvora.data.DownloadStatus
 import com.flixvora.data.DownloadTask
 import com.flixvora.ui.design.FlixColor
-import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.bounceClickable
 import com.flixvora.ui.design.FlixDimen
@@ -139,11 +138,9 @@ fun FlixDownloadsScreen(
         )
     }
 
-    val bottomSpace = LocalBottomBarSpace.current
-
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(FlixColor.bg),
-        contentPadding = PaddingValues(bottom = bottomSpace + FlixDimen.s6),
+        contentPadding = PaddingValues(bottom = 96.dp),
     ) {
         item("title") {
             Row(

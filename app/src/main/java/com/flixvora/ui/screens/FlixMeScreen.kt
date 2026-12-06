@@ -57,7 +57,6 @@ import com.flixvora.core.ByteSize
 import com.flixvora.data.ProfileType
 import com.flixvora.ui.components.FlixUpdateCard
 import com.flixvora.ui.design.FlixColor
-import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.bounceClickable
 import com.flixvora.ui.design.FlixDimen
@@ -100,11 +99,9 @@ fun FlixMeScreen(
     val member = vip?.isMember == true
     var showVipDetail by remember { mutableStateOf(false) }
 
-    val bottomSpace = LocalBottomBarSpace.current
-
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(FlixColor.bg),
-        contentPadding = PaddingValues(bottom = bottomSpace + FlixDimen.s6),
+        contentPadding = PaddingValues(bottom = 96.dp),
     ) {
         item("profile") {
             Row(
