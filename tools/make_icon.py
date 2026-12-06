@@ -133,7 +133,7 @@ def build():
     legacy_round = full.copy()
     legacy_round.putalpha(circle_mask(S))
 
-    fg = mark(S, pad_ratio=0.10)
+    fg = mark(S, pad_ratio=0.03)
 
     densities = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
     for dpi, px in densities.items():
