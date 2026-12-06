@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SportsSoccer
@@ -57,6 +56,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
@@ -77,6 +77,9 @@ import com.flixvora.ui.design.HeroDeck
 import com.flixvora.ui.design.LandscapeCard
 import com.flixvora.ui.design.PillTabs
 import com.flixvora.ui.design.PosterCard
+import com.flixvora.ui.design.LocalBottomBarSpace
+import com.flixvora.ui.design.LocalFlixHaze
+import com.flixvora.ui.design.flixBlurSource
 import com.flixvora.ui.design.SectionHeader
 import androidx.compose.material.icons.filled.PlayArrow
 import com.flixvora.ui.state.FlixvoraUiState
@@ -88,10 +91,13 @@ import com.flixvora.core.ContinueWatchingOrder
 
 private val HOME_CATEGORIES = listOf("Trending", "Movies", "Anime", "Web Series")
 
+/** Height the feed reserves at the top so its first item clears the bar that floats over it. */
+private val HomeTopBarSpace = 64.dp
+
 @Composable
-private fun FlixOfflineBanner() {
+private fun FlixOfflineBanner(modifier: Modifier = Modifier) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 4.dp)
             .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm))
@@ -122,8 +128,6 @@ fun FlixHomeScreen(
     onOpenDetail: (MediaTitle) -> Unit,
     onOpenSearch: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
-    unreadCount: Int = 0,
-    onOpenInbox: () -> Unit = {},
     onOpenBrowse: (Int, String) -> Unit = { _, _ -> },
     onRetryCategory: () -> Unit = {},
     onLoadMoreCategory: () -> Unit = {},
@@ -157,20 +161,18 @@ fun FlixHomeScreen(
             .map { entry -> entry.key to catalog.filter { entry.key in it.genres }.take(20) }
     }
 
-    Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
-        FlixTopBar(
-            categories = HOME_CATEGORIES,
-            selectedCategory = uiState.selectedCategory,
-            onSelectCategory = onSelectCategory,
-            onOpenSearch = onOpenSearch,
-            onOpenProfile = onOpenProfile,
-            profileInitial = uiState.activeProfile.label.take(1),
-            unreadCount = unreadCount,
-            onOpenInbox = onOpenInbox,
-        )
+    val haze = LocalFlixHaze.current
+    val bottomSpace = LocalBottomBarSpace.current
 
+    Box(Modifier.fillMaxSize().background(FlixColor.bg)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(FlixColor.bg)
+                .then(if (haze != null) Modifier.flixBlurSource(haze) else Modifier),
+        ) {
         // Cached rails keep rendering offline, so without a marker the feed looks live.
-        if (!uiState.networkOnline) FlixOfflineBanner()
+        if (!uiState.networkOnline) FlixOfflineBanner(Modifier.padding(top = HomeTopBarSpace))
 
         when {
             uiState.isLoading && catalog.isEmpty() -> {
@@ -211,6 +213,8 @@ fun FlixHomeScreen(
             // instead of a single horizontal row of the first page.
             uiState.searchQuery.isBlank() && uiState.selectedCategory != "Trending" -> {
                 CategoryGrid(
+                    topPadding = HomeTopBarSpace,
+                    bottomPadding = bottomSpace,
                     category = uiState.selectedCategory,
                     items = uiState.safeCategoryItems,
                     isLoading = uiState.categoryLoading,
@@ -226,7 +230,10 @@ fun FlixHomeScreen(
 
             else -> {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 96.dp),
+                    contentPadding = PaddingValues(
+                        top = HomeTopBarSpace,
+                        bottom = bottomSpace + 96.dp,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
                     item("hero") {
@@ -311,6 +318,15 @@ fun FlixHomeScreen(
                 }
             }
         }
+        }
+
+        FlixTopBar(
+            categories = HOME_CATEGORIES,
+            selectedCategory = uiState.selectedCategory,
+            onSelectCategory = onSelectCategory,
+            onOpenSearch = onOpenSearch,
+            onOpenProfile = onOpenProfile,
+        )
     }
 }
 
@@ -323,6 +339,8 @@ fun FlixHomeScreen(
  */
 @Composable
 private fun CategoryGrid(
+    topPadding: Dp,
+    bottomPadding: Dp,
     category: String,
     items: List<MediaTitle>,
     isLoading: Boolean,
@@ -378,8 +396,8 @@ private fun CategoryGrid(
             contentPadding = PaddingValues(
                 start = FlixDimen.screenPadding,
                 end = FlixDimen.screenPadding,
-                top = FlixDimen.s2,
-                bottom = 96.dp,
+                top = topPadding + FlixDimen.s2,
+                bottom = bottomPadding + 96.dp,
             ),
             horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
             verticalArrangement = Arrangement.spacedBy(FlixDimen.s3),
@@ -453,22 +471,17 @@ private fun FlixTopBar(
     onSelectCategory: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenProfile: () -> Unit,
-    profileInitial: String,
-    unreadCount: Int = 0,
-    onOpenInbox: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-            .glassPanel(shape = RoundedCornerShape(FlixDimen.pill))
-            .padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(38.dp)
+                .size(42.dp)
                 .glassAccent(accent.primary, shape = CircleShape)
                 .clickable(onClick = onOpenProfile),
             contentAlignment = Alignment.Center,
@@ -481,37 +494,12 @@ private fun FlixTopBar(
             selected = categories.indexOf(selectedCategory).coerceAtLeast(0),
             onSelect = { onSelectCategory(categories[it]) },
             modifier = Modifier.weight(1f),
+            frosted = true,
         )
-        Spacer(Modifier.width(6.dp))
-        Box(contentAlignment = Alignment.TopEnd) {
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .glassControl(shape = CircleShape)
-                    .clickable(onClick = onOpenInbox),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Filled.Notifications,
-                    contentDescription = "Notifications",
-                    tint = FlixColor.textSecondary,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-            if (unreadCount > 0) {
-                Box(
-                    Modifier
-                        .padding(top = 1.dp, end = 1.dp)
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(accent.primary),
-                )
-            }
-        }
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(8.dp))
         Box(
             Modifier
-                .size(38.dp)
+                .size(42.dp)
                 .glassControl(shape = CircleShape)
                 .clickable(onClick = onOpenSearch),
             contentAlignment = Alignment.Center,

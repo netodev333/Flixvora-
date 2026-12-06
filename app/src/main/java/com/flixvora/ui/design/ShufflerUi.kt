@@ -117,11 +117,17 @@ fun PillTabs(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     accentSelected: Boolean = false,
+    frosted: Boolean = false,
 ) {
     val accent = LocalAccentTheme.current
+    val haze = LocalFlixHaze.current
+    val pill = RoundedCornerShape(FlixDimen.pill)
     Row(
         modifier = modifier
-            .glassControl(shape = RoundedCornerShape(FlixDimen.pill))
+            .then(
+                if (frosted && haze != null) Modifier.flixFrosted(haze, pill)
+                else Modifier.glassControl(shape = pill)
+            )
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -804,6 +810,7 @@ fun ShufflerNavBar(
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalAccentTheme.current
+    val haze = LocalFlixHaze.current
     // Odd counts (three tabs) split as 1 + 2 so the raised button stays near the middle.
     val left = entries.take((entries.size + 1) / 2)
     val right = entries.drop((entries.size + 1) / 2)
@@ -812,7 +819,13 @@ fun ShufflerNavBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp)
-            .glassPanel(shape = RoundedCornerShape(FlixDimen.pill), elevation = 10)
+            .then(
+                if (haze != null) {
+                    Modifier.flixFrosted(haze, RoundedCornerShape(FlixDimen.pill))
+                } else {
+                    Modifier.glassPanel(shape = RoundedCornerShape(FlixDimen.pill), elevation = 10)
+                }
+            )
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,

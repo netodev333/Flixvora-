@@ -11,6 +11,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -37,6 +41,9 @@ import com.flixvora.data.*
 import com.flixvora.ui.components.*
 import com.flixvora.ui.design.CentreEntry
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.LocalBottomBarSpace
+import com.flixvora.ui.design.LocalFlixHaze
+import com.flixvora.ui.design.rememberFlixHazeState
 import com.flixvora.ui.design.glassPanel
 import com.flixvora.ui.design.CentreSheet
 import com.flixvora.ui.design.FlixMotion
@@ -122,6 +129,15 @@ fun FlixvoraApp(
 
     FlixvoraTheme(accentTheme = uiState.accentTheme) {
         val accent = LocalAccentTheme.current
+        // The catalogue tabs let their feed run under the bars; every other screen keeps the bars
+        // solid and reserves their space, because nothing scrolls behind them there.
+        val haze = rememberFlixHazeState()
+        val barsFloat = overlay == AppOverlay.NONE &&
+            uiState.selectedDetail == null &&
+            uiState.browseTabId == null &&
+            uiState.activePlayerSession == null
+        var bottomBarSpace by remember { mutableStateOf(0.dp) }
+        val density = LocalDensity.current.density
 
         Scaffold(
             containerColor = accent.canvas,
@@ -140,7 +156,9 @@ fun FlixvoraApp(
             },
             bottomBar = {
                 if (uiState.selectedDetail == null && uiState.activePlayerSession == null) {
-                    Column {
+                    Column(
+                        Modifier.onSizeChanged { bottomBarSpace = (it.height / density).dp }
+                    ) {
                         uiState.miniPlayerSession?.let { mini ->
                             PersistentMiniPlayerBar(
                                 session = mini,
@@ -183,11 +201,20 @@ fun FlixvoraApp(
                 uiState.browseTabId != null -> "browse:${uiState.browseTabId}"
                 else -> "tab:${uiState.activeTab.name}"
             }
+            CompositionLocalProvider(
+                LocalFlixHaze provides if (barsFloat) haze else null,
+                LocalBottomBarSpace provides if (barsFloat) bottomBarSpace else 0.dp,
+            ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(accent.canvas)
-                    .padding(innerPadding)
+                    .padding(
+                        top = innerPadding.calculateTopPadding(),
+                        start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
+                        end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
+                        bottom = if (barsFloat) 0.dp else innerPadding.calculateBottomPadding(),
+                    )
                     .bouncyEnter(screenKey)
             ) {
                 when {
@@ -406,11 +433,6 @@ fun FlixvoraApp(
                                     onOpenDetail = { viewModel.openDetail(it) },
                                     onOpenSearch = { overlay = AppOverlay.SEARCH },
                                     onOpenProfile = { viewModel.selectTab(MainNavTab.ME) },
-                                    unreadCount = uiState.unreadCount,
-                                    onOpenInbox = {
-                                        overlay = AppOverlay.INBOX
-                                        viewModel.loadInbox(force = true)
-                                    },
                                     onOpenBrowse = { tabId, label -> viewModel.openBrowse(tabId, label) },
                                     onRetryCategory = { viewModel.retryCategory() },
                                     onLoadMoreCategory = { viewModel.loadMoreCategory() }
@@ -526,6 +548,7 @@ fun FlixvoraApp(
                 onStopCast = { viewModel.stopCasting() }
             )
         }
+            }
 
         // Multi-Source Backup Stream Resolver Modal
         if (uiState.showStreamResolver) {

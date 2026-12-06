@@ -63,6 +63,9 @@ import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.design.GhostPill
 import com.flixvora.ui.design.TileCard
+import com.flixvora.ui.design.LocalBottomBarSpace
+import com.flixvora.ui.design.LocalFlixHaze
+import com.flixvora.ui.design.flixBlurSource
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.FlixvoraAccentTheme
 import com.flixvora.ui.theme.LocalAccentTheme
@@ -99,9 +102,15 @@ fun FlixMeScreen(
     val member = vip?.isMember == true
     var showVipDetail by remember { mutableStateOf(false) }
 
+    // The nav bar floats over this tab, so the list is the layer it blurs and pads past it.
+    val haze = LocalFlixHaze.current
+    val bottomSpace = LocalBottomBarSpace.current
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(FlixColor.bg),
-        contentPadding = PaddingValues(bottom = 96.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(FlixColor.bg)
+            .then(if (haze != null) Modifier.flixBlurSource(haze) else Modifier),
+        contentPadding = PaddingValues(bottom = bottomSpace + 96.dp),
     ) {
         item("profile") {
             Row(

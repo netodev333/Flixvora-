@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -16,7 +17,24 @@ import com.flixvora.data.MediaTitle
 import com.flixvora.data.model.Promotion
 import com.flixvora.data.model.RankingCategory
 import com.flixvora.data.model.VipStatus
+
+
+
+
+
+
+
+
+
+
+
+
+
+import dev.chrisbanes.haze.HazeState
+
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.LocalFlixHaze
+
 import com.flixvora.ui.screens.FlixBrowseScreen
 import com.flixvora.ui.screens.FlixOffersScreen
 import com.flixvora.ui.screens.FlixRankScreen
@@ -61,15 +79,17 @@ class ScreenGalleryTest {
 
   @Test
   fun home() = capture("01-home") {
-    FlixHomeScreen(
-      uiState = state(),
-      onRefresh = {},
-      onSearchChange = {},
-      onSelectCategory = {},
-      onPlayTitle = {},
-      onOpenDetail = {},
-      unreadCount = 3,
-    )
+    val haze = HazeState()
+    CompositionLocalProvider(LocalFlixHaze provides haze) {
+      FlixHomeScreen(
+        uiState = state(),
+        onRefresh = {},
+        onSearchChange = {},
+        onSelectCategory = {},
+        onPlayTitle = {},
+        onOpenDetail = {},
+      )
+    }
   }
 
   @Test
