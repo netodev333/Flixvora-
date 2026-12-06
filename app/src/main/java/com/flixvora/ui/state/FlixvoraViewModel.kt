@@ -453,7 +453,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     // AniFam has one catalogue; its rows already come from
                     // getAnimeRails(), so asking every MovieBox tab would add
                     // the same sections four times.
-                    val tabIds = if (repository.isAniFam) emptyList() else listOf(2, 5, 8, 18, 13, 28, 23, 3, 4)
+                    // Movies, series, anime, Asian dramas, Nollywood. Short dramas, kids, education and
+                    // music tabs are out of scope for this app.
+                    val tabIds = if (repository.isAniFam) emptyList() else listOf(2, 5, 8, 18, 28)
                     // Nine signed tab calls at once used to trip upstream throttling and made the
                     // whole payload wait for the slowest one. Four in flight keeps the home screen
                     // filling in progressively instead.
@@ -503,7 +505,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     fun addRail(id: String, title: String, incoming: List<MediaTitle>) {
                         // Last gate before the grid: no people rails, and no portrait-only cards.
                         if (ContentPolicy.isBlockedRowTitle(title)) return
-                        val items = ContentPolicy.dropPeople(incoming) { t ->
+                        val scoped = incoming.filterNot { ContentPolicy.isOutOfScope(it.title, it.genres) }
+                        val items = ContentPolicy.dropPeople(scoped) { t ->
                             ContentPolicy.PersonShape(
                                 name = t.title,
                                 genres = t.genres,

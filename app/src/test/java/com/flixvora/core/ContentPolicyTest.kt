@@ -42,6 +42,30 @@ class ContentPolicyTest {
     }
 
     @Test
+    fun shortDramaAndKidsRowsAreDropped() {
+        assertTrue(ContentPolicy.isBlockedRowTitle("\uD83D\uDD25Hot Short TV"))
+        assertTrue(ContentPolicy.isBlockedRowTitle("Short dramas"))
+        assertTrue(ContentPolicy.isBlockedRowTitle("Preschool Songs & Early Learning"))
+        assertTrue(ContentPolicy.isBlockedRowTitle("Hindi, English and Numbers"))
+        assertTrue(ContentPolicy.isBlockedRowTitle("Nursery Rhymes"))
+        assertTrue(ContentPolicy.isBlockedRowTitle("Kids Cartoons"))
+        assertFalse(ContentPolicy.isBlockedRowTitle("Top Anime"))
+        assertFalse(ContentPolicy.isBlockedRowTitle("Bollywood"))
+    }
+
+    @Test
+    fun kidsSongsAndShortsAreOutOfScope() {
+        assertTrue(ContentPolicy.isOutOfScope("Wheels on the Bus", listOf("Nursery Rhymes")))
+        assertTrue(ContentPolicy.isOutOfScope("Five Little Ducks", listOf("Cartoon")))
+        assertTrue(ContentPolicy.isOutOfScope("Hot Short TV: My Boss", emptyList()))
+        assertFalse(ContentPolicy.isOutOfScope("Frozen", listOf("Animation", "Family")))
+        assertFalse(ContentPolicy.isOutOfScope("Interstellar", listOf("Sci-Fi", "Drama")))
+        assertFalse(ContentPolicy.isOutOfScope("Jujutsu Kaisen", listOf("Anime", "Action")))
+        assertTrue(ContentPolicy.isOutOfScope("Baby Shark", emptyList(), subjectType = 5))
+        assertFalse(ContentPolicy.isOutOfScope("Dune", listOf("Sci-Fi"), subjectType = 1))
+    }
+
+    @Test
     fun promoAndLiveRowTypesAreDropped() {
         assertTrue(ContentPolicy.isBlockedRowType("SPORT_LIVE"))
         assertTrue(ContentPolicy.isBlockedRowType("SINGLE_IMAGE"))

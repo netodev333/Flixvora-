@@ -2,7 +2,7 @@
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 import os
 
-S = 2048
+S = 3072
 OUT = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "res")
 EMERALD = (56, 224, 123)
 MINT = (38, 214, 197)
@@ -53,16 +53,20 @@ def mark(size, color_fill=True, pad_ratio=0.0):
     inset = size * (0.16 + pad_ratio)
     frame = [inset, inset, size - inset, size - inset]
     radius = size * 0.15
-    stroke = max(2, int(size * 0.035))
+    stroke = max(2, int(size * 0.040))
 
     # soft emerald halo behind the mark
     halo = rounded_polygon(size, [(size * 0.5, size * 0.3), (size * 0.5, size * 0.7), (size * 0.74, size * 0.5)], size * 0.06)
     halo_img = Image.new("RGBA", (size, size), EMERALD + (0,))
-    halo_img.putalpha(halo.point(lambda v: int(v * 0.30)))
-    layer = Image.alpha_composite(layer, halo_img.filter(ImageFilter.GaussianBlur(size * 0.05)))
+    halo_img.putalpha(halo.point(lambda v: int(v * 0.34)))
+    layer = Image.alpha_composite(layer, halo_img.filter(ImageFilter.GaussianBlur(size * 0.035)))
 
     d = ImageDraw.Draw(layer)
-    d.rounded_rectangle(frame, radius=radius, outline=(236, 255, 245, 240), width=stroke)
+    # dark rim first, so the white frame keeps a hard edge over the glow
+    d.rounded_rectangle([frame[0] - stroke * 0.5, frame[1] - stroke * 0.5,
+                         frame[2] + stroke * 0.5, frame[3] + stroke * 0.5],
+                        radius=radius + stroke * 0.5, outline=(2, 12, 8, 210), width=max(2, int(stroke * 0.55)))
+    d.rounded_rectangle(frame, radius=radius, outline=(246, 255, 250, 255), width=stroke)
 
     # three sprocket notches down the left rail, one pair on the right: a film strip
     hole_w, hole_h = size * 0.030, size * 0.052
@@ -78,8 +82,8 @@ def mark(size, color_fill=True, pad_ratio=0.0):
 
     tri = [(0.43, 0.34), (0.43, 0.66), (0.70, 0.50)]
     pts = [(size * x, size * y) for x, y in tri]
-    tri_mask = rounded_polygon(size, pts, size * 0.016)
-    fill = gradient(size, EMERALD, MINT)
+    tri_mask = rounded_polygon(size, pts, size * 0.012)
+    fill = gradient(size, (43, 233, 127), (23, 224, 206))
     tri_img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     tri_img.paste(fill, (0, 0), tri_mask)
     layer = Image.alpha_composite(layer, tri_img)
@@ -135,19 +139,27 @@ def build():
 
     fg = mark(S, pad_ratio=0.03)
 
+    def render(image, px):
+        small = image.resize((px, px), Image.LANCZOS)
+        # A light unsharp pass keeps the frame edge and the play mark crisp at launcher sizes.
+        rgb = small.convert("RGB").filter(ImageFilter.UnsharpMask(radius=0.7, percent=55, threshold=1))
+        out = rgb.convert("RGBA")
+        out.putalpha(small.getchannel("A"))
+        return out
+
     densities = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
     for dpi, px in densities.items():
         folder = os.path.join(OUT, f"mipmap-{dpi}")
         os.makedirs(folder, exist_ok=True)
-        legacy.resize((px, px), Image.LANCZOS).save(os.path.join(folder, "ic_launcher.png"))
-        legacy_round.resize((px, px), Image.LANCZOS).save(os.path.join(folder, "ic_launcher_round.png"))
+        render(legacy, px).save(os.path.join(folder, "ic_launcher.png"))
+        render(legacy_round, px).save(os.path.join(folder, "ic_launcher_round.png"))
         fg_px = int(px * 108 / 48)
-        fg.resize((fg_px, fg_px), Image.LANCZOS).save(os.path.join(folder, "ic_launcher_fg.png"))
+        render(fg, fg_px).save(os.path.join(folder, "ic_launcher_fg.png"))
 
     nodpi = os.path.join(OUT, "drawable-nodpi")
     os.makedirs(nodpi, exist_ok=True)
-    fg.resize((512, 512), Image.LANCZOS).save(os.path.join(nodpi, "ic_launcher_fg.png"))
-    full.resize((512, 512), Image.LANCZOS).save(os.path.join(os.path.dirname(__file__), "..", "..", "demo", "chk-icon.png"))
+    render(fg, 512).save(os.path.join(nodpi, "ic_launcher_fg.png"))
+    render(full, 512).save(os.path.join(os.path.dirname(__file__), "..", "..", "demo", "chk-icon.png"))
     print("icon written")
 
 

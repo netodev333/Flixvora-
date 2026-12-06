@@ -40,6 +40,19 @@ class FeedPolicyFixtureTest {
     }
 
     @Test
+    fun noShortDramaOrKidsRailSurvives() {
+        val kept = payload.data!!.items
+            .filterNot { ContentPolicy.isBlockedRowTitle(it.title) || ContentPolicy.isBlockedRowType(it.type) }
+            .map { it.title.lowercase() }
+        assertFalse(kept.any { it.contains("short") })
+        assertFalse(kept.any { it.contains("preschool") })
+        assertFalse(kept.any { it.contains("nursery") })
+        assertFalse(kept.any { it.contains("numbers") })
+        assertFalse(kept.any { it.contains("cricket") })
+        assertFalse(kept.any { it.contains("stars") })
+    }
+
+    @Test
     fun staffPortraitsAndCommunityClipsNeverBecomeCards() {
         val cards = payload.data!!.items.flatMap { row ->
             (row.customData?.items ?: emptyList()).mapNotNull { item ->

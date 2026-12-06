@@ -348,3 +348,20 @@ Never filter on the `Sport` genre: real titles such as sports dramas and anime c
 ## Upstream probing note
 
 `api6.aoneroom.com` answers `403 {"reason":"FORBIDDEN","message":"Service not available in current region"}` from non-IN egress, so a sandbox cannot fetch live payloads even with a valid `x-tr-signature`. Shape questions must be answered from `app/src/test/resources/fixtures/` instead.
+
+### Scope narrowed to films, anime and series (v15.4)
+
+Out of scope, blocked in `ContentPolicy` and never rendered: celebrity/people rails, cricket and
+sports clips, promo/live rows, micro-dramas ("Hot Short TV", any rail whose name contains *short*),
+kids songs and nursery rhymes, and western cartoons.
+
+- `subjectType == 5` is the catalogue's kids song/cartoon type and is dropped outright.
+- `isKidsGenres` drops the genres only kids clips carry (nursery rhymes, song, cartoon, preschool,
+  education, learning). `isCartoon` drops the `Animation` genre, but only for the MovieBox catalogue:
+  anime is tagged `Anime`, so `AniFam` keeps its animated titles.
+- `isBlockedRowTitle` also rejects any rail with the word *short* or a kids word in its name.
+- Home tab ids are `2, 5, 8, 18, 28` only; 13 (short dramas), 23 (kids), 3 (education) and 4 (music)
+  are never fetched.
+- `filterAdultSections` drops rails that fall below two cards, so a row emptied by these rules
+  disappears instead of showing a single orphan card.
+- Search runs through `filterAdultMovies`, so nothing blocked above can be found by searching.

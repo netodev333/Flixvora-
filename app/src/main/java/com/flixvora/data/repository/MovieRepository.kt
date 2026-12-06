@@ -95,16 +95,18 @@ class MovieRepository(
      * here, so a new call path cannot forget the check.
      */
     private fun List<MovieSubject>.filterAdultMovies(): List<MovieSubject> =
-        filterNot { ContentPolicy.isSportsText(it.name) }
+        filterNot { ContentPolicy.isOutOfScope(it.name, it.genres, it.subjectType) }
+            .filterNot { !isAniFam && ContentPolicy.isCartoon(it.genres) }
             .let { if (adultContentEnabled) it else it.filterNot { s -> s.isAdult } }
 
     private fun List<CategorySection>.filterAdultSections(): List<CategorySection> =
         filterNot { ContentPolicy.isBlockedRowTitle(it.title) }.mapNotNull { section ->
             val kept = section.items
-                .filterNot { ContentPolicy.isSportsText(it.name) }
+                .filterNot { ContentPolicy.isOutOfScope(it.name, it.genres, it.subjectType) }
+                .filterNot { !isAniFam && ContentPolicy.isCartoon(it.genres) }
                 .filterNot { !adultContentEnabled && it.isAdult }
                 .filterPeople()
-            if (kept.isEmpty()) null else section.copy(items = kept)
+            if (kept.size < 2) null else section.copy(items = kept)
         }
 
     /** Drops portrait-only records (people) from a list that mixes them with titles. */
@@ -381,7 +383,7 @@ class MovieRepository(
     suspend fun getAniFamByType(type: String, page: Int = 1): List<MovieSubject> =
         withContext(Dispatchers.IO) {
             runCatching { aniFamApi.browse(type = type, sort = "popular", page = page) }
-                .getOrNull()?.data?.map { it.toMovieSubject() }.orEmpty()
+                .getOrNull()?.data?.map { it.toMovieSubject() }.orEmpty().filterAdultMovies()
         }
 
     suspend fun getTrending(page: Int = 1, pageSize: Int = 20): List<MovieSubject> = withContext(Dispatchers.IO) {

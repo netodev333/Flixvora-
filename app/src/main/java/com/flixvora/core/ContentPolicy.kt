@@ -18,6 +18,21 @@ object ContentPolicy {
             "kabb?a?d{1,2}i|fifa|wwe|wrestling|olympic|olympics|sports?)\\b"
     )
 
+    /** Micro-drama rails: vertical shorts, not films or series. */
+    private val shortDramaWords = Regex(
+        "(?i)(short\\s*tv|short\\s*dramas?|shortdrama|mini\\s*dramas?|micro\\s*dramas?|hot\\s*short|" +
+            "vertical\\s*drama|short\\s*series|shorts)\\b"
+    )
+
+    /** Any rail whose name mentions shorts is a micro-drama rail. */
+    private val shortRowWords = Regex("(?i)\\bshorts?\\b")
+
+    /** Genres that only kids songs and preschool clips carry. */
+    private val kidsGenres = setOf(
+        "nursery rhymes", "nursery rhyme", "rhymes", "rhyme", "song", "songs", "music video",
+        "cartoon", "cartoons", "preschool", "kids", "kids song", "education", "learning"
+    )
+
     private val personLinks = listOf("/movie/staff", "/staff/", "type=/staff")
     private val communityLinks = listOf("/post/", "/community/", "detailvideo")
 
@@ -42,8 +57,45 @@ object ContentPolicy {
 
     fun isSportsText(text: String): Boolean = sportsWords.containsMatchIn(text)
 
+    fun isShortDramaText(text: String): Boolean = shortDramaWords.containsMatchIn(text)
+
+    /** Western cartoons are tagged "Animation"; anime carries its own "Anime" tag. */
+    fun isCartoon(genres: List<String>): Boolean =
+        genres.any { it.trim().lowercase() == "animation" }
+
+    fun isKidsGenres(genres: List<String>): Boolean =
+        genres.any { it.trim().lowercase() in kidsGenres }
+
+    /** Anything that is not a film, an anime or a web series. */
+    fun isOutOfScope(
+        name: String,
+        genres: List<String> = emptyList(),
+        subjectType: Int = 1
+    ): Boolean = subjectType == 5 || isSportsText(name) || isShortDramaText(name) || isKidsGenres(genres)
+
     /** Whole rows that must never become a rail. */
-    fun isBlockedRowTitle(title: String): Boolean = isPeopleRow(title) || isSportsText(title)
+    fun isBlockedRowTitle(title: String): Boolean =
+        isPeopleRow(title) || isSportsText(title) || isShortDramaText(title) ||
+            shortRowWords.containsMatchIn(title) || isKidsRow(title)
+
+    /** Rails of preschool songs, nursery rhymes and cartoon collections. */
+    fun isKidsRow(title: String): Boolean {
+        val text = title.trim().lowercase()
+        if (text.isEmpty()) return false
+        return text.contains("preschool") ||
+            text.contains("nursery") ||
+            text.contains("rhyme") ||
+            text.contains("songs") ||
+            text.contains("cartoon") ||
+            text.contains("kids") ||
+            text.contains("learning") ||
+            text.contains("education") ||
+            text.contains("numbers") ||
+            text.contains("math") ||
+            text.contains("alphabets") ||
+            text.contains("lullab") ||
+            text.contains("poems")
+    }
 
     fun isBlockedRowType(type: String): Boolean {
         val value = type.trim().uppercase()

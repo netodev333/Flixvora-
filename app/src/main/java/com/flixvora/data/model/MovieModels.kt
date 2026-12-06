@@ -92,7 +92,9 @@ data class MovieSubject(
     val averageHue: String? = null,
     val backdrop: String? = null,
     val releaseDate: String? = null,
-    val isAdult: Boolean = false
+    val isAdult: Boolean = false,
+    /** 1 = film, 2 = series, 5 = kids song/cartoon clip. */
+    val subjectType: Int = 1
 )
 
 @JsonClass(generateAdapter = true)
@@ -566,7 +568,8 @@ class MovieSubjectAdapter {
                 restrictKid = (item["restrictKid"] ?: map["restrictKid"])?.toString()?.toIntOrNull(),
                 explicitFlag = (item["isAdult"] ?: map["isAdult"])?.toString()?.toBoolean() == true,
                 title = name
-            )
+            ),
+            subjectType = subjectType
         )
     }
 
@@ -576,6 +579,7 @@ class MovieSubjectAdapter {
             "id" to subject.id,
             "name" to subject.name,
             "poster" to subject.poster,
+            "subjectType" to subject.subjectType,
             "description" to subject.description,
             "rating" to subject.rating,
             "year" to subject.year,

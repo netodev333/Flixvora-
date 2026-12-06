@@ -1,9 +1,9 @@
 {
-  "versionName": "15.3",
-  "versionCode": 102,
+  "versionName": "15.4",
+  "versionCode": 103,
   "forceUpdate": false,
-  "changelog": "Brand new launcher icon. Celebrity and people rows, cricket/sports clips and promo rows are now stripped at every layer (feed rows, deep links, card metadata) so Trending and every tab only list films, anime and series. Title pages show that title cast photos under the synopsis.",
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.3/Flixvora.apk",
-  "sha256": "ba844cbd1cb59c145fcc0e6dc15f5013573252b31970b9a33f5342698439d1cf",
-  "sizeBytes": 7230580
+  "changelog": "Short dramas (Hot Short TV), kids songs, nursery rhymes and cartoons are gone: shorts/kids rails, tab ids, subject type 5 and kids genres are all blocked, and search runs through the same policy. Only films, anime and web series remain. Launcher icon redrawn sharper, with a hard-edged frame and crisp play mark.",
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.4/Flixvora.apk",
+  "sha256": "f8d1a0d2807dbbb0530c8176488296da1a8d6d4ed0de20d7205e9348cce15fec",
+  "sizeBytes": 7253728
 }
