@@ -1,9 +1,9 @@
 {
-  "versionName": "14.0",
-  "versionCode": 89,
+  "versionName": "15.0",
+  "versionCode": 99,
   "forceUpdate": false,
-  "changelog": "v14.0: the Shuffler mobile UI now covers every screen. Settings has a profile header and a two-column tile grid that jumps to a section. Home leads with the deck hero and a For you mosaic. Live TV, Sports, Leagues, Rankings, Rewards and Offers use the same screen bar, filter pills, section headers and info chips, and the Shorts toggle moved into the top bar so it no longer covers search.",
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v14.0/Flixvora.apk",
-  "sha256": "293f8b3ecd9b2974d6b19b20c98f5bfa885363702370cebab1e02fe6c713afd6",
-  "sizeBytes": 7209471
+  "changelog": "Hero deck on Movies, Anime and Web Series; swipe the deck; Top 10 rail; genre filters; updates install without downloading again.",
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.0/Flixvora.apk",
+  "sha256": "1ba9f0785e49aaf11f3dd8bc0f3f01098fb18731b0c5db2bb4063c3e1893b2cf",
+  "sizeBytes": 7194628
 }

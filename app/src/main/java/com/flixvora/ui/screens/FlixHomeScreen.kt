@@ -152,6 +152,10 @@ fun FlixHomeScreen(
     val trending = remember(catalog) {
         catalog.sortedByDescending { it.rank ?: Int.MAX_VALUE }.take(20)
     }
+    // Rank 1 first; titles the catalogue never ranked stay out of the table.
+    val topTen = remember(catalog) {
+        catalog.filter { it.rank != null }.sortedBy { it.rank }.take(10)
+    }
     val newReleases = remember(catalog) {
         catalog.sortedByDescending { it.year }.take(20)
     }
@@ -311,7 +315,7 @@ fun FlixHomeScreen(
                                     vertical = FlixDimen.s2,
                                 ),
                             )
-                            TopTenRow(items = trending.take(10), onItem = onOpenDetail)
+                            TopTenRow(items = topTen, onItem = onOpenDetail)
                         }
                         items(genreRows, key = { "genre-${it.first}" }) { row ->
                             FlixMediaRow(
