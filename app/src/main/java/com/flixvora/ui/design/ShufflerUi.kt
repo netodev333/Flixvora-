@@ -41,7 +41,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
@@ -295,13 +294,6 @@ fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
             fontWeight = FontWeight.Medium,
             maxLines = 1,
         )
-        Spacer(Modifier.width(4.dp))
-        Icon(
-            Icons.Filled.KeyboardArrowDown,
-            contentDescription = null,
-            tint = if (selected) accent.primary else FlixColor.textTertiary,
-            modifier = Modifier.size(14.dp),
-        )
     }
 }
 
@@ -371,13 +363,17 @@ private fun PlayOverlay(modifier: Modifier = Modifier) {
 fun PosterCard(
     item: MediaTitle,
     modifier: Modifier = Modifier,
-    width: Dp = FlixDimen.posterWidth,
+    /** Null lets the caller size the card, e.g. a weighted tile in a fixed row. */
+    width: Dp? = FlixDimen.posterWidth,
     badge: String? = null,
     onClick: () -> Unit,
 ) {
     val progress = item.continueProgress
     val placeholder = remember(item.id) { posterBrush(item.id) }
-    Column(modifier.width(width).bounceClickable(pressedScale = 0.95f, onClick = onClick)) {
+    Column(
+        (if (width != null) modifier.width(width) else modifier)
+            .bounceClickable(pressedScale = 0.95f, onClick = onClick)
+    ) {
         Box(
             Modifier
                 .fillMaxWidth()

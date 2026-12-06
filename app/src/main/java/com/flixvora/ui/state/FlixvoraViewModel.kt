@@ -197,6 +197,11 @@ data class FlixvoraUiState(
     val categoryHasMore: Boolean = false,
     val categoryPage: Int = 1,
     val categoryError: String? = null,
+    /** Extra pages behind the Trending feed, so it scrolls forever like the category tabs. */
+    val homeMoreItems: List<MediaTitle> = emptyList(),
+    val homeMoreLoading: Boolean = false,
+    val homeMoreHasMore: Boolean = false,
+    val homeMorePage: Int = 1,
     val vipStatus: com.flixvora.data.model.VipStatus? = null,
     val vipLoading: Boolean = false,
     val promotions: List<com.flixvora.data.model.Promotion> = emptyList(),
@@ -621,6 +626,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                             liveCatalog = if (catalog.isNotEmpty()) catalog else current.liveCatalog,
                             rails = payload.rails,
                             liveComingSoon = comingSoon,
+                            homeMoreItems = emptyList(),
+                            homeMorePage = 1,
+                            homeMoreLoading = false,
+                            homeMoreHasMore = catalog.isNotEmpty(),
                             isLoading = false,
                             loadError = if (catalog.isEmpty()) {
                                 UpstreamErrorPolicy.classify(
@@ -1027,6 +1036,58 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                         categoryPage = page,
                         categoryLoadingMore = false,
                         categoryHasMore = outcome.added > 0
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Next page of the Trending feed. Each step walks on to the next catalogue tab, so the tail
+     * stays mixed instead of turning into a second Movies list, and titles already on screen are
+     * dropped rather than shown twice.
+     */
+    fun loadMoreHome() {
+        val state = _uiState.value
+        if (state.homeMoreLoading || !state.homeMoreHasMore) return
+        _uiState.update { it.copy(homeMoreLoading = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val tabs = if (repository.isAniFam) intArrayOf(1) else intArrayOf(2, 5, 8)
+            var page = state.homeMorePage
+            var merged: com.flixvora.core.CategoryPaging.Merged? = null
+            var pagesTried = 0
+            while (pagesTried < MAX_PAGES_PER_SCROLL) {
+                pagesTried++
+                page += 1
+                val step = page - 2
+                val subjects = runCatching {
+                    repository.getCategoryList(
+                        tabs[step % tabs.size],
+                        step / tabs.size + 2,
+                        CATEGORY_PAGE_SIZE,
+                    )
+                }.getOrDefault(emptyList())
+                if (subjects.isEmpty()) {
+                    merged = com.flixvora.core.CategoryPaging.Merged(_uiState.value.homeMoreItems, 0)
+                    break
+                }
+                val mapped = subjects.map { DataBridge.movieSubjectToMediaTitle(it) }.distinctBy { it.id }
+                rememberRestricted(mapped)
+                val known = (_uiState.value.liveCatalog.map { it.id } + _uiState.value.homeMoreItems.map { it.id })
+                    .toHashSet()
+                val fresh = visibleForProfile(mapped.filterNot { it.id in known })
+                val attempt = com.flixvora.core.CategoryPaging.merge(_uiState.value.homeMoreItems, fresh)
+                merged = attempt
+                if (attempt.added > 0) break
+            }
+            val outcome = merged ?: return@launch
+            withContext(Dispatchers.Main) {
+                _uiState.update { current ->
+                    current.copy(
+                        homeMoreItems = outcome.items,
+                        homeMorePage = page,
+                        homeMoreLoading = false,
+                        homeMoreHasMore = outcome.added > 0,
                     )
                 }
             }

@@ -112,6 +112,34 @@ fun FlixMediaRow(
     }
 }
 
+/**
+ * Three posters on one line. The Trending feed is a single vertical list, so its paged tail fills
+ * fixed rows instead of nesting a grid inside it.
+ */
+@Composable
+fun FlixPosterTriplet(
+    items: List<MediaTitle>,
+    onItem: (MediaTitle) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s1),
+        horizontalArrangement = Arrangement.spacedBy(FlixDimen.cardGap),
+    ) {
+        items.forEach { item ->
+            PosterCard(
+                item = item,
+                modifier = Modifier.weight(1f),
+                width = null,
+                onClick = { onItem(item) },
+            )
+        }
+        repeat(3 - items.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
 @Composable
 fun FlixFilterChips(
     options: List<String>,

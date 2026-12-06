@@ -435,7 +435,8 @@ fun FlixvoraApp(
                                     onOpenProfile = { viewModel.selectTab(MainNavTab.ME) },
                                     onOpenBrowse = { tabId, label -> viewModel.openBrowse(tabId, label) },
                                     onRetryCategory = { viewModel.retryCategory() },
-                                    onLoadMoreCategory = { viewModel.loadMoreCategory() }
+                                    onLoadMoreCategory = { viewModel.loadMoreCategory() },
+                                    onLoadMoreHome = { viewModel.loadMoreHome() }
                                 )
 
                                 MainNavTab.DOWNLOADS -> FlixDownloadsScreen(

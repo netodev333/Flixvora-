@@ -72,6 +72,7 @@ import com.flixvora.ui.design.glassPanel
 import com.flixvora.ui.design.FlixFilterChips
 import com.flixvora.ui.design.FlixHeroCarousel
 import com.flixvora.ui.design.FlixMediaRow
+import com.flixvora.ui.design.FlixPosterTriplet
 import com.flixvora.ui.design.FlixRowLayout
 import com.flixvora.ui.design.FlixSkeletonRow
 import com.flixvora.ui.design.FlixStateMessage
@@ -88,7 +89,6 @@ import com.flixvora.ui.design.TopTenRow
 import androidx.compose.material.icons.filled.PlayArrow
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
-import com.flixvora.core.TextPlural
 import com.flixvora.R
 import com.flixvora.core.CategoryFilter
 import com.flixvora.core.CategoryGridFilter
@@ -136,6 +136,7 @@ fun FlixHomeScreen(
     onOpenBrowse: (Int, String) -> Unit = { _, _ -> },
     onRetryCategory: () -> Unit = {},
     onLoadMoreCategory: () -> Unit = {},
+    onLoadMoreHome: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val catalog = if (uiState.searchQuery.isNotBlank()) uiState.safeSearchResults else uiState.safeCatalog
@@ -326,16 +327,37 @@ fun FlixHomeScreen(
                         }
                     }
 
-                    item("footer") {
-                        Box(
-                            Modifier.fillMaxWidth().padding(FlixDimen.s6),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = TextPlural.count(catalog.size, "title") + " in catalogue",
-                                color = FlixColor.textTertiary,
-                                fontSize = FlixType.caption,
+                    if (uiState.searchQuery.isBlank()) {
+                        item("more_title") {
+                            SectionHeader(
+                                title = "More to explore",
+                                icon = Icons.Filled.AutoAwesome,
+                                modifier = Modifier.padding(
+                                    horizontal = FlixDimen.screenPadding,
+                                    vertical = FlixDimen.s2,
+                                ),
                             )
+                        }
+                        items(uiState.homeMoreItems.chunked(3), key = { "more-${it.first().id}" }) { chunk ->
+                            FlixPosterTriplet(items = chunk, onItem = onOpenDetail)
+                        }
+                        // Composed only once the feed reaches its end, which is the moment to page.
+                        item("more_sentinel") {
+                            LaunchedEffect(uiState.homeMoreItems.size, uiState.homeMoreHasMore) {
+                                if (uiState.homeMoreHasMore) onLoadMoreHome()
+                            }
+                            if (uiState.homeMoreHasMore || uiState.homeMoreLoading) {
+                                Box(
+                                    Modifier.fillMaxWidth().padding(FlixDimen.s5),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = accent.primary,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -377,7 +399,6 @@ private fun CategoryGrid(
     onOpenDetail: (MediaTitle) -> Unit,
     onPlay: (MediaTitle) -> Unit,
 ) {
-    val accent = LocalAccentTheme.current
     // Keyed by chip: a new category starts at the top instead of inheriting the previous scroll,
     // which also stopped the next page loading the moment the chip was tapped.
     val gridState = remember(category) { LazyGridState() }
@@ -390,6 +411,20 @@ private fun CategoryGrid(
     var filter by remember(category) { mutableStateOf(CategoryGridFilter.ALL) }
     val filterOptions = remember(visibleItems) { CategoryGridFilter.options(visibleItems) }
     val shownItems = remember(visibleItems, filter) { CategoryGridFilter.apply(visibleItems, filter) }
+
+    // The rails the Trending feed carries, built from this chip's own titles. A short category
+    // would only repeat the same handful of posters, so the rails stay off until there is enough.
+    val showsRails = visibleItems.size >= 6
+    val ranked = remember(visibleItems) {
+        visibleItems.filter { it.rank != null }.sortedBy { it.rank }.take(10)
+    }
+    val newReleases = remember(visibleItems) { visibleItems.sortedByDescending { it.year }.take(10) }
+    val genreRows = remember(visibleItems) {
+        filterOptions.drop(1).take(3).map { genre ->
+            genre to visibleItems.filter { genre in it.genres }.take(10)
+        }.filter { it.second.size >= 3 }
+    }
+
     val nearEnd by remember(visibleItems.size, hasMore) {
         derivedStateOf {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -444,24 +479,30 @@ private fun CategoryGrid(
                 )
             }
 
-            item(span = { GridItemSpan(3) }, key = "category_header") {
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = FlixDimen.s2),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = category,
-                        color = FlixColor.textPrimary,
-                        fontSize = FlixType.titleMd,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
+            if (showsRails && ranked.size >= 3) {
+                item(span = { GridItemSpan(3) }, key = "category_top_ten") {
+                    SectionHeader(
+                        title = "Top 10 this week",
+                        icon = Icons.Filled.Leaderboard,
+                        modifier = Modifier.padding(vertical = FlixDimen.s2),
                     )
-                    Text(
-                        text = if (hasMore) "Loading more…" else "${shownItems.size} titles",
-                        color = FlixColor.textTertiary,
-                        fontSize = FlixType.caption,
-                        fontWeight = FontWeight.Medium,
+                    TopTenRow(items = ranked, onItem = onOpenDetail)
+                }
+            }
+
+            if (showsRails) {
+                item(span = { GridItemSpan(3) }, key = "category_new") {
+                    FlixMediaRow(
+                        title = "New releases",
+                        items = newReleases,
+                        badgeFor = { item ->
+                            if (item.year >= java.time.LocalDate.now().year - 1) "NEW" else null
+                        },
+                        onItem = onOpenDetail,
                     )
+                }
+                gridItems(genreRows, key = { "category-genre-${it.first}" }, span = { GridItemSpan(3) }) { row ->
+                    FlixMediaRow(title = row.first, items = row.second, onItem = onOpenDetail)
                 }
             }
 
@@ -471,7 +512,7 @@ private fun CategoryGrid(
                         options = filterOptions,
                         selected = filter,
                         onSelect = { filter = it },
-                        modifier = Modifier.padding(bottom = FlixDimen.s1),
+                        modifier = Modifier.padding(top = FlixDimen.s3, bottom = FlixDimen.s1),
                     )
                 }
             }
@@ -479,8 +520,7 @@ private fun CategoryGrid(
             if (shownItems.isEmpty()) {
                 item(span = { GridItemSpan(3) }, key = "category_filter_empty") {
                     Text(
-                        text = if (visibleItems.isEmpty() && isLoading) "Loading $category…"
-                        else "Nothing in $category matches \"$filter\" yet",
+                        text = "Nothing in $category matches \"$filter\" yet",
                         color = FlixColor.textTertiary,
                         fontSize = FlixType.bodySm,
                         modifier = Modifier.padding(vertical = FlixDimen.s4),
@@ -497,21 +537,16 @@ private fun CategoryGrid(
             }
 
             item(span = { GridItemSpan(3) }, key = "category_footer") {
-                Box(
-                    Modifier.fillMaxWidth().padding(FlixDimen.s5),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        isLoadingMore -> CircularProgressIndicator(
-                            color = accent.primary,
+                // The grid never announces itself: it just keeps adding posters while scrolling.
+                if (isLoadingMore) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(FlixDimen.s5),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            color = LocalAccentTheme.current.primary,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(22.dp),
-                        )
-
-                        !hasMore -> Text(
-                            text = TextPlural.count(shownItems.size, "title") + " in $category",
-                            color = FlixColor.textTertiary,
-                            fontSize = FlixType.caption,
                         )
                     }
                 }

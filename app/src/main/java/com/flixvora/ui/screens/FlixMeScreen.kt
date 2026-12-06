@@ -487,7 +487,7 @@ fun FlixMeScreen(
                     Spacer(Modifier.height(FlixDimen.s2))
                 }
                 Text(
-                    "Flixvora ${uiState.update.currentVersion} · Shuffler UI",
+                    "Flixvora ${uiState.update.currentVersion}",
                     color = accent.primary.copy(alpha = 0.85f),
                     fontSize = FlixType.micro,
                     fontWeight = FontWeight.SemiBold,

@@ -1,9 +1,9 @@
 {
-  "versionName": "15.0",
-  "versionCode": 99,
+  "versionName": "15.1",
+  "versionCode": 100,
   "forceUpdate": false,
-  "changelog": "Hero deck on Movies, Anime and Web Series; swipe the deck; Top 10 rail; genre filters; updates install without downloading again.",
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.0/Flixvora.apk",
-  "sha256": "1ba9f0785e49aaf11f3dd8bc0f3f01098fb18731b0c5db2bb4063c3e1893b2cf",
+  "changelog": "Movies, Anime and Web Series tabs now open with the same rails as Trending (Top 10, New releases, genres), then scroll forever. Trending pages too. Removed the loading/count lines and the chip arrows.",
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.1/Flixvora.apk",
+  "sha256": "b63db27ed7059eb826b9127167f415a9fcc072f3d7d84e02afba7a1691297961",
   "sizeBytes": 7194628
 }
