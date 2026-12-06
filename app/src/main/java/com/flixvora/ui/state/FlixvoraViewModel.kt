@@ -47,6 +47,7 @@ import com.flixvora.data.CommentItem
 import com.flixvora.data.ComingSoonRelease
 import com.flixvora.data.Countries
 import com.flixvora.playback.BackgroundAudio
+import com.flixvora.core.ContentPolicy
 import com.flixvora.data.DataBridge
 import com.flixvora.data.DiagnosticRow
 import com.flixvora.data.EpgSlot
@@ -499,7 +500,20 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     val rails = mutableListOf<CatalogRail>()
                     val seenRailKeys = mutableSetOf<String>()
 
-                    fun addRail(id: String, title: String, items: List<MediaTitle>) {
+                    fun addRail(id: String, title: String, incoming: List<MediaTitle>) {
+                        // Last gate before the grid: no people rails, and no portrait-only cards.
+                        if (ContentPolicy.isBlockedRowTitle(title)) return
+                        val items = ContentPolicy.dropPeople(incoming) { t ->
+                            ContentPolicy.PersonShape(
+                                name = t.title,
+                                genres = t.genres,
+                                year = t.year.takeIf { it > 0 }?.toString(),
+                                rating = t.rating.takeIf { it != "-" && it.isNotBlank() },
+                                description = t.synopsis.takeIf { it != "No synopsis available." }.orEmpty(),
+                                seasons = t.seasons.size,
+                                duration = t.duration.takeIf { it != "-" && it.isNotBlank() }
+                            )
+                        }
                         if (items.isEmpty()) return
                         // An explicit id that repeats is a real duplicate; a title-only rail that
                         // repeats is a different section and must not be dropped.

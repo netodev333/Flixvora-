@@ -1,9 +1,9 @@
 {
-  "versionName": "15.2",
-  "versionCode": 101,
+  "versionName": "15.3",
+  "versionCode": 102,
   "forceUpdate": false,
-  "changelog": "New permanent signing key, so updates install from now on (uninstall the old copy once). Celebrity rows and cricket/sports clips are gone from every tab, and a title page now shows the cast photos for that title under the synopsis.",
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.2/Flixvora.apk",
-  "sha256": "6830b5b08ebe7209500eb3ccf70492e0198d1a610709db652009e0b5aac6da11",
-  "sizeBytes": 7215108
+  "changelog": "Brand new launcher icon. Celebrity and people rows, cricket/sports clips and promo rows are now stripped at every layer (feed rows, deep links, card metadata) so Trending and every tab only list films, anime and series. Title pages show that title cast photos under the synopsis.",
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.3/Flixvora.apk",
+  "sha256": "660684936c722c93ee846c8585cc8c8911280e89163e7b9c112c40a62cffb4b6",
+  "sizeBytes": 7225752
 }

@@ -3012,6 +3012,8 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
             // "Star"/"Short"/"Offer" also removed real content rails such as
             // "Late-night Shorts" or "Star Wars Collection".
             if (titleStr.trim().lowercase() in promoRowTitles ||
+                com.flixvora.core.ContentPolicy.isBlockedRowTitle(titleStr) ||
+                com.flixvora.core.ContentPolicy.isBlockedRowType(rowType) ||
                 rowType.contains("FILTER", ignoreCase = true) ||
                 rowType.contains("SINGLE_IMAGE", ignoreCase = true) ||
                 rowType.contains("ACTOR", ignoreCase = true) ||
@@ -3079,6 +3081,10 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
             }
 
             for (i in inner) {
+                // Portrait rows and community clips arrive as CUSTOM items whose deep link points at
+                // `/movie/staff` or `/post/…`; they are not titles and never become a card.
+                if (com.flixvora.core.ContentPolicy.isBlockedLink((i["deepLink"] ?: "").toString())) continue
+
                 val subject = i["subject"] as? Map<String, Any?>
 
                 if (subject != null) {
@@ -3161,6 +3167,9 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
             "Unknown"
 
         ).toString()
+
+        // A card with no name is a person record or a clip, never a title.
+        if (title.isBlank() || title.equals("Unknown", ignoreCase = true)) return null
 
         if (title.contains("Diwali Dhamaka", ignoreCase = true) ||
             title.contains("Special Offer", ignoreCase = true) ||

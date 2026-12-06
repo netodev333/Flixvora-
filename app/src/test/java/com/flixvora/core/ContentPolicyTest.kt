@@ -1,5 +1,6 @@
 package com.flixvora.core
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,6 +13,7 @@ class ContentPolicyTest {
         assertTrue(ContentPolicy.isPeopleRow("Popular Celebrities"))
         assertTrue(ContentPolicy.isPeopleRow("Cast & Crew"))
         assertTrue(ContentPolicy.isPeopleRow("Top Actors"))
+        assertTrue(ContentPolicy.isPeopleRow("People you follow"))
     }
 
     @Test
@@ -25,19 +27,29 @@ class ContentPolicyTest {
     @Test
     fun sportsRowsAndTitlesAreDropped() {
         assertTrue(ContentPolicy.isBlockedRowTitle("Cricket Viral Shorts"))
-        assertTrue(ContentPolicy.isBlockedSubject("2nd inning highlights | Pakistan vs Australia"))
-        assertTrue(ContentPolicy.isBlockedSubject("IPL 2026 Final"))
-        assertTrue(ContentPolicy.isBlockedSubject("Match 3 Odi Series 2026"))
-        assertTrue(ContentPolicy.isBlockedSubject("Random Title", listOf("Sports")))
-        assertTrue(ContentPolicy.isBlockedSubject("Random Title", listOf("Cricket")))
+        assertTrue(ContentPolicy.isSportsText("2nd inning highlights | Pakistan vs Australia"))
+        assertTrue(ContentPolicy.isSportsText("IPL 2026 Final"))
+        assertTrue(ContentPolicy.isSportsText("Match 3 ODI Series 2026"))
+        assertTrue(ContentPolicy.isSportsText("Kabbadi Semi Final"))
     }
 
     @Test
     fun realTitlesSurviveTheSportsCheck() {
-        assertFalse(ContentPolicy.isBlockedSubject("Nosferatu"))
-        assertFalse(ContentPolicy.isBlockedSubject("Kramer vs. Kramer"))
-        assertFalse(ContentPolicy.isBlockedSubject("The Match"))
-        assertFalse(ContentPolicy.isBlockedSubject("Black Clover", listOf("Anime", "Action")))
+        assertFalse(ContentPolicy.isSportsText("Nosferatu"))
+        assertFalse(ContentPolicy.isSportsText("Kramer vs. Kramer"))
+        assertFalse(ContentPolicy.isSportsText("The Match"))
+        assertFalse(ContentPolicy.isSportsText("Black Clover"))
+    }
+
+    @Test
+    fun promoAndLiveRowTypesAreDropped() {
+        assertTrue(ContentPolicy.isBlockedRowType("SPORT_LIVE"))
+        assertTrue(ContentPolicy.isBlockedRowType("SINGLE_IMAGE"))
+        assertTrue(ContentPolicy.isBlockedRowType("FILTER"))
+        assertTrue(ContentPolicy.isBlockedRowType("BANNER"))
+        assertFalse(ContentPolicy.isBlockedRowType("SUBJECTS_MOVIE"))
+        assertFalse(ContentPolicy.isBlockedRowType("CUSTOM"))
+        assertFalse(ContentPolicy.isBlockedRowType("RANKING_LIST_MULTI_TAB"))
     }
 
     @Test
@@ -47,5 +59,30 @@ class ContentPolicyTest {
         assertFalse(ContentPolicy.isBlockedLink("oneroom://com.community.oneroom?type=/movie/detail&id=123"))
         assertFalse(ContentPolicy.isBlockedLink(null))
         assertFalse(ContentPolicy.isBlockedLink(""))
+    }
+
+    @Test
+    fun portraitOnlyRecordsArePeople() {
+        // What a staff item looks like after parsing: name + portrait, no metadata at all.
+        assertTrue(ContentPolicy.isPersonLike("Shah Rukh Khan", emptyList(), null, null, ""))
+        assertTrue(ContentPolicy.isPersonLike("2nd inning highlights", emptyList(), null, null, ""))
+        // A real title always carries something.
+        assertFalse(ContentPolicy.isPersonLike("Nosferatu", listOf("Horror"), null, null, ""))
+        assertFalse(ContentPolicy.isPersonLike("Nosferatu", emptyList(), "2024", null, ""))
+        assertFalse(ContentPolicy.isPersonLike("Nosferatu", emptyList(), null, "7.4", ""))
+        assertFalse(ContentPolicy.isPersonLike("Nosferatu", emptyList(), null, null, "A gothic tale."))
+        assertFalse(ContentPolicy.isPersonLike("Some Show", emptyList(), null, null, "", seasons = 2))
+    }
+
+    @Test
+    fun dropPeopleKeepsTitlesAndRemovesPortraits() {
+        val items = listOf(
+            ContentPolicy.PersonShape("Shah Rukh Khan"),
+            ContentPolicy.PersonShape("Deepika Padukone"),
+            ContentPolicy.PersonShape("Nosferatu", listOf("Horror"), "2024", "7.4", "A gothic tale."),
+            ContentPolicy.PersonShape("Dune: Part Two", listOf("Sci-Fi"), "2024", "8.6", "")
+        )
+        val kept = ContentPolicy.dropPeople(items) { it }
+        assertEquals(listOf("Nosferatu", "Dune: Part Two"), kept.map { it.name })
     }
 }

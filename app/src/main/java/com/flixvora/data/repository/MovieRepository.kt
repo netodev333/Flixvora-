@@ -95,14 +95,29 @@ class MovieRepository(
      * here, so a new call path cannot forget the check.
      */
     private fun List<MovieSubject>.filterAdultMovies(): List<MovieSubject> =
-        filterNot { ContentPolicy.isBlockedSubject(it.name, it.genres) }
+        filterNot { ContentPolicy.isSportsText(it.name) }
             .let { if (adultContentEnabled) it else it.filterNot { s -> s.isAdult } }
 
     private fun List<CategorySection>.filterAdultSections(): List<CategorySection> =
         filterNot { ContentPolicy.isBlockedRowTitle(it.title) }.mapNotNull { section ->
-            val kept = section.items.filterNot { s -> ContentPolicy.isBlockedSubject(s.name, s.genres) }
+            val kept = section.items
+                .filterNot { ContentPolicy.isSportsText(it.name) }
                 .filterNot { !adultContentEnabled && it.isAdult }
             if (kept.isEmpty()) null else section.copy(items = kept)
+        }
+
+    /** Drops portrait-only records (people) from a list that mixes them with titles. */
+    private fun List<MovieSubject>.filterPeople(): List<MovieSubject> =
+        ContentPolicy.dropPeople(this) { subject ->
+            ContentPolicy.PersonShape(
+                name = subject.name,
+                genres = subject.genres,
+                year = subject.year,
+                rating = subject.rating,
+                description = subject.description,
+                seasons = subject.seasonList.size,
+                duration = subject.duration
+            )
         }
 
     private val detailCache = ConcurrentHashMap<String, MovieSubject>()
@@ -380,9 +395,9 @@ class MovieRepository(
                     memoryTrendingCache.addAll(list)
                     if (page == 1) saveMoviesToDisk("trending_anifam", list)
                 }
-                (if (list.isNotEmpty()) list else cached).filterAdultMovies()
+                (if (list.isNotEmpty()) list else cached).filterAdultMovies().filterPeople()
             } catch (e: Exception) {
-                cached.ifEmpty { memoryTrendingCache.toList() }.filterAdultMovies()
+                cached.ifEmpty { memoryTrendingCache.toList() }.filterAdultMovies().filterPeople()
             }
         } else {
             try {
@@ -396,12 +411,12 @@ class MovieRepository(
                         memoryTrendingCache.addAll(list)
                         saveMoviesToDisk("trending_moviebox", list)
                     }
-                    list.filterAdultMovies()
+                    list.filterAdultMovies().filterPeople()
                 } else {
-                    cached.ifEmpty { memoryTrendingCache.toList() }.filterAdultMovies()
+                    cached.ifEmpty { memoryTrendingCache.toList() }.filterAdultMovies().filterPeople()
                 }
             } catch (e: Exception) {
-                cached.ifEmpty { memoryTrendingCache.toList() }.filterAdultMovies()
+                cached.ifEmpty { memoryTrendingCache.toList() }.filterAdultMovies().filterPeople()
             }
         }
     }
@@ -1085,7 +1100,10 @@ class MovieRepository(
     suspend fun getTabOperatingSubjects(tabId: Int, page: Int = 1): List<MovieSubject> =
         safeExt {
             it.getTabOperating(tabId, page, 30).data?.items
-                ?.filterNot { module -> ContentPolicy.isBlockedRowTitle(module.title) }
+                ?.filterNot { module ->
+                    ContentPolicy.isBlockedRowTitle(module.title) ||
+                        ContentPolicy.isBlockedRowType(module.type)
+                }
                 ?.flatMap { module ->
                     module.subjects + (module.customData?.items ?: emptyList())
                         .filterNot { c -> ContentPolicy.isBlockedLink(c.deepLink) }
@@ -1104,12 +1122,26 @@ class MovieRepository(
     suspend fun getTabOperatingModules(tabId: Int, page: Int = 1): List<CategorySection> {
         val typed = safeExt {
             it.getTabOperating(tabId, page, 30).data?.items
-                ?.filterNot { module -> ContentPolicy.isBlockedRowTitle(module.title) }
+                ?.filterNot { module ->
+                    ContentPolicy.isBlockedRowTitle(module.title) ||
+                        ContentPolicy.isBlockedRowType(module.type)
+                }
                 ?.mapNotNull { module ->
                     val items = module.subjects +
                         (module.customData?.items ?: emptyList())
                             .filterNot { c -> ContentPolicy.isBlockedLink(c.deepLink) }
                             .mapNotNull { c -> c.subject }
+                            .filterNot { s ->
+                                ContentPolicy.isPersonLike(
+                                    name = s.name,
+                                    genres = s.genres,
+                                    year = s.year,
+                                    rating = s.rating,
+                                    description = s.description,
+                                    seasons = s.seasonList.size,
+                                    duration = s.duration
+                                )
+                            }
                     val filtered = items.distinctBy { s -> s.id }.filterAdultMovies()
                     if (filtered.isEmpty()) null
                     else CategorySection(

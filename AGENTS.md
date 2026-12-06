@@ -326,3 +326,25 @@ Android runtime work still uses `adb` from `/workspace/android-sdk/platform-tool
 
 Working agreement (tone, deliverable scope, security/fiction boundaries): see the
 "Working agreement" section of `/workspace/project/AGENTS.md`.
+
+## Content scope guard (v15.2 → v15.3)
+
+`core/ContentPolicy.kt` is the single source of truth for what may reach a rail. Upstream tab payloads mix four row kinds: real titles (`SUBJECTS_MOVIE`, `RANKING_LIST_*`), portrait rows of actors (`CUSTOM` + `/movie/staff` deep links), community clips (`/post/detailVideo`, e.g. cricket highlights), and promo/live rows (`SPORT_LIVE`, `SINGLE_IMAGE`, `FILTER`, `BANNER`). Only the first is allowed.
+
+Four gates, all of them needed — a fix that only blocks row titles leaks:
+1. `isBlockedRowTitle` — people rails ("Indian Stars", "Cast & Crew") and sports/cricket rail names.
+2. `isBlockedRowType` — promo, live and single-image rows.
+3. `isBlockedLink` — per-item deep links to `/movie/staff` and `/post/…`.
+4. `isPersonLike` / `dropPeople` — a person record is name + portrait and **no** genre, year, rating, duration, synopsis or seasons. Applied to `CUSTOM` row items, to `getTrending` and once more in `FlixvoraViewModel.addRail`, which is the last gate before the grid. `LocalMovieBoxServer.formatTabSections` applies the same three checks on the proxy path.
+
+Never filter on the `Sport` genre: real titles such as sports dramas and anime carry it. Only titles whose *name* matches the sports word list are dropped.
+
+`app/src/test/java/com/flixvora/core/FeedPolicyFixtureTest.kt` replays `fixtures/tab_operating_home.json` through the policy; extend it whenever a new row kind appears.
+
+## Launcher icon (v15.3)
+
+`tools/make_icon.py` generates every icon asset from code — dark emerald tile, white film frame with sprocket notches, emerald→mint play mark, aurora arc. Run `python3 tools/make_icon.py` after any design tweak; it rewrites `mipmap-*/ic_launcher*.png`, `mipmap-*/ic_launcher_fg.png`, `drawable-nodpi/ic_launcher_fg.png` and `demo/chk-icon.png`. The adaptive background is the radial-gradient vector `drawable/ic_launcher_background.xml`.
+
+## Upstream probing note
+
+`api6.aoneroom.com` answers `403 {"reason":"FORBIDDEN","message":"Service not available in current region"}` from non-IN egress, so a sandbox cannot fetch live payloads even with a valid `x-tr-signature`. Shape questions must be answered from `app/src/test/resources/fixtures/` instead.
