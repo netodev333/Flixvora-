@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ChildCare
+import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayCircle
@@ -47,8 +48,10 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,12 +84,14 @@ import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.LocalFlixHaze
 import com.flixvora.ui.design.flixBlurSource
 import com.flixvora.ui.design.SectionHeader
+import com.flixvora.ui.design.TopTenRow
 import androidx.compose.material.icons.filled.PlayArrow
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.core.TextPlural
 import com.flixvora.R
 import com.flixvora.core.CategoryFilter
+import com.flixvora.core.CategoryGridFilter
 import com.flixvora.core.ContinueWatchingOrder
 
 private val HOME_CATEGORIES = listOf("Trending", "Movies", "Anime", "Web Series")
@@ -217,6 +222,9 @@ fun FlixHomeScreen(
                     bottomPadding = bottomSpace,
                     category = uiState.selectedCategory,
                     items = uiState.safeCategoryItems,
+                    fallbackItems = remember(catalog, uiState.selectedCategory) {
+                        CategoryFilter.apply(catalog, uiState.selectedCategory)
+                    },
                     isLoading = uiState.categoryLoading,
                     isLoadingMore = uiState.categoryLoadingMore,
                     hasMore = uiState.categoryHasMore,
@@ -294,6 +302,17 @@ fun FlixHomeScreen(
                                 onItem = onOpenDetail,
                             )
                         }
+                        item("top_ten") {
+                            SectionHeader(
+                                title = "Top 10 this week",
+                                icon = Icons.Filled.Leaderboard,
+                                modifier = Modifier.padding(
+                                    horizontal = FlixDimen.screenPadding,
+                                    vertical = FlixDimen.s2,
+                                ),
+                            )
+                            TopTenRow(items = trending.take(10), onItem = onOpenDetail)
+                        }
                         items(genreRows, key = { "genre-${it.first}" }) { row ->
                             FlixMediaRow(
                                 title = row.first,
@@ -343,6 +362,8 @@ private fun CategoryGrid(
     bottomPadding: Dp,
     category: String,
     items: List<MediaTitle>,
+    /** Catalogue slice for this chip: keeps the deck on screen while the first page loads. */
+    fallbackItems: List<MediaTitle> = emptyList(),
     isLoading: Boolean,
     isLoadingMore: Boolean,
     hasMore: Boolean,
@@ -358,6 +379,13 @@ private fun CategoryGrid(
     val gridState = remember(category) { LazyGridState() }
     // Last line of defence: whatever the feed handed back, a chip only ever renders its own kind.
     val visibleItems = remember(items, category) { CategoryFilter.apply(items, category) }
+    // Every chip opens with its own deck, even before the first page lands.
+    val heroItems = remember(visibleItems, fallbackItems, category) {
+        visibleItems.ifEmpty { CategoryFilter.apply(fallbackItems, category) }.take(5)
+    }
+    var filter by remember(category) { mutableStateOf(CategoryGridFilter.ALL) }
+    val filterOptions = remember(visibleItems) { CategoryGridFilter.options(visibleItems) }
+    val shownItems = remember(visibleItems, filter) { CategoryGridFilter.apply(visibleItems, filter) }
     val nearEnd by remember(visibleItems.size, hasMore) {
         derivedStateOf {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -369,12 +397,12 @@ private fun CategoryGrid(
     }
 
     when {
-        visibleItems.isEmpty() && isLoading -> Column(Modifier.fillMaxSize()) {
+        heroItems.isEmpty() && isLoading -> Column(Modifier.fillMaxSize()) {
             FlixSkeletonRow(category)
             FlixSkeletonRow()
         }
 
-        visibleItems.isEmpty() && error != null -> FlixStateMessage(
+        heroItems.isEmpty() && error != null -> FlixStateMessage(
             title = "Could not load $category",
             message = error,
             actionLabel = "Retry",
@@ -382,7 +410,7 @@ private fun CategoryGrid(
             modifier = Modifier.padding(top = FlixDimen.s12),
         )
 
-        visibleItems.isEmpty() -> FlixStateMessage(
+        heroItems.isEmpty() -> FlixStateMessage(
             title = "No $category titles",
             message = "The catalogue did not return anything for this section.",
             actionLabel = "Retry",
@@ -403,9 +431,10 @@ private fun CategoryGrid(
             verticalArrangement = Arrangement.spacedBy(FlixDimen.s3),
         ) {
             item(span = { GridItemSpan(3) }, key = "category_hero") {
-                // Every chip gets the same deck the Trending feed has, built from its own titles.
+                // Every chip gets the same deck the Trending feed has, built from its own titles,
+                // and it answers the same swipe the Trending deck does.
                 HeroDeck(
-                    items = visibleItems.take(5),
+                    items = heroItems,
                     onPlay = onPlay,
                     onDetails = onOpenDetail,
                 )
@@ -424,7 +453,7 @@ private fun CategoryGrid(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = if (hasMore) "Loading more…" else "${visibleItems.size} titles",
+                        text = if (hasMore) "Loading more…" else "${shownItems.size} titles",
                         color = FlixColor.textTertiary,
                         fontSize = FlixType.caption,
                         fontWeight = FontWeight.Medium,
@@ -432,7 +461,30 @@ private fun CategoryGrid(
                 }
             }
 
-            gridItems(visibleItems, key = { it.id }) { item ->
+            if (filterOptions.size > 1) {
+                item(span = { GridItemSpan(3) }, key = "category_filters") {
+                    FlixFilterChips(
+                        options = filterOptions,
+                        selected = filter,
+                        onSelect = { filter = it },
+                        modifier = Modifier.padding(bottom = FlixDimen.s1),
+                    )
+                }
+            }
+
+            if (shownItems.isEmpty()) {
+                item(span = { GridItemSpan(3) }, key = "category_filter_empty") {
+                    Text(
+                        text = if (visibleItems.isEmpty() && isLoading) "Loading $category…"
+                        else "Nothing in $category matches \"$filter\" yet",
+                        color = FlixColor.textTertiary,
+                        fontSize = FlixType.bodySm,
+                        modifier = Modifier.padding(vertical = FlixDimen.s4),
+                    )
+                }
+            }
+
+            gridItems(shownItems, key = { it.id }) { item ->
                 PosterCard(
                     item = item,
                     modifier = Modifier.fillMaxWidth(),
@@ -453,7 +505,7 @@ private fun CategoryGrid(
                         )
 
                         !hasMore -> Text(
-                            text = TextPlural.count(visibleItems.size, "title") + " in $category",
+                            text = TextPlural.count(shownItems.size, "title") + " in $category",
                             color = FlixColor.textTertiary,
                             fontSize = FlixType.caption,
                         )

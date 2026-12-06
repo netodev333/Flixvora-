@@ -560,6 +560,26 @@ fun HeroDeck(
         val left = items[(index - 1 + items.size) % items.size]
         val right = items[(index + 1) % items.size]
 
+        // Soft key light tinted by the card on show: the deck sits in the page instead of
+        // floating on a flat black band.
+        val glow = remember(current.id) {
+            val hue = (current.id.hashCode().absoluteValue % 360).toFloat()
+            Brush.radialGradient(
+                colors = listOf(
+                    Color.hsl(hue, 0.55f, 0.42f).copy(alpha = 0.34f),
+                    Color.hsl((hue + 28f) % 360f, 0.48f, 0.30f).copy(alpha = 0.12f),
+                    Color.Transparent,
+                ),
+            )
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(360.dp)
+                .background(glow),
+        )
+
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 modifier = Modifier
@@ -617,7 +637,7 @@ fun HeroDeck(
                         .clip(RoundedCornerShape(FlixDimen.radiusSm))
                         .bounceClickable(pressedScale = 0.9f) { step(-1) },
                 ) {
-                    DeckArt(left, Modifier.fillMaxSize())
+                    DeckArt(left, Modifier.fillMaxSize(), dim = 0.34f)
                 }
                 Box(
                     modifier = Modifier
@@ -634,7 +654,7 @@ fun HeroDeck(
                         .clip(RoundedCornerShape(FlixDimen.radiusSm))
                         .bounceClickable(pressedScale = 0.9f) { step(1) },
                 ) {
-                    DeckArt(right, Modifier.fillMaxSize())
+                    DeckArt(right, Modifier.fillMaxSize(), dim = 0.34f)
                 }
                 Box(
                     modifier = Modifier
@@ -723,12 +743,30 @@ fun HeroDeck(
                     )
                 }
             }
+            AnimatedVisibility(
+                visible = manualTick == 0 && items.size > 1,
+                enter = fadeIn(tween(FlixMotion.normal)),
+                exit = fadeOut(tween(FlixMotion.instant)),
+            ) {
+                Text(
+                    text = "Swipe the deck",
+                    color = FlixColor.textTertiary,
+                    fontSize = FlixType.micro,
+                    letterSpacing = 0.8.sp,
+                    modifier = Modifier.padding(top = FlixDimen.s2),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun DeckArt(item: MediaTitle, modifier: Modifier, showChips: Boolean = false) {
+private fun DeckArt(
+    item: MediaTitle,
+    modifier: Modifier,
+    showChips: Boolean = false,
+    dim: Float = 0f,
+) {
     val placeholder = remember(item.id) { posterBrush(item.id) }
     Box(modifier.background(placeholder)) {
         AsyncImage(
@@ -747,6 +785,7 @@ private fun DeckArt(item: MediaTitle, modifier: Modifier, showChips: Boolean = f
                     )
                 ),
         )
+        if (dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
         if (showChips) {
             if (item.rating.isNotBlank()) {
                 RatingChip(item.rating, Modifier.align(Alignment.TopStart).padding(8.dp))

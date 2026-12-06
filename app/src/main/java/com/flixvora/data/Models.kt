@@ -290,5 +290,10 @@ data class AppUpdateState(
     val latestVersionCode: Int = 0,
     val forceUpdate: Boolean = false,
     val isDownloading: Boolean = false,
-    val downloadProgress: Int = 0
+    val downloadProgress: Int = 0,
+    /**
+     * A verified APK for [latestVersion] is already on disk. The card then offers Install, so a
+     * failed or cancelled installer never costs another download.
+     */
+    val readyToInstall: Boolean = false
 )

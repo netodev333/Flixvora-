@@ -401,6 +401,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         loadAppTabs()
         loadVipStatus()
         refreshUnreadCount()
+        pruneUpdateFiles()
         checkForUpdates(isManual = false)
     }
 
@@ -3184,6 +3185,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 } else {
                     "You are on the latest version (v${BuildConfig.VERSION_NAME})"
                 }
+                val cached = if (newer) {
+                    withContext(Dispatchers.IO) {
+                        verifiedUpdateFile(release.version, release.sha256, release.sizeBytes)
+                    }
+                } else null
                 _uiState.update {
                     it.copy(
                         update = AppUpdateState(
@@ -3191,6 +3197,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                             latestVersion = release.version,
                             isChecking = false,
                             isUpdateAvailable = newer,
+                            readyToInstall = cached != null,
                             releaseUrl = release.releaseUrl,
                             apkUrl = release.apkUrl,
                             notes = release.notes,
@@ -3269,6 +3276,21 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     fun downloadUpdate() {
         val update = _uiState.value.update
         if (update.isDownloading) return
+        // A verified APK survives a failed or cancelled installer: reuse it and skip the network.
+        if (update.readyToInstall) {
+            updateJob?.cancel()
+            updateJob = viewModelScope.launch(Dispatchers.IO) {
+                val cached = verifiedUpdateFile(update.latestVersion, update.sha256, update.sizeBytes)
+                withContext(Dispatchers.Main) {
+                    if (cached != null) {
+                        installApk(cached)
+                    } else {
+                        _uiState.update { it.copy(update = it.update.copy(readyToInstall = false)) }
+                    }
+                }
+            }
+            return
+        }
         val target = update.apkUrl
         if (target.isNullOrBlank()) {
             val fallback = update.releaseUrl
@@ -3285,7 +3307,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             val result = runCatching { downloadAndVerifyUpdate(target, update) }
             withContext(Dispatchers.Main) {
                 _uiState.update { it.copy(update = it.update.copy(isDownloading = false)) }
-                result.onSuccess { file -> installApk(file) }
+                result.onSuccess { file ->
+                    _uiState.update { it.copy(update = it.update.copy(readyToInstall = true)) }
+                    installApk(file)
+                }
                     .onFailure { error ->
                         showToast(error.message ?: "Update download failed")
                     }
@@ -3299,6 +3324,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     ): java.io.File = withContext(Dispatchers.IO) {
         val dir = java.io.File(getApplication<Application>().cacheDir, "updates").apply { mkdirs() }
         val target = java.io.File(dir, "flixvora-${update.latestVersion ?: "latest"}.apk")
+        // Re-download only what is not already here: the previous build deleted the file on every
+        // retry, so a failed installer cost a full download.
+        verifiedUpdateFile(update.latestVersion, update.sha256, update.sizeBytes)?.let { return@withContext it }
         if (target.exists()) target.delete()
         val request = Request.Builder().url(url).header("User-Agent", "Flixvora-Android").build()
         val response = http.newCall(request).execute()
@@ -3341,6 +3369,39 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             throw IllegalStateException("Update rejected: package or signature mismatch")
         }
         target
+    }
+
+    /**
+     * The verified download for [version], if it is still on disk. Cheap enough to call from the
+     * install path: an intact file is returned without touching the network.
+     */
+    private fun verifiedUpdateFile(
+        version: String?,
+        sha256: String?,
+        sizeBytes: Long,
+    ): java.io.File? {
+        val name = version?.takeIf { it.isNotBlank() } ?: return null
+        val file = java.io.File(java.io.File(getApplication<Application>().cacheDir, "updates"), "flixvora-$name.apk")
+        if (!file.exists() || file.length() == 0L) return null
+        if (sizeBytes > 0L && file.length() != sizeBytes) return null
+        sha256?.takeIf { it.isNotBlank() }?.let { expected ->
+            if (!sha256Of(file).equals(expected, ignoreCase = true)) return null
+        }
+        return file.takeIf { isSameAppApk(it) }
+    }
+
+    /** Deletes installers for builds this app has already moved past. */
+    @Suppress("DEPRECATION")
+    private fun pruneUpdateFiles() {
+        val stale = java.io.File(getApplication<Application>().cacheDir, "updates").listFiles().orEmpty()
+        if (stale.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            stale.forEach { file ->
+                val code = getApplication<Application>().packageManager
+                    .getPackageArchiveInfo(file.absolutePath, 0)?.versionCode ?: 0
+                if (code in 1..BuildConfig.VERSION_CODE) file.delete()
+            }
+        }
     }
 
     private fun sha256Of(file: java.io.File): String {

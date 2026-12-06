@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
@@ -23,12 +25,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.flixvora.data.MediaTitle
 
 enum class FlixRowLayout { POSTER, LANDSCAPE }
@@ -185,6 +191,47 @@ fun FlixSkeletonRow(title: String? = null) {
                         .width(FlixDimen.posterWidth)
                         .aspectRatio(FlixDimen.posterAspect)
                         .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm)),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * "Top 10 this week": the outlined numeral carries the rank, the poster carries the title.
+ * Rank comes from the catalogue, so this rail and the Rank screen agree.
+ */
+@Composable
+fun TopTenRow(
+    items: List<MediaTitle>,
+    onItem: (MediaTitle) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (items.isEmpty()) return
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = FlixDimen.screenPadding),
+        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s1),
+    ) {
+        itemsIndexed(items.take(10), key = { _, item -> "top10-${item.id}" }) { index, item ->
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = "${index + 1}",
+                    color = Color.White.copy(alpha = 0.34f),
+                    style = TextStyle(
+                        fontSize = 52.sp,
+                        lineHeight = 52.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-4).sp,
+                        drawStyle = Stroke(width = 1.6f),
+                    ),
+                    modifier = Modifier.padding(bottom = FlixDimen.s3),
+                )
+                PosterCard(
+                    item = item,
+                    width = 88.dp,
+                    modifier = Modifier.offset(x = (-8).dp),
+                    onClick = { onItem(item) },
                 )
             }
         }

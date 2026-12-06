@@ -108,7 +108,8 @@ fun FlixUpdateCard(
                     Text(
                         text = when {
                             downloading -> "Downloading update"
-                            available -> "Update ready to install"
+                            update.readyToInstall -> "Update downloaded"
+                            available -> "Update available"
                             update.isChecking -> "Checking for updates"
                             else -> "App version"
                         },
@@ -237,7 +238,11 @@ fun FlixUpdateCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (available) {
                     BouncyButton(
-                        text = if (downloading) "Installing…" else "Update now",
+                        text = when {
+                            downloading -> "Installing…"
+                            update.readyToInstall -> "Install"
+                            else -> "Update now"
+                        },
                         enabled = !downloading,
                         onClick = onDownload,
                     )
@@ -282,6 +287,7 @@ private fun statusLine(update: AppUpdateState): String {
     val size = update.sizeBytes.takeIf { it > 0L }?.let { " · ${ByteSize.fromBytes(it)}" }.orEmpty()
     return when {
         update.isDownloading -> "Finishing the download, then the installer opens"
+        update.readyToInstall -> "$installed → ${offered ?: "the new build"} · downloaded, tap Install (no new download)"
         update.isUpdateAvailable && offered != null -> "$installed → $offered$size"
         update.isChecking -> "Asking GitHub for the newest build"
         offered != null && !update.isUpdateAvailable -> "$installed · newest build is $offered"
