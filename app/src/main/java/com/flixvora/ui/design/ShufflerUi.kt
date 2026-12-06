@@ -121,7 +121,7 @@ fun PillTabs(
     val accent = LocalAccentTheme.current
     Row(
         modifier = modifier
-            .glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.26f)
+            .glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.34f)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -807,12 +807,24 @@ fun ShufflerNavBar(
     // Odd counts (three tabs) split as 1 + 2 so the raised button stays near the middle.
     val left = entries.take((entries.size + 1) / 2)
     val right = entries.drop((entries.size + 1) / 2)
-    Row(
+    val transparent = LocalTransparentBars.current
+    Box(
         modifier = modifier
+            .fillMaxWidth()
+            .then(if (transparent) Modifier.barFade(fromTop = false) else Modifier)
+    ) {
+    Row(
+        modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp)
-            .glassPanel(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.66f, elevation = 10)
+            .then(
+                if (transparent) {
+                    Modifier.glassPanel(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.34f, tint = 0.07f, elevation = 10)
+                } else {
+                    Modifier.solidPanel(shape = RoundedCornerShape(FlixDimen.pill), elevation = 10)
+                }
+            )
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -835,6 +847,7 @@ fun ShufflerNavBar(
             val i = entries.indexOf(entry)
             NavIcon(entry, i == selected) { onSelect(i) }
         }
+    }
     }
 }
 

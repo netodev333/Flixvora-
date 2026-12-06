@@ -57,12 +57,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.LocalBottomBarSpace
+import com.flixvora.ui.design.LocalTransparentBars
+import com.flixvora.ui.design.barFade
+import com.flixvora.ui.design.solidPanel
 import com.flixvora.ui.design.glassAccent
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.glassPanel
@@ -88,10 +93,13 @@ import com.flixvora.core.ContinueWatchingOrder
 
 private val HOME_CATEGORIES = listOf("Trending", "Movies", "Anime", "Web Series")
 
+/** Height of [FlixTopBar]: 38dp of control plus its own padding, margins excluded. */
+private val HomeTopBarSpace = 64.dp
+
 @Composable
-private fun FlixOfflineBanner() {
+private fun FlixOfflineBanner(modifier: Modifier = Modifier) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 4.dp)
             .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.34f)
@@ -157,24 +165,18 @@ fun FlixHomeScreen(
             .map { entry -> entry.key to catalog.filter { entry.key in it.genres }.take(20) }
     }
 
-    Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
-        FlixTopBar(
-            categories = HOME_CATEGORIES,
-            selectedCategory = uiState.selectedCategory,
-            onSelectCategory = onSelectCategory,
-            onOpenSearch = onOpenSearch,
-            onOpenProfile = onOpenProfile,
-            profileInitial = uiState.activeProfile.label.take(1),
-            unreadCount = unreadCount,
-            onOpenInbox = onOpenInbox,
-        )
-
+    val bottomSpace = LocalBottomBarSpace.current
+    // The bar floats over the feed on purpose: posters sliding under the glass are what makes it
+    // read as glass instead of a dark panel.
+    val listTop = if (uiState.networkOnline) HomeTopBarSpace else 0.dp
+    Box(Modifier.fillMaxSize().background(FlixColor.bg)) {
+    Column(Modifier.fillMaxSize()) {
         // Cached rails keep rendering offline, so without a marker the feed looks live.
-        if (!uiState.networkOnline) FlixOfflineBanner()
+        if (!uiState.networkOnline) FlixOfflineBanner(Modifier.padding(top = HomeTopBarSpace))
 
         when {
             uiState.isLoading && catalog.isEmpty() -> {
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().padding(top = listTop)) {
                     FlixSkeletonRow()
                     FlixSkeletonRow("Trending now")
                     FlixSkeletonRow("New releases")
@@ -187,7 +189,7 @@ fun FlixHomeScreen(
                     message = uiState.loadError,
                     actionLabel = "Retry",
                     onAction = onRefresh,
-                    modifier = Modifier.padding(top = FlixDimen.s12),
+                    modifier = Modifier.padding(top = listTop + FlixDimen.s12),
                 )
             }
 
@@ -204,6 +206,7 @@ fun FlixHomeScreen(
                     onAction = {
                         if (uiState.searchQuery.isBlank()) onRefresh() else onSearchChange("")
                     },
+                    modifier = Modifier.padding(top = listTop),
                 )
             }
 
@@ -212,6 +215,8 @@ fun FlixHomeScreen(
             uiState.searchQuery.isBlank() && uiState.selectedCategory != "Trending" -> {
                 CategoryGrid(
                     category = uiState.selectedCategory,
+                    topPadding = listTop,
+                    bottomPadding = bottomSpace,
                     items = uiState.safeCategoryItems,
                     isLoading = uiState.categoryLoading,
                     isLoadingMore = uiState.categoryLoadingMore,
@@ -226,7 +231,7 @@ fun FlixHomeScreen(
 
             else -> {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 96.dp),
+                    contentPadding = PaddingValues(top = listTop, bottom = bottomSpace + FlixDimen.s6),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
                     item("hero") {
@@ -312,6 +317,17 @@ fun FlixHomeScreen(
             }
         }
     }
+    FlixTopBar(
+        categories = HOME_CATEGORIES,
+        selectedCategory = uiState.selectedCategory,
+        onSelectCategory = onSelectCategory,
+        onOpenSearch = onOpenSearch,
+        onOpenProfile = onOpenProfile,
+        profileInitial = uiState.activeProfile.label.take(1),
+        unreadCount = unreadCount,
+        onOpenInbox = onOpenInbox,
+    )
+    }
 }
 
 /**
@@ -324,6 +340,8 @@ fun FlixHomeScreen(
 @Composable
 private fun CategoryGrid(
     category: String,
+    topPadding: Dp,
+    bottomPadding: Dp,
     items: List<MediaTitle>,
     isLoading: Boolean,
     isLoadingMore: Boolean,
@@ -378,8 +396,8 @@ private fun CategoryGrid(
             contentPadding = PaddingValues(
                 start = FlixDimen.screenPadding,
                 end = FlixDimen.screenPadding,
-                top = FlixDimen.s2,
-                bottom = 96.dp,
+                top = topPadding + FlixDimen.s2,
+                bottom = bottomPadding + FlixDimen.s6,
             ),
             horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
             verticalArrangement = Arrangement.spacedBy(FlixDimen.s3),
@@ -458,18 +476,30 @@ private fun FlixTopBar(
     onOpenInbox: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
+    val transparent = LocalTransparentBars.current
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .barFade(fromTop = true)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-            .glassPanel(shape = RoundedCornerShape(FlixDimen.pill))
+            .then(
+                if (transparent) {
+                    Modifier.glassPanel(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.34f, tint = 0.07f)
+                } else {
+                    Modifier.solidPanel(shape = RoundedCornerShape(FlixDimen.pill))
+                }
+            )
             .padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
                 .size(38.dp)
-                .glassAccent(accent.primary, shape = CircleShape, scrim = 0.26f)
+                .glassAccent(accent.primary, shape = CircleShape, scrim = 0.34f)
                 .clickable(onClick = onOpenProfile),
             contentAlignment = Alignment.Center,
         ) {
@@ -523,6 +553,7 @@ private fun FlixTopBar(
                 modifier = Modifier.size(19.dp),
             )
         }
+    }
     }
 }
 

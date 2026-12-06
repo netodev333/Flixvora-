@@ -30,11 +30,18 @@ fun FlixScreenBar(
     onBack: () -> Unit,
     actions: @Composable () -> Unit = {},
 ) {
+    val transparent = LocalTransparentBars.current
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 8.dp)
-            .glassPanel(shape = RoundedCornerShape(FlixDimen.pill))
+            .then(
+                if (transparent) {
+                    Modifier.glassPanel(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.34f, tint = 0.07f)
+                } else {
+                    Modifier.solidPanel(shape = RoundedCornerShape(FlixDimen.pill))
+                }
+            )
             .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),

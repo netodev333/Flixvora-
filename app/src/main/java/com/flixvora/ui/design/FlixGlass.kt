@@ -87,3 +87,41 @@ fun Modifier.glassAccent(
         ),
         shape = shape,
     )
+
+/**
+ * Opaque bar for the screens that do not scroll under it (Settings and friends): same shape and
+ * hairline as the glass, but nothing shows through.
+ */
+fun Modifier.solidPanel(
+    shape: Shape = RoundedCornerShape(FlixDimen.radiusMd),
+    elevation: Int = 0,
+): Modifier {
+    var modifier = this
+    if (elevation > 0) {
+        modifier = modifier.shadow(
+            elevation = elevation.dp,
+            shape = shape,
+            ambientColor = Color.Black,
+            spotColor = Color.Black,
+            clip = false,
+        )
+    }
+    return modifier
+        .clip(shape)
+        .background(FlixColor.bg)
+        .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+}
+
+/**
+ * Soft fade painted behind a floating bar, so titles sliding under it dim instead of colliding with
+ * the bar's text. Top bars fade downwards, bottom bars fade upwards.
+ */
+fun Modifier.barFade(fromTop: Boolean): Modifier = background(
+    Brush.verticalGradient(
+        if (fromTop) {
+            listOf(FlixColor.bg.copy(alpha = 0.90f), FlixColor.bg.copy(alpha = 0f))
+        } else {
+            listOf(FlixColor.bg.copy(alpha = 0f), FlixColor.bg.copy(alpha = 0.90f))
+        }
+    )
+)

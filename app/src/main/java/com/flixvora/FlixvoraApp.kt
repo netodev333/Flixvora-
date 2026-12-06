@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -25,6 +26,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -41,6 +45,8 @@ import com.flixvora.ui.design.glassPanel
 import com.flixvora.ui.design.CentreSheet
 import com.flixvora.ui.design.FlixMotion
 import com.flixvora.ui.design.bouncyEnter
+import com.flixvora.ui.design.LocalBottomBarSpace
+import com.flixvora.ui.design.LocalTransparentBars
 import com.flixvora.ui.design.NavEntry
 import com.flixvora.ui.design.ShufflerNavBar
 import com.flixvora.ui.screens.*
@@ -120,6 +126,16 @@ fun FlixvoraApp(
         }
     }
 
+    // Bars float over the catalogue tabs, so titles slide under the glass. Settings, search, detail
+    // and the rest keep solid bars: nothing scrolls under them, and see-through chrome over a list
+    // only hurts reading.
+    val immersiveBars = overlay == AppOverlay.NONE &&
+        uiState.selectedDetail == null &&
+        uiState.browseTabId == null &&
+        uiState.activePlayerSession == null
+    val density = LocalDensity.current
+    var bottomBarSpace by remember { mutableStateOf(0.dp) }
+
     FlixvoraTheme(accentTheme = uiState.accentTheme) {
         val accent = LocalAccentTheme.current
 
@@ -140,7 +156,9 @@ fun FlixvoraApp(
             },
             bottomBar = {
                 if (uiState.selectedDetail == null && uiState.activePlayerSession == null) {
-                    Column {
+                    Column(
+                        Modifier.onSizeChanged { bottomBarSpace = with(density) { it.height.toDp() } }
+                    ) {
                         uiState.miniPlayerSession?.let { mini ->
                             PersistentMiniPlayerBar(
                                 session = mini,
@@ -183,11 +201,20 @@ fun FlixvoraApp(
                 uiState.browseTabId != null -> "browse:${uiState.browseTabId}"
                 else -> "tab:${uiState.activeTab.name}"
             }
+            CompositionLocalProvider(
+                LocalTransparentBars provides immersiveBars,
+                LocalBottomBarSpace provides if (immersiveBars) bottomBarSpace else 0.dp,
+            ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(accent.canvas)
-                    .padding(innerPadding)
+                    .padding(
+                        start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
+                        top = innerPadding.calculateTopPadding(),
+                        end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
+                        bottom = if (immersiveBars) 0.dp else innerPadding.calculateBottomPadding(),
+                    )
                     .bouncyEnter(screenKey)
             ) {
                 when {
@@ -566,6 +593,7 @@ fun FlixvoraApp(
                 },
                 onDismiss = { viewModel.openWatchParty(null) }
             )
+            }
         }
 
         // First launch only, and drawn after the Scaffold so it covers the nav bar: Home keeps
