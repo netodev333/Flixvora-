@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.flixvora.data.DiagnosticRow
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixType
@@ -101,8 +102,7 @@ fun FlixDiagnosticsScreen(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s1)
-                    .clip(RoundedCornerShape(FlixDimen.radiusMd))
-                    .background(FlixColor.card)
+                    .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd), scrim = 0.34f)
                     .border(1.dp, FlixColor.border, RoundedCornerShape(FlixDimen.radiusMd))
                     .padding(FlixDimen.s3),
                 verticalAlignment = Alignment.Top,

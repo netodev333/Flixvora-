@@ -26,6 +26,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.res.stringResource
 import com.flixvora.data.StreamSource
 import com.flixvora.R
+import com.flixvora.ui.design.glassPanel
 import com.flixvora.ui.theme.*
 
 @Composable
@@ -44,9 +45,7 @@ fun StreamResolverSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(accent.surface)
-                .border(1.dp, BorderHairline, RoundedCornerShape(22.dp))
+                .glassPanel(shape = RoundedCornerShape(22.dp), scrim = 0.80f, elevation = 24)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

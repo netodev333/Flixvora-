@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
@@ -30,15 +31,18 @@ fun FlixScreenBar(
     actions: @Composable () -> Unit = {},
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(end = FlixDimen.screenPadding, top = FlixDimen.s2, bottom = FlixDimen.s2),
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .glassPanel(shape = RoundedCornerShape(FlixDimen.pill))
+            .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s1),
+        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
     ) {
         Box(
             Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                .background(FlixColor.card)
+                .glassControl(shape = CircleShape)
                 .clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {

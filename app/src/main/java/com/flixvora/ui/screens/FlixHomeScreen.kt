@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,6 +63,9 @@ import androidx.compose.ui.res.stringResource
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.glassAccent
+import com.flixvora.ui.design.glassControl
+import com.flixvora.ui.design.glassPanel
 import com.flixvora.ui.design.FlixFilterChips
 import com.flixvora.ui.design.FlixHeroCarousel
 import com.flixvora.ui.design.FlixMediaRow
@@ -89,8 +93,9 @@ private fun FlixOfflineBanner() {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(FlixColor.raised)
-            .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2),
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.34f)
+            .padding(horizontal = FlixDimen.s3, vertical = FlixDimen.s2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -456,15 +461,15 @@ private fun FlixTopBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .background(FlixColor.bg)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .glassPanel(shape = RoundedCornerShape(FlixDimen.pill))
+            .padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
                 .size(38.dp)
-                .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                .background(accent.primary.copy(alpha = 0.16f))
+                .glassAccent(accent.primary, shape = CircleShape, scrim = 0.26f)
                 .clickable(onClick = onOpenProfile),
             contentAlignment = Alignment.Center,
         ) {
@@ -479,32 +484,45 @@ private fun FlixTopBar(
         )
         Spacer(Modifier.width(6.dp))
         Box(contentAlignment = Alignment.TopEnd) {
-            Icon(
-                Icons.Filled.Notifications,
-                contentDescription = "Notifications",
-                tint = FlixColor.textSecondary,
-                modifier = Modifier
+            Box(
+                Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                    .clickable(onClick = onOpenInbox)
-                    .padding(9.dp),
-            )
+                    .glassControl(shape = CircleShape)
+                    .clickable(onClick = onOpenInbox),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.Notifications,
+                    contentDescription = "Notifications",
+                    tint = FlixColor.textSecondary,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
             if (unreadCount > 0) {
                 Box(
-                    Modifier.size(7.dp).clip(RoundedCornerShape(FlixDimen.pill)).background(accent.primary),
+                    Modifier
+                        .padding(top = 1.dp, end = 1.dp)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accent.primary),
                 )
             }
         }
-        Icon(
-            Icons.Filled.Search,
-            contentDescription = "Search",
-            tint = FlixColor.textSecondary,
-            modifier = Modifier
+        Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier
                 .size(38.dp)
-                .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                .clickable(onClick = onOpenSearch)
-                .padding(9.dp),
-        )
+                .glassControl(shape = CircleShape)
+                .clickable(onClick = onOpenSearch),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = "Search",
+                tint = FlixColor.textSecondary,
+                modifier = Modifier.size(19.dp),
+            )
+        }
     }
 }
 

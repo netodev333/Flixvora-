@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixType
@@ -146,8 +147,7 @@ private fun HistoryCard(row: HistoryRow, onOpen: () -> Unit, onRemove: () -> Uni
         Modifier
             .fillMaxWidth()
             .height(88.dp)
-            .clip(RoundedCornerShape(FlixDimen.radiusMd))
-            .background(FlixColor.card)
+            .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd), scrim = 0.34f)
             .clickable(onClick = onOpen)
             .padding(FlixDimen.s2),
         verticalAlignment = Alignment.CenterVertically,
@@ -156,8 +156,7 @@ private fun HistoryCard(row: HistoryRow, onOpen: () -> Unit, onRemove: () -> Uni
             Modifier
                 .height(72.dp)
                 .width(48.dp)
-                .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                .background(FlixColor.raised),
+                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.34f),
         ) {
             AsyncImage(
                 model = row.posterUrl,

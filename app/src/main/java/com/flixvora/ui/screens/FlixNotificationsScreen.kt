@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.flixvora.data.AppNotification
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
@@ -123,8 +124,7 @@ fun FlixNotificationsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(56.dp)
-                                    .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                                    .background(FlixColor.raised),
+                                    .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.34f),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(

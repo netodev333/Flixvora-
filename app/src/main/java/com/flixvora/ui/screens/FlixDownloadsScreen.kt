@@ -65,6 +65,7 @@ import coil.compose.AsyncImage
 import com.flixvora.data.DownloadStatus
 import com.flixvora.data.DownloadTask
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.bounceClickable
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
@@ -457,8 +458,7 @@ private fun DownloadCard(
             modifier = Modifier
                 .height(72.dp)
                 .width(48.dp)
-                .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                .background(FlixColor.raised),
+                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.34f),
         )
         Spacer(Modifier.width(FlixDimen.s3))
         Column(Modifier.weight(1f)) {

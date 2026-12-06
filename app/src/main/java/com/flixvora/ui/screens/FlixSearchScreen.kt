@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixPosterCard
 import com.flixvora.ui.design.FlixScreenBar
@@ -79,7 +81,10 @@ fun FlixSearchScreen(
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = FlixDimen.screenPadding)
+                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.30f),
             placeholder = { Text(stringResource(R.string.titles_genres_years), color = FlixColor.textTertiary, fontSize = FlixType.bodySm) },
             leadingIcon = {
                 Icon(Icons.Filled.Search, contentDescription = null, tint = FlixColor.textTertiary, modifier = Modifier.size(20.dp))
@@ -101,7 +106,7 @@ fun FlixSearchScreen(
             }),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = accent.primary,
-                unfocusedBorderColor = FlixColor.border,
+                unfocusedBorderColor = Color.White.copy(alpha = 0.10f),
                 cursorColor = accent.primary,
             ),
         )
@@ -145,8 +150,7 @@ fun FlixSearchScreen(
                                 color = FlixColor.textSecondary,
                                 fontSize = FlixType.caption,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(FlixDimen.pill))
-                                    .background(FlixColor.raised)
+                                    .glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.30f)
                                     .clickable { onQueryChange(term) }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                             )

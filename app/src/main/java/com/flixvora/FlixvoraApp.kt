@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -35,6 +36,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.flixvora.data.*
 import com.flixvora.ui.components.*
 import com.flixvora.ui.design.CentreEntry
+import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.glassPanel
 import com.flixvora.ui.design.CentreSheet
 import com.flixvora.ui.design.FlixMotion
 import com.flixvora.ui.design.bouncyEnter
@@ -126,9 +129,12 @@ fun FlixvoraApp(
                 SnackbarHost(hostState = snackbarHostState) { data ->
                     Snackbar(
                         snackbarData = data,
-                        containerColor = accent.surface,
+                        containerColor = Color.Transparent,
                         contentColor = Color.White,
-                        actionColor = accent.primary
+                        actionColor = accent.primary,
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .glassPanel(shape = RoundedCornerShape(FlixDimen.radiusMd), scrim = 0.80f, elevation = 16),
                     )
                 }
             },

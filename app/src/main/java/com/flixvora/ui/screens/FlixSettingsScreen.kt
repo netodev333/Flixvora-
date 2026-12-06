@@ -79,6 +79,7 @@ import com.flixvora.data.ProfileType
 import com.flixvora.ui.design.AccentPill
 import com.flixvora.ui.components.FlixUpdateCard
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixType
@@ -682,8 +683,7 @@ private fun SettingsSection(
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(FlixDimen.radiusLg))
-                .background(FlixColor.card)
+                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusLg), scrim = 0.34f)
                 .padding(FlixDimen.s3),
         ) { content() }
     }

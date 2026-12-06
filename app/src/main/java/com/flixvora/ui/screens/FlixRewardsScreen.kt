@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.InfoChip
@@ -162,8 +163,7 @@ fun FlixRewardsScreen(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = FlixDimen.screenPadding)
-                    .clip(RoundedCornerShape(FlixDimen.radiusMd))
-                    .background(FlixColor.card)
+                    .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd), scrim = 0.34f)
                     .padding(FlixDimen.s3),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -226,8 +226,7 @@ fun FlixRewardsScreen(
                     Box(
                         Modifier
                             .size(32.dp)
-                            .clip(RoundedCornerShape(FlixDimen.pill))
-                            .background(FlixColor.raised),
+                            .glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.34f),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Filled.Star, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
@@ -259,8 +258,7 @@ fun FlixRewardsScreen(
 private fun RewardStatCell(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
         modifier
-            .clip(RoundedCornerShape(FlixDimen.radiusMd))
-            .background(FlixColor.card)
+            .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd), scrim = 0.34f)
             .padding(vertical = FlixDimen.s3),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

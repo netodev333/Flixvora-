@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import com.flixvora.data.model.Promotion
 import com.flixvora.data.model.VipStatus
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.GhostPill
@@ -183,8 +184,7 @@ fun FlixOffersScreen(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s1)
-                        .clip(RoundedCornerShape(FlixDimen.radiusMd))
-                        .background(FlixColor.card)
+                        .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd), scrim = 0.34f)
                         .border(1.dp, FlixColor.border, RoundedCornerShape(FlixDimen.radiusMd))
                         .clickable { expandedId = if (open) null else promo.id }
                         .padding(FlixDimen.s3),

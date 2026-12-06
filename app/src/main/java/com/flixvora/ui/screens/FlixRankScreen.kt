@@ -40,6 +40,7 @@ import coil.compose.AsyncImage
 import com.flixvora.data.MediaTitle
 import com.flixvora.data.model.RankingCategory
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FilterPillRow
 import com.flixvora.ui.design.FlixScreenBar
@@ -117,8 +118,7 @@ fun FlixRankScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(FlixColor.card)
+                            .glassControl(shape = RoundedCornerShape(14.dp), scrim = 0.34f)
                             .clickable { onOpenTitle(item) }
                             .padding(FlixDimen.s3),
                         verticalAlignment = Alignment.CenterVertically,

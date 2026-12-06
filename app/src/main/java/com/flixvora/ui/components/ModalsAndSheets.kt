@@ -22,6 +22,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.res.stringResource
 import com.flixvora.data.MediaTitle
 import com.flixvora.R
+import com.flixvora.ui.design.glassPanel
 import com.flixvora.ui.theme.*
 
 @Composable
@@ -37,9 +38,7 @@ fun PinLockDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(accent.surface)
-                .border(1.dp, BorderHairline, RoundedCornerShape(20.dp))
+                .glassPanel(shape = RoundedCornerShape(20.dp), scrim = 0.78f, elevation = 24)
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -85,9 +84,7 @@ fun WatchPartyDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(accent.surface)
-                .border(1.dp, BorderHairline, RoundedCornerShape(20.dp))
+                .glassPanel(shape = RoundedCornerShape(20.dp), scrim = 0.78f, elevation = 24)
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

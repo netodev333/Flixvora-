@@ -69,6 +69,7 @@ import com.flixvora.data.CommentItem
 import com.flixvora.data.EpisodeItem
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.bounceClickable
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixMediaRow
@@ -402,8 +403,7 @@ fun FlixDetailScreen(
                                 color = FlixColor.textSecondary,
                                 fontSize = FlixType.caption,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(FlixDimen.pill))
-                                    .background(FlixColor.raised)
+                                    .glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.34f)
                                     .border(1.dp, FlixColor.border, RoundedCornerShape(FlixDimen.pill))
                                     .padding(horizontal = 10.dp, vertical = 4.dp),
                             )
@@ -1037,8 +1037,7 @@ private fun FlixEpisodeRow(
         Box(
             Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                .background(FlixColor.raised),
+                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.34f),
             contentAlignment = Alignment.Center,
         ) {
             Text(

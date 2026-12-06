@@ -57,6 +57,7 @@ import com.flixvora.core.ByteSize
 import com.flixvora.data.ProfileType
 import com.flixvora.ui.components.FlixUpdateCard
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.bounceClickable
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
@@ -170,8 +171,7 @@ fun FlixMeScreen(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = FlixDimen.screenPadding)
-                    .clip(RoundedCornerShape(FlixDimen.radiusLg))
-                    .background(FlixColor.card)
+                    .glassControl(shape = RoundedCornerShape(FlixDimen.radiusLg), scrim = 0.34f)
                     .clickable { showVipDetail = !showVipDetail }
                     .padding(FlixDimen.s4),
             ) {
@@ -447,8 +447,7 @@ fun FlixMeScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(FlixDimen.radiusLg))
-                        .background(FlixColor.card)
+                        .glassControl(shape = RoundedCornerShape(FlixDimen.radiusLg), scrim = 0.34f)
                         .padding(horizontal = FlixDimen.s4, vertical = FlixDimen.s1),
                 ) {
                     ToggleRow("Download over Wi-Fi only", uiState.storageConfig.wifiOnly, onToggleWifiOnly)

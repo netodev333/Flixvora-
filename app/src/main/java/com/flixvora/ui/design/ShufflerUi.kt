@@ -121,8 +121,7 @@ fun PillTabs(
     val accent = LocalAccentTheme.current
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(FlixDimen.pill))
-            .background(FlixColor.card)
+            .glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.26f)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -272,8 +271,13 @@ fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
     val accent = LocalAccentTheme.current
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(FlixDimen.pill))
-            .background(if (selected) FlixColor.raised else FlixColor.card)
+            .then(
+                if (selected) {
+                    Modifier.glassAccent(accent.primary, shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.20f)
+                } else {
+                    Modifier.glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.30f)
+                }
+            )
             .bounceClickable(pressedScale = 0.93f, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -324,8 +328,7 @@ fun InfoChip(text: String, modifier: Modifier = Modifier) {
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         modifier = modifier
-            .clip(RoundedCornerShape(FlixDimen.pill))
-            .background(FlixColor.raised)
+            .glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.28f)
             .padding(horizontal = 9.dp, vertical = 4.dp),
     )
 }
@@ -762,8 +765,7 @@ fun TileCard(
     val accent = LocalAccentTheme.current
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(FlixDimen.radiusLg))
-            .background(FlixColor.card)
+            .glassControl(shape = RoundedCornerShape(FlixDimen.radiusLg), scrim = 0.34f, tint = 0.10f)
             .bounceClickable(pressedScale = 0.95f, onClick = onClick)
             .height(96.dp)
             .padding(14.dp),
@@ -808,9 +810,10 @@ fun ShufflerNavBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(FlixColor.bg)
             .navigationBarsPadding()
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .glassPanel(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.66f, elevation = 10)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
@@ -842,7 +845,13 @@ private fun NavIcon(entry: NavEntry, active: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(RoundedCornerShape(FlixDimen.radiusSm))
+            .then(
+                if (active) {
+                    Modifier.glassAccent(accent.primary, shape = RoundedCornerShape(FlixDimen.radiusSm))
+                } else {
+                    Modifier
+                }
+            )
             .bounceClickable(pressedScale = 0.86f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -893,8 +902,11 @@ fun CentreSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = FlixDimen.radiusXl, topEnd = FlixDimen.radiusXl))
-                    .background(FlixColor.card)
+                    .glassPanel(
+                        shape = RoundedCornerShape(topStart = FlixDimen.radiusXl, topEnd = FlixDimen.radiusXl),
+                        scrim = 0.74f,
+                        elevation = 18,
+                    )
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 18.dp),
             ) {
