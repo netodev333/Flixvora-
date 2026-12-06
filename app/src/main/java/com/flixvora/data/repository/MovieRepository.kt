@@ -103,6 +103,7 @@ class MovieRepository(
             val kept = section.items
                 .filterNot { ContentPolicy.isSportsText(it.name) }
                 .filterNot { !adultContentEnabled && it.isAdult }
+                .filterPeople()
             if (kept.isEmpty()) null else section.copy(items = kept)
         }
 

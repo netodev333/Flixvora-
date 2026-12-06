@@ -4,6 +4,6 @@
   "forceUpdate": false,
   "changelog": "Brand new launcher icon. Celebrity and people rows, cricket/sports clips and promo rows are now stripped at every layer (feed rows, deep links, card metadata) so Trending and every tab only list films, anime and series. Title pages show that title cast photos under the synopsis.",
   "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.3/Flixvora.apk",
-  "sha256": "f28b3e2e95d67e9940e2727a8cace1a940d9ee85bad8d51f883f13853cd1c6dc",
+  "sha256": "ba844cbd1cb59c145fcc0e6dc15f5013573252b31970b9a33f5342698439d1cf",
   "sizeBytes": 7230580
 }
