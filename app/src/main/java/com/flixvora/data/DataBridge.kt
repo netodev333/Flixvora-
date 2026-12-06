@@ -19,9 +19,16 @@ object DataBridge {
         return digits.takeLast(9).toIntOrNull() ?: raw.hashCode().and(Int.MAX_VALUE)
     }
 
-    private fun categoryOf(movie: MovieSubject): MediaCategory = when {
+    /**
+     * [hint] is the category the caller asked for. A chip has to answer with its own kind of
+     * title, and the catalogue tabs are not clean: tab 8 is anime whether or not the payload
+     * labels it, and tab 1 occasionally carries a series. The hint only fills in what the payload
+     * cannot prove — an anime id or genre always wins.
+     */
+    private fun categoryOf(movie: MovieSubject, hint: MediaCategory? = null): MediaCategory = when {
         movie.id.startsWith("anifam_") ||
             movie.genres.any { it.equals("anime", ignoreCase = true) } -> MediaCategory.ANIME
+        hint == MediaCategory.ANIME -> MediaCategory.ANIME
         movie.isTvShow -> MediaCategory.SERIES
         else -> MediaCategory.MOVIE
     }
@@ -92,8 +99,11 @@ object DataBridge {
             }
     }
 
-    fun movieSubjectToMediaTitle(movie: MovieSubject): MediaTitle {
-        val category = categoryOf(movie)
+    fun movieSubjectToMediaTitle(
+        movie: MovieSubject,
+        hint: MediaCategory? = null,
+    ): MediaTitle {
+        val category = categoryOf(movie, hint)
         val poster = movie.poster.ifBlank { movie.backdrop.orEmpty() }
         val backdrop = movie.backdrop?.takeIf { it.isNotBlank() } ?: poster
         val seasons = seasonsOf(movie)

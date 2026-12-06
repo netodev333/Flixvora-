@@ -42,6 +42,7 @@ class PreferencesManager(context: Context) {
         const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
         const val KEY_LAST_NOTIFIED_MESSAGE = "last_notified_message"
         const val KEY_APP_LANGUAGE = "app_language"
+        const val KEY_INTRO_SEEN = "intro_seen"
     }
 
     // Both catalogues are merged into one feed, so there is no provider to
@@ -200,6 +201,11 @@ class PreferencesManager(context: Context) {
     var storageAutoDeleteWatched: Boolean
         get() = prefs.getBoolean(KEY_STORAGE_AUTO_DELETE, false)
         set(value) = prefs.edit().putBoolean(KEY_STORAGE_AUTO_DELETE, value).apply()
+
+    /** False until the first-launch introduction has been left once. */
+    var introSeen: Boolean
+        get() = prefs.getBoolean(KEY_INTRO_SEEN, false)
+        set(value) = prefs.edit().putBoolean(KEY_INTRO_SEEN, value).apply()
 
     var notificationsEnabled: Boolean
         get() = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)

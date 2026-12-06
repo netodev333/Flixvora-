@@ -561,5 +561,11 @@ fun FlixvoraApp(
                 onDismiss = { viewModel.openWatchParty(null) }
             )
         }
+
+        // First launch only, and drawn after the Scaffold so it covers the nav bar: Home keeps
+        // loading behind it, so the catalogue is already warm when the user taps through.
+        if (!uiState.introSeen) {
+            FlixIntroScreen(onFinish = { viewModel.completeIntro() })
+        }
     }
 }

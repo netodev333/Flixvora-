@@ -20,6 +20,7 @@ import com.flixvora.core.AutoDeletePolicy
 import com.flixvora.core.BackLayer
 import com.flixvora.core.BackStack
 import com.flixvora.core.CategoryFallback
+import com.flixvora.core.CategoryFilter
 import com.flixvora.core.DownloadMath
 import com.flixvora.core.DownloadQualityPolicy
 import com.flixvora.core.GenreMatcher
@@ -137,6 +138,8 @@ data class FlixvoraUiState(
     val recentSearches: List<String> = emptyList(),
     val backgroundAudioEnabled: Boolean = true,
     val notificationsEnabled: Boolean = true,
+    /** True once the first-launch introduction has been shown and left. */
+    val introSeen: Boolean = true,
     val appLanguage: String = "",
     val countryIso: String = "IN",
     val traktConnected: Boolean = false,
@@ -371,6 +374,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             accentTheme = FlixvoraAccentTheme.entries.firstOrNull { it.id == prefs.accentThemeId }
                 ?: FlixvoraAccentTheme.EMERALD_NEON,
             activeProfile = ProfileType.entries.firstOrNull { it.id == prefs.lastProfileId } ?: ProfileType.MAIN,
+            introSeen = prefs.introSeen,
             restrictedTitleIds = prefs.restrictedTitleIds,
             appLanguage = prefs.appLanguage,
             recentSearches = prefs.recentSearches,
@@ -945,7 +949,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                         .getOrDefault(emptyList())
                 }
             }
-            val titles = subjects.map { DataBridge.movieSubjectToMediaTitle(it) }.distinctBy { it.id }
+            val hint = CategoryFilter.categoryOf(category)
+            val titles = CategoryFilter.apply(
+                subjects.map { DataBridge.movieSubjectToMediaTitle(it, hint) }.distinctBy { it.id },
+                category,
+            )
             if (titles.isNotEmpty()) categoryCache[category] = titles
             // The tab route is region-blocked on some networks, which blanked the chip
             // while the catalogue already in memory could still answer it.
@@ -980,25 +988,44 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         val category = state.selectedCategory
         if (category == "Trending") return
         if (state.categoryLoading || state.categoryLoadingMore || !state.categoryHasMore) return
-        val nextPage = state.categoryPage + 1
         _uiState.update { it.copy(categoryLoadingMore = true) }
         viewModelScope.launch(Dispatchers.IO) {
-            val subjects = runCatching {
-                repository.getCategoryList(categoryTabId(category), nextPage, CATEGORY_PAGE_SIZE)
-            }.getOrDefault(emptyList())
-            val mapped = subjects.map { DataBridge.movieSubjectToMediaTitle(it) }.distinctBy { it.id }
-            rememberRestricted(mapped)
-            val visible = visibleForProfile(mapped)
+            val hint = CategoryFilter.categoryOf(category)
+            var page = state.categoryPage
+            var merged: com.flixvora.core.CategoryPaging.Merged? = null
+            var pagesTried = 0
+            // A tab mixes kinds of titles, so one page can be entirely titles this chip hides.
+            // Walking on until a page contributes something keeps the grid from stopping early.
+            while (pagesTried < MAX_PAGES_PER_SCROLL) {
+                pagesTried++
+                page += 1
+                val subjects = runCatching {
+                    repository.getCategoryList(categoryTabId(category), page, CATEGORY_PAGE_SIZE)
+                }.getOrDefault(emptyList())
+                if (subjects.isEmpty()) {
+                    merged = com.flixvora.core.CategoryPaging.Merged(_uiState.value.categoryItems, 0)
+                    break
+                }
+                val mapped = CategoryFilter.apply(
+                    subjects.map { DataBridge.movieSubjectToMediaTitle(it, hint) }.distinctBy { it.id },
+                    category,
+                )
+                rememberRestricted(mapped)
+                val visible = visibleForProfile(mapped)
+                val step = com.flixvora.core.CategoryPaging.merge(_uiState.value.categoryItems, visible)
+                merged = step
+                if (step.added > 0) break
+            }
+            val outcome = merged ?: return@launch
             withContext(Dispatchers.Main) {
                 _uiState.update { current ->
                     if (current.selectedCategory != category) return@update current
-                    val merged = com.flixvora.core.CategoryPaging.merge(current.categoryItems, visible)
-                    categoryCache[category] = merged.items
+                    categoryCache[category] = outcome.items
                     current.copy(
-                        categoryItems = merged.items,
-                        categoryPage = nextPage,
+                        categoryItems = outcome.items,
+                        categoryPage = page,
                         categoryLoadingMore = false,
-                        categoryHasMore = merged.added > 0
+                        categoryHasMore = outcome.added > 0
                     )
                 }
             }
@@ -2017,8 +2044,19 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     private fun loadBrowsePage(tabId: Int, page: Int, title: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val fetched = runCatching { repository.getCategoryList(tabId, page, 50) }
+            // A browse route carries the tab it came from, so it can hold the same line the chips
+            // do: tab 8 is anime, tab 1 films, tab 5 series.
+            val chip = when (tabId) {
+                1 -> "Movies"
+                5 -> "Web Series"
+                8 -> "Anime"
+                else -> null
+            }
             val mapped = fetched.getOrDefault(emptyList())
-                .map { subject -> DataBridge.movieSubjectToMediaTitle(subject) }
+                .map { subject ->
+                    DataBridge.movieSubjectToMediaTitle(subject, CategoryFilter.categoryOf(chip.orEmpty()))
+                }
+                .let { rows -> if (chip == null) rows else CategoryFilter.apply(rows, chip) }
             rememberRestricted(mapped)
             val items = visibleForProfile(mapped)
             withContext(Dispatchers.Main) {
@@ -3373,6 +3411,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     // ---------------- Toast ----------------
 
+    fun completeIntro() {
+        prefs.introSeen = true
+        _uiState.update { it.copy(introSeen = true) }
+    }
+
     fun setNotificationsEnabled(enabled: Boolean) {
         prefs.notificationsEnabled = enabled
         _uiState.update { it.copy(notificationsEnabled = enabled) }
@@ -3415,5 +3458,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     private companion object {
         /** A published schedule is reused for this long before it is fetched again. */
         const val GUIDE_TTL_MS = 10 * 60 * 1000L
+
+        /** Pages a single scroll may walk through before it gives up on finding a new title. */
+        const val MAX_PAGES_PER_SCROLL = 3
     }
 }

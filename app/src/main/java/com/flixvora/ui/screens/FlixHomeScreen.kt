@@ -79,6 +79,7 @@ import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.core.TextPlural
 import com.flixvora.R
+import com.flixvora.core.CategoryFilter
 import com.flixvora.core.ContinueWatchingOrder
 
 private val HOME_CATEGORIES = listOf("Trending", "Movies", "Anime", "Web Series")
@@ -332,10 +333,12 @@ private fun CategoryGrid(
     // Keyed by chip: a new category starts at the top instead of inheriting the previous scroll,
     // which also stopped the next page loading the moment the chip was tapped.
     val gridState = remember(category) { LazyGridState() }
-    val nearEnd by remember(items.size, hasMore) {
+    // Last line of defence: whatever the feed handed back, a chip only ever renders its own kind.
+    val visibleItems = remember(items, category) { CategoryFilter.apply(items, category) }
+    val nearEnd by remember(visibleItems.size, hasMore) {
         derivedStateOf {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            last >= items.size - 4
+            last >= visibleItems.size - 4
         }
     }
     LaunchedEffect(nearEnd, hasMore, isLoadingMore, isLoading) {
@@ -343,12 +346,12 @@ private fun CategoryGrid(
     }
 
     when {
-        items.isEmpty() && isLoading -> Column(Modifier.fillMaxSize()) {
+        visibleItems.isEmpty() && isLoading -> Column(Modifier.fillMaxSize()) {
             FlixSkeletonRow(category)
             FlixSkeletonRow()
         }
 
-        items.isEmpty() && error != null -> FlixStateMessage(
+        visibleItems.isEmpty() && error != null -> FlixStateMessage(
             title = "Could not load $category",
             message = error,
             actionLabel = "Retry",
@@ -356,7 +359,7 @@ private fun CategoryGrid(
             modifier = Modifier.padding(top = FlixDimen.s12),
         )
 
-        items.isEmpty() -> FlixStateMessage(
+        visibleItems.isEmpty() -> FlixStateMessage(
             title = "No $category titles",
             message = "The catalogue did not return anything for this section.",
             actionLabel = "Retry",
@@ -379,7 +382,7 @@ private fun CategoryGrid(
             item(span = { GridItemSpan(3) }, key = "category_hero") {
                 // Every chip gets the same deck the Trending feed has, built from its own titles.
                 HeroDeck(
-                    items = items.take(5),
+                    items = visibleItems.take(5),
                     onPlay = onPlay,
                     onDetails = onOpenDetail,
                 )
@@ -398,7 +401,7 @@ private fun CategoryGrid(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = if (hasMore) "Loading more…" else "${items.size} titles",
+                        text = if (hasMore) "Loading more…" else "${visibleItems.size} titles",
                         color = FlixColor.textTertiary,
                         fontSize = FlixType.caption,
                         fontWeight = FontWeight.Medium,
@@ -406,7 +409,7 @@ private fun CategoryGrid(
                 }
             }
 
-            gridItems(items, key = { it.id }) { item ->
+            gridItems(visibleItems, key = { it.id }) { item ->
                 PosterCard(
                     item = item,
                     modifier = Modifier.fillMaxWidth(),
@@ -427,7 +430,7 @@ private fun CategoryGrid(
                         )
 
                         !hasMore -> Text(
-                            text = TextPlural.count(items.size, "title") + " in $category",
+                            text = TextPlural.count(visibleItems.size, "title") + " in $category",
                             color = FlixColor.textTertiary,
                             fontSize = FlixType.caption,
                         )
