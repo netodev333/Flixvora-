@@ -121,7 +121,7 @@ fun PillTabs(
     val accent = LocalAccentTheme.current
     Row(
         modifier = modifier
-            .glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.26f)
+            .glassControl(shape = RoundedCornerShape(FlixDimen.pill))
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -273,9 +273,9 @@ fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .then(
                 if (selected) {
-                    Modifier.glassAccent(accent.primary, shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.20f)
+                    Modifier.glassAccent(accent.primary, shape = RoundedCornerShape(FlixDimen.pill))
                 } else {
-                    Modifier.glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.30f)
+                    Modifier.glassControl(shape = RoundedCornerShape(FlixDimen.pill))
                 }
             )
             .bounceClickable(pressedScale = 0.93f, onClick = onClick)
@@ -328,7 +328,7 @@ fun InfoChip(text: String, modifier: Modifier = Modifier) {
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         modifier = modifier
-            .glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.28f)
+            .glassControl(shape = RoundedCornerShape(FlixDimen.pill))
             .padding(horizontal = 9.dp, vertical = 4.dp),
     )
 }
@@ -765,7 +765,7 @@ fun TileCard(
     val accent = LocalAccentTheme.current
     Box(
         modifier = modifier
-            .glassControl(shape = RoundedCornerShape(FlixDimen.radiusLg), scrim = 0.34f, tint = 0.10f)
+            .glassControl(shape = RoundedCornerShape(FlixDimen.radiusLg), tint = 0.10f)
             .bounceClickable(pressedScale = 0.95f, onClick = onClick)
             .height(96.dp)
             .padding(14.dp),
@@ -812,7 +812,7 @@ fun ShufflerNavBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp)
-            .glassPanel(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.66f, elevation = 10)
+            .glassPanel(shape = RoundedCornerShape(FlixDimen.pill), elevation = 10)
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -904,7 +904,6 @@ fun CentreSheet(
                     .fillMaxWidth()
                     .glassPanel(
                         shape = RoundedCornerShape(topStart = FlixDimen.radiusXl, topEnd = FlixDimen.radiusXl),
-                        scrim = 0.74f,
                         elevation = 18,
                     )
                     .navigationBarsPadding()

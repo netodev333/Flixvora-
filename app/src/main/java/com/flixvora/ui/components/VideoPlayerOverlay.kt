@@ -122,7 +122,7 @@ fun VideoPlayerOverlay(
                 if (!session.isLive) {
                     IconButton(
                         onClick = { currentSec = (currentSec - 10).coerceAtLeast(0) },
-                        modifier = Modifier.size(48.dp).glassControl(shape = CircleShape, scrim = 0.45f)
+                        modifier = Modifier.size(48.dp).glassControl(shape = CircleShape)
                     ) {
                         Icon(Icons.Default.Replay10, contentDescription = "-10s", tint = Color.White)
                     }
@@ -141,7 +141,7 @@ fun VideoPlayerOverlay(
                 if (!session.isLive) {
                     IconButton(
                         onClick = { currentSec = (currentSec + 10).coerceAtMost(session.durationSeconds) },
-                        modifier = Modifier.size(48.dp).glassControl(shape = CircleShape, scrim = 0.45f)
+                        modifier = Modifier.size(48.dp).glassControl(shape = CircleShape)
                     ) {
                         Icon(Icons.Default.Forward10, contentDescription = "+10s", tint = Color.White)
                     }
@@ -230,7 +230,7 @@ fun VideoPlayerOverlay(
                     .align(Alignment.BottomStart)
                     .padding(16.dp)
                     .fillMaxWidth()
-                    .glassPanel(shape = RoundedCornerShape(18.dp), scrim = 0.74f, elevation = 16)
+                    .glassPanel(shape = RoundedCornerShape(18.dp), elevation = 16)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -288,7 +288,7 @@ fun VideoPlayerOverlay(
                     .align(Alignment.BottomStart)
                     .padding(16.dp)
                     .fillMaxWidth()
-                    .glassPanel(shape = RoundedCornerShape(18.dp), scrim = 0.74f, elevation = 16)
+                    .glassPanel(shape = RoundedCornerShape(18.dp), elevation = 16)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -336,7 +336,7 @@ fun PersistentMiniPlayerBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .glassPanel(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.62f, elevation = 8)
+            .glassPanel(shape = RoundedCornerShape(FlixDimen.pill), elevation = 8)
             .border(1.dp, accent.primary.copy(alpha = 0.35f), RoundedCornerShape(FlixDimen.pill))
             .clickable { onExpand() }
             .padding(horizontal = 12.dp, vertical = 10.dp),

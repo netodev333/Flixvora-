@@ -458,7 +458,7 @@ private fun DownloadCard(
             modifier = Modifier
                 .height(72.dp)
                 .width(48.dp)
-                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.34f),
+                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm)),
         )
         Spacer(Modifier.width(FlixDimen.s3))
         Column(Modifier.weight(1f)) {

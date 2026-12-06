@@ -38,7 +38,7 @@ fun PinLockDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .glassPanel(shape = RoundedCornerShape(20.dp), scrim = 0.78f, elevation = 24)
+                .glassPanel(shape = RoundedCornerShape(20.dp), elevation = 24)
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -84,7 +84,7 @@ fun WatchPartyDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .glassPanel(shape = RoundedCornerShape(20.dp), scrim = 0.78f, elevation = 24)
+                .glassPanel(shape = RoundedCornerShape(20.dp), elevation = 24)
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

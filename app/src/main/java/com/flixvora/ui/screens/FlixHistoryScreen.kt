@@ -147,7 +147,7 @@ private fun HistoryCard(row: HistoryRow, onOpen: () -> Unit, onRemove: () -> Uni
         Modifier
             .fillMaxWidth()
             .height(88.dp)
-            .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd), scrim = 0.34f)
+            .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd))
             .clickable(onClick = onOpen)
             .padding(FlixDimen.s2),
         verticalAlignment = Alignment.CenterVertically,
@@ -156,7 +156,7 @@ private fun HistoryCard(row: HistoryRow, onOpen: () -> Unit, onRemove: () -> Uni
             Modifier
                 .height(72.dp)
                 .width(48.dp)
-                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.34f),
+                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm)),
         ) {
             AsyncImage(
                 model = row.posterUrl,

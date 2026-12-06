@@ -124,7 +124,7 @@ fun FlixNotificationsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(56.dp)
-                                    .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.34f),
+                                    .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(

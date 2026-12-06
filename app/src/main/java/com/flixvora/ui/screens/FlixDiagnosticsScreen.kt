@@ -102,7 +102,7 @@ fun FlixDiagnosticsScreen(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s1)
-                    .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd), scrim = 0.34f)
+                    .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd))
                     .border(1.dp, FlixColor.border, RoundedCornerShape(FlixDimen.radiusMd))
                     .padding(FlixDimen.s3),
                 verticalAlignment = Alignment.Top,

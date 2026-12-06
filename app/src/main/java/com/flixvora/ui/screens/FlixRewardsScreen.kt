@@ -163,7 +163,7 @@ fun FlixRewardsScreen(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = FlixDimen.screenPadding)
-                    .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd), scrim = 0.34f)
+                    .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd))
                     .padding(FlixDimen.s3),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -226,7 +226,7 @@ fun FlixRewardsScreen(
                     Box(
                         Modifier
                             .size(32.dp)
-                            .glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.34f),
+                            .glassControl(shape = RoundedCornerShape(FlixDimen.pill)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Filled.Star, contentDescription = null, tint = accent.primary, modifier = Modifier.size(16.dp))
@@ -258,7 +258,7 @@ fun FlixRewardsScreen(
 private fun RewardStatCell(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
         modifier
-            .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd), scrim = 0.34f)
+            .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd))
             .padding(vertical = FlixDimen.s3),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -45,7 +45,7 @@ fun StreamResolverSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .glassPanel(shape = RoundedCornerShape(22.dp), scrim = 0.80f, elevation = 24)
+                .glassPanel(shape = RoundedCornerShape(22.dp), elevation = 24)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

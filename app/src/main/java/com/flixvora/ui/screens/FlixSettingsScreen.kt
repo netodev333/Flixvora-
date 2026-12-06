@@ -683,7 +683,7 @@ private fun SettingsSection(
         Column(
             Modifier
                 .fillMaxWidth()
-                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusLg), scrim = 0.34f)
+                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusLg))
                 .padding(FlixDimen.s3),
         ) { content() }
     }

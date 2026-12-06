@@ -403,7 +403,7 @@ fun FlixDetailScreen(
                                 color = FlixColor.textSecondary,
                                 fontSize = FlixType.caption,
                                 modifier = Modifier
-                                    .glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.34f)
+                                    .glassControl(shape = RoundedCornerShape(FlixDimen.pill))
                                     .border(1.dp, FlixColor.border, RoundedCornerShape(FlixDimen.pill))
                                     .padding(horizontal = 10.dp, vertical = 4.dp),
                             )
@@ -1037,7 +1037,7 @@ private fun FlixEpisodeRow(
         Box(
             Modifier
                 .size(40.dp)
-                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.34f),
+                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm)),
             contentAlignment = Alignment.Center,
         ) {
             Text(

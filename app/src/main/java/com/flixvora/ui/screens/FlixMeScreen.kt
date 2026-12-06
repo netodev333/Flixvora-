@@ -171,7 +171,7 @@ fun FlixMeScreen(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = FlixDimen.screenPadding)
-                    .glassControl(shape = RoundedCornerShape(FlixDimen.radiusLg), scrim = 0.34f)
+                    .glassControl(shape = RoundedCornerShape(FlixDimen.radiusLg))
                     .clickable { showVipDetail = !showVipDetail }
                     .padding(FlixDimen.s4),
             ) {
@@ -447,7 +447,7 @@ fun FlixMeScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .glassControl(shape = RoundedCornerShape(FlixDimen.radiusLg), scrim = 0.34f)
+                        .glassControl(shape = RoundedCornerShape(FlixDimen.radiusLg))
                         .padding(horizontal = FlixDimen.s4, vertical = FlixDimen.s1),
                 ) {
                     ToggleRow("Download over Wi-Fi only", uiState.storageConfig.wifiOnly, onToggleWifiOnly)

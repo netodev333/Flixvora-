@@ -184,7 +184,7 @@ fun FlixSkeletonRow(title: String? = null) {
                     Modifier
                         .width(FlixDimen.posterWidth)
                         .aspectRatio(FlixDimen.posterAspect)
-                        .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.34f),
+                        .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm)),
                 )
             }
         }

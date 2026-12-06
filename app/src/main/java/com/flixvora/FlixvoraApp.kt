@@ -134,7 +134,7 @@ fun FlixvoraApp(
                         actionColor = accent.primary,
                         modifier = Modifier
                             .padding(horizontal = 10.dp, vertical = 4.dp)
-                            .glassPanel(shape = RoundedCornerShape(FlixDimen.radiusMd), scrim = 0.80f, elevation = 16),
+                            .glassPanel(shape = RoundedCornerShape(FlixDimen.radiusMd), elevation = 16),
                     )
                 }
             },

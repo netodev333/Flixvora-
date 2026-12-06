@@ -9,6 +9,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
@@ -21,10 +22,9 @@ import androidx.compose.ui.unit.dp
  * hairline carry the glass read at no cost.
  */
 
-/** A raised bar, sheet or card: heavier scrim, so text on it always stays legible. */
+/** A raised bar, sheet or card. */
 fun Modifier.glassPanel(
     shape: Shape = RoundedCornerShape(FlixDimen.radiusMd),
-    scrim: Float = 0.58f,
     tint: Float = 0.09f,
     sheen: Boolean = true,
     elevation: Int = 0,
@@ -41,7 +41,7 @@ fun Modifier.glassPanel(
     }
     modifier = modifier
         .clip(shape)
-        .background(FlixColor.bg.copy(alpha = scrim))
+        .background(FlixColor.bg)
         .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = tint), Color.White.copy(alpha = tint * 0.35f))))
     if (sheen) {
         modifier = modifier.background(
@@ -65,21 +65,20 @@ fun Modifier.glassPanel(
     )
 }
 
-/** A small control (icon button, chip, field): lighter tint so it reads as a pane of glass. */
+/** A small control (icon button, chip, field): same solid base, lighter tint. */
 fun Modifier.glassControl(
     shape: Shape = RoundedCornerShape(FlixDimen.radiusSm),
-    scrim: Float = 0.32f,
     tint: Float = 0.10f,
-): Modifier = glassPanel(shape = shape, scrim = scrim, tint = tint, sheen = false)
+): Modifier = glassPanel(shape = shape, tint = tint, sheen = false)
 
-/** A glass fill for a control that is also tinted by the accent. */
+/** A glass fill for a control that is also tinted by the accent. Blended, never see-through. */
 fun Modifier.glassAccent(
     color: Color,
     shape: Shape = RoundedCornerShape(FlixDimen.pill),
-    scrim: Float = 0.20f,
+    strength: Float = 0.20f,
 ): Modifier = this
     .clip(shape)
-    .background(color.copy(alpha = scrim))
+    .background(lerp(FlixColor.bg, color, strength))
     .border(
         width = 1.dp,
         brush = Brush.verticalGradient(

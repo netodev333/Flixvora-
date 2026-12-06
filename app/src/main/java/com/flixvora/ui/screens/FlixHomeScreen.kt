@@ -94,7 +94,7 @@ private fun FlixOfflineBanner() {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 4.dp)
-            .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.34f)
+            .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm))
             .padding(horizontal = FlixDimen.s3, vertical = FlixDimen.s2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -469,7 +469,7 @@ private fun FlixTopBar(
         Box(
             Modifier
                 .size(38.dp)
-                .glassAccent(accent.primary, shape = CircleShape, scrim = 0.26f)
+                .glassAccent(accent.primary, shape = CircleShape)
                 .clickable(onClick = onOpenProfile),
             contentAlignment = Alignment.Center,
         ) {

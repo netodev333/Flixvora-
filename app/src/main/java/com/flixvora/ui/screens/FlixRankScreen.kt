@@ -118,7 +118,7 @@ fun FlixRankScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .glassControl(shape = RoundedCornerShape(14.dp), scrim = 0.34f)
+                            .glassControl(shape = RoundedCornerShape(14.dp))
                             .clickable { onOpenTitle(item) }
                             .padding(FlixDimen.s3),
                         verticalAlignment = Alignment.CenterVertically,

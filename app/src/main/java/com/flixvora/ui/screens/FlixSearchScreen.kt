@@ -84,7 +84,7 @@ fun FlixSearchScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FlixDimen.screenPadding)
-                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm), scrim = 0.30f),
+                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm)),
             placeholder = { Text(stringResource(R.string.titles_genres_years), color = FlixColor.textTertiary, fontSize = FlixType.bodySm) },
             leadingIcon = {
                 Icon(Icons.Filled.Search, contentDescription = null, tint = FlixColor.textTertiary, modifier = Modifier.size(20.dp))
@@ -150,7 +150,7 @@ fun FlixSearchScreen(
                                 color = FlixColor.textSecondary,
                                 fontSize = FlixType.caption,
                                 modifier = Modifier
-                                    .glassControl(shape = RoundedCornerShape(FlixDimen.pill), scrim = 0.30f)
+                                    .glassControl(shape = RoundedCornerShape(FlixDimen.pill))
                                     .clickable { onQueryChange(term) }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                             )
