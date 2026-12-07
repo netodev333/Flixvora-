@@ -5,9 +5,14 @@ build/
 app/build/
 *.apk
 
-# Release signing key is committed on purpose: Android only installs an update whose
-# certificate matches the installed app, so this key must never be regenerated.
-# release-key.jks + key.properties live in the repo root and are the one source of truth.
+# Signing material never goes in the repo. Android only installs an update whose certificate
+# matches the installed app, so one key is pinned in app/build.gradle.kts and the CI secret
+# store; a locally generated key would silently break every update.
+release-key.jks
+key.properties
+*.jks
+*.keystore
+!debug.keystore
 debug.keystore
 
 # Local configuration

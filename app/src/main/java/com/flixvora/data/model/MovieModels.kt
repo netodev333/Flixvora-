@@ -258,11 +258,7 @@ data class UserProfile(
     val nickname: String = "",
     val avatar: String = "",
     val email: String = "",
-    val vip: Int = 0,
     val userId: String = "",
-    val vipExpire: String = "",
-    val vipDaysLeft: Int = 0,
-    val vipPoint: Int = 0,
     val wantToSeeCount: Int = 0,
     val haveSeenCount: Int = 0,
     val favoriteCount: Int = 0

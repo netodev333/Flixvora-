@@ -165,6 +165,22 @@ jobs:
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
           echo "size=$SIZE" >> "$GITHUB_OUTPUT"
 
+      # The installed app only accepts an APK signed with the key it already trusts. Publish
+      # nothing unless the signer is the pinned certificate, otherwise every user sees
+      # INSTALL_FAILED_UPDATE_INCOMPATIBLE and the build looks broken.
+      - name: Verify pinned signature
+        run: |
+          EXPECTED="b7cfa373245020e02865de4de476f40c5d661d367854e7de3e4a7961ae1f7833"
+          SDK="${ANDROID_SDK_ROOT:-$HOME/android-sdk}"
+          BT=$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)
+          ACTUAL=$("$BT/apksigner" verify --print-certs "${{ steps.apk.outputs.path }}" \
+            | awk -F': ' '/Signer #1 certificate SHA-256 digest/{print $2}')
+          echo "APK signer: ${ACTUAL:-none}"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::APK is signed by '${ACTUAL:-none}', expected '$EXPECTED'. Refusing to publish."
+            exit 1
+          fi
+
       - name: Create version.json
         if: github.ref == 'refs/heads/main'
         run: |
@@ -173,8 +189,11 @@ jobs:
             "versionName": "${{ steps.version.outputs.name }}",
             "versionCode": ${{ steps.version.outputs.code }},
             "sha256": "${{ steps.apk_info.outputs.sha256 }}",
+            "sizeBytes": ${{ steps.apk_info.outputs.size }},
             "size": ${{ steps.apk_info.outputs.size }},
+            "downloadUrl": "https://github.com/${{ github.repository }}/releases/download/v${{ steps.version.outputs.name }}/Flixvora.apk",
             "url": "https://github.com/${{ github.repository }}/releases/download/v${{ steps.version.outputs.name }}/Flixvora.apk",
+            "changelog": "Flixvora v${{ steps.version.outputs.name }} - built from ${{ github.sha }}",
             "releaseNotes": "Flixvora v${{ steps.version.outputs.name }} - built from ${{ github.sha }}"
           }
           EOV

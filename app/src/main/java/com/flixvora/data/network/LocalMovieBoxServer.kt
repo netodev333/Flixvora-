@@ -665,8 +665,6 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                             Pair(200, "{\"logged_in\": false, \"mode\": \"Guest Access\", \"session_id\": \"local_session\"}")
 
                         } else {
-                            val vipInfo = userMap?.get("vipInfo") as? Map<String, Any?>
-
                             val mySubject = userMap?.get("mySubject") as? Map<String, Any?>
 
                             val favoriteInfo = userMap?.get("favoriteInfo") as? Map<String, Any?>
@@ -681,15 +679,7 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
                                 "email" to (userInfo?.get("mail") ?: userMap?.get("email") ?: ""),
 
-                                "vip" to (if (vipInfo?.get("isActive") == true || userMap?.get("vip")?.toString()?.toDoubleOrNull()?.toInt() == 1) 1 else 0),
-
                                 "userId" to (userInfo?.get("userId") ?: userMap?.get("userId") ?: ""),
-
-                                "vipExpire" to (vipInfo?.get("expiryDate") ?: ""),
-
-                                "vipDaysLeft" to (vipInfo?.get("daysLeft")?.toString()?.toDoubleOrNull()?.toInt() ?: 0),
-
-                                "vipPoint" to (vipInfo?.get("point")?.toString()?.toDoubleOrNull()?.toInt() ?: 0),
 
                                 "wantToSeeCount" to (mySubject?.get("wantToSeeCount")?.toString()?.toDoubleOrNull()?.toInt() ?: 0),
 
@@ -824,8 +814,6 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
                                 "email" to (data["email"] ?: account),
 
-                                "vip" to (data["vip"] ?: 0),
-
                                 "userId" to (data["userId"] ?: "")
 
                             )
@@ -919,8 +907,6 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                                 "avatar" to avatar,
 
                                 "email" to (data?.get("email") ?: account),
-
-                                "vip" to (data?.get("vip") ?: 0),
 
                                 "userId" to (data?.get("userId") ?: "")
 

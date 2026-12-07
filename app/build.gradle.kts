@@ -1,6 +1,8 @@
 import java.util.Properties
 import java.io.FileInputStream
 import java.io.File
+import java.security.KeyStore
+import java.security.MessageDigest
 
 plugins {
   alias(libs.plugins.android.application)
@@ -20,6 +22,20 @@ android {
   // A release build without a complete key set used to fail deep inside the
   // packaging step with an unreadable error. Check the four values up front and
   // say exactly what is missing; see key.properties.example.
+  // The one certificate Android will accept as an update for an installed Flixvora. Every
+  // release since v14.0 carries it; a build signed with anything else installs as a new app
+  // and fails with INSTALL_FAILED_UPDATE_INCOMPATIBLE, so a mismatch is a hard build error.
+  val pinnedSignerSha256 = "b7cfa373245020e02865de4de476f40c5d661d367854e7de3e4a7961ae1f7833"
+
+  fun certificateSha256(file: java.io.File, storePassword: String, alias: String): String? =
+    runCatching {
+      val store = KeyStore.getInstance(file, storePassword.toCharArray())
+      file.inputStream().use { store.load(it, storePassword.toCharArray()) }
+      val cert = store.getCertificate(alias) ?: return@runCatching null
+      MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+        .joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
   val requiredKeyProps = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
   val missingKeyProps = requiredKeyProps.filter { keystoreProperties.getProperty(it).isNullOrBlank() }
   val hasReleaseKey = missingKeyProps.isEmpty() &&
@@ -28,8 +44,22 @@ android {
     logger.lifecycle(
       "Release signing disabled: key.properties is missing or incomplete (" +
         (missingKeyProps.ifEmpty { listOf("storeFile not found on disk") }.joinToString(", ")) +
-        "). Release APKs will be unsigned."
+        "). Release APKs will be unsigned; CI signs with the pinned key."
     )
+  } else {
+    val keyFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+    val actual = certificateSha256(
+      keyFile,
+      keystoreProperties.getProperty("storePassword"),
+      keystoreProperties.getProperty("keyAlias"),
+    )
+    if (actual != null && actual != pinnedSignerSha256) {
+      throw GradleException(
+        "Signing key mismatch: ${keyFile.name} signs with $actual but every installed Flixvora " +
+          "accepts only $pinnedSignerSha256. Shipping this build would break in-place updates. " +
+          "Use the pinned keystore (CI secret store) or unset key.properties to build unsigned."
+      )
+    }
   }
 
   // Third-party API credentials are never hardcoded here: a literal ends up in

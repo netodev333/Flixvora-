@@ -298,5 +298,10 @@ data class AppUpdateState(
      * A verified APK for [latestVersion] is already on disk. The card then offers Install, so a
      * failed or cancelled installer never costs another download.
      */
-    val readyToInstall: Boolean = false
+    val readyToInstall: Boolean = false,
+    /**
+     * The published APK is signed with a different key than the installed build, so Android will
+     * refuse the update. Only a one-time uninstall clears this.
+     */
+    val signatureConflict: Boolean = false
 )

@@ -70,6 +70,7 @@ fun FlixUpdateCard(
     update: AppUpdateState,
     onCheck: () -> Unit,
     onDownload: () -> Unit,
+    onUninstall: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalAccentTheme.current
@@ -213,6 +214,18 @@ fun FlixUpdateCard(
                     trackColor = FlixColor.raised,
                     strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
                 )
+            }
+
+            if (update.signatureConflict) {
+                Spacer(Modifier.height(FlixDimen.s2))
+                Text(
+                    "The published build is signed with a different key than the app on this phone, " +
+                        "so Android blocks the update. Uninstall once, then install the new APK.",
+                    color = FlixColor.error,
+                    fontSize = FlixType.caption,
+                )
+                Spacer(Modifier.height(FlixDimen.s2))
+                BouncyButton(text = "Uninstall and reinstall", enabled = true, onClick = onUninstall)
             }
 
             if (!update.message.isNullOrBlank() && !available && !update.isChecking) {

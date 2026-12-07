@@ -41,7 +41,6 @@
     <string name="current">Current</string>
     <string name="d_pad_focus_row">D-Pad Focus Row</string>
     <string name="d_pad_remote_focus_quick_channel_zapping">D-Pad Remote Focus &amp; Quick Channel Zapping</string>
-    <string name="daily_task">Daily task</string>
     <string name="delete">Delete</string>
     <string name="delete_all">Delete all</string>
     <string name="delete_all_downloads">Delete all downloads?</string>
@@ -68,7 +67,6 @@
     <string name="live_tv">LIVE TV</string>
     <string name="loading_channels">Loading channels…</string>
     <string name="loading_guide">Loading guide…</string>
-    <string name="loading_offers">Loading offers…</string>
     <string name="multi_source_resolver">MULTI-SOURCE RESOLVER</string>
     <string name="my_list">My list</string>
     <string name="no_comments_on_this_clip_s_title_yet">No comments on this clip\'s title yet.</string>
@@ -95,7 +93,6 @@
     <string name="recent_activity">Recent activity</string>
     <string name="recent_searches">Recent searches</string>
     <string name="refresh">Refresh</string>
-    <string name="refreshing_offers">Refreshing offers…</string>
     <string name="remove">Remove</string>
     <string name="remove_pin">Remove PIN</string>
     <string name="retry">Retry</string>
@@ -104,7 +101,6 @@
     <string name="scores_and_line_ups_are_not_published_by_this_fe">Scores and line-ups are not published by this feed; only the live stream is available.</string>
     <string name="search_channels_categories_programmes">Search channels, categories, programmes</string>
     <string name="search_clips">Search clips</string>
-    <string name="see_offers">See offers</string>
     <string name="send">Send</string>
     <string name="shorts">Shorts</string>
     <string name="simulate_auto_failover">Simulate Auto-Failover</string>
@@ -120,7 +116,7 @@
     <string name="subtitles">Subtitles</string>
     <string name="subtitles_playback_timestamps_sync_automatically">Subtitles &amp; playback timestamps sync automatically across participants.</string>
     <string name="switch_profile">Switch profile</string>
-    <string name="tap_run_to_probe_the_proxy_catalogue_category_ta">Tap Run to probe the proxy, catalogue, category tabs, search, live TV and VIP routes.</string>
+    <string name="tap_run_to_probe_the_proxy_catalogue_category_ta">Tap Run to probe the proxy, catalogue, category tabs, search and live TV routes.</string>
     <string name="the_provider_publishes_only_now_next_for_this_ch">The provider publishes only now/next for this channel; tap Refresh to ask again for a full schedule.</string>
     <string name="this_channel_has_no_published_schedule_right_now">This channel has no published schedule right now. The stream plays without a guide.</string>
     <string name="this_removes_every_resume_point_and_continue_wat">This removes every resume point and Continue Watching entry. Downloads are not affected.</string>
@@ -134,7 +130,6 @@
     <string name="use_the_tv_remote_to_seek_stop_casting_to_play_o">Use the TV remote to seek. Stop casting to play on this phone.</string>
     <string name="watch_live">Watch Live</string>
     <string name="watch_party_room_fx_8492">Watch Party Room · FX-8492</string>
-    <string name="watch_something_and_your_points_show_up_here">Watch something and your points show up here.</string>
     <string name="watch_stream">Watch stream</string>
     <string name="watch_the_title">Watch the title</string>
     <string name="watch_video">Watch video</string>

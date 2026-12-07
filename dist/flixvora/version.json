@@ -1,9 +1,9 @@
 {
-  "versionName": "15.5",
-  "versionCode": 104,
+  "versionName": "15.6",
+  "versionCode": 105,
   "forceUpdate": false,
-  "changelog": "Player me audio language changer: jo title Hindi/Tamil/Telugu dub publish karta hai, uska audio sheet ab har language dikhata hai aur select karte hi wahi dub ka stream load hota hai (play-info resource id se) \u2014 position bhi wahin se resume hoti hai. Launcher icon full-bleed: white border/ring gaya, frame ab mint, adaptive background bitmap so koi device white backdrop na dikhaye.",
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.5/Flixvora.apk",
+  "changelog": "Update ab hamesha install hoga: ek hi signing key pin hai. Purani builds do alag keys se sign ho rahi thi (CI aur local), isliye 'signature mismatch' aata tha \u2014 ab galat key se build hi nahi ban sakti, CI publish se pehle certificate verify karta hai. VIP, Premium, Points aur Rewards poori tarah hata diye (code, UI, strings, API routes).",
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.6/Flixvora.apk",
   "sha256": "0f55019cf126d73580acf46bb0b1a1b3727eaf9acf7ae34f6dcd604262171c60",
   "sizeBytes": 7264266
 }

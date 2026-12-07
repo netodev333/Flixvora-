@@ -11,8 +11,6 @@ import com.flixvora.data.network.AniFamRetrofitClient
 import com.flixvora.data.network.ExtendedApi
 import com.flixvora.data.model.AppTab
 import com.flixvora.data.model.GuideEntry
-import com.flixvora.data.model.Promotion
-import com.flixvora.data.model.VipStatus
 import com.flixvora.data.parse.JsonDigger
 import com.flixvora.data.network.GetListRequest
 import com.flixvora.data.network.MovieBoxApi
@@ -1250,104 +1248,7 @@ class MovieRepository(
             }.distinctBy { it.first }
     }
 
-    /**
-     * VIP membership status from `vip/member/detail`.
-     *
-     * The route answers with an untyped envelope, so every field is discovered
-     * rather than assumed: the richest object that mentions a level or a
-     * benefit list wins, and a region-gated 403 degrades to an empty status.
-     */
-    suspend fun getVipStatus(): VipStatus {
-        val raw = safeExt { it.getVipMemberDetail().string() } ?: return VipStatus()
-        val root = JsonDigger.parse(raw) ?: return VipStatus()
-        val holder = JsonDigger.objectsWith(
-            root,
-            listOf("vipLevel", "memberLevel", "isVip", "vipStatus", "expireTime", "vipEndTime", "benefits", "rights")
-        ).maxByOrNull { it.length() } ?: return VipStatus()
 
-        val level = firstNonBlank(
-            holder.optString("vipLevel"),
-            holder.optString("memberLevel"),
-            holder.optString("levelName"),
-            holder.optString("level")
-        )
-        val expires = firstNonBlank(
-            holder.optString("expireTime"),
-            holder.optString("vipEndTime"),
-            holder.optString("endTime"),
-            holder.optString("expireDate")
-        )
-        val points = firstNonBlank(
-            holder.optString("points"),
-            holder.optString("integral"),
-            holder.optString("coin")
-        )
-        val benefits = mutableListOf<String>()
-        val arrays = listOf("benefits", "rights", "privilegeList", "privileges")
-        for (key in arrays) {
-            val array = holder.optJSONArray(key) ?: continue
-            for (i in 0 until array.length()) {
-                val obj = array.optJSONObject(i)
-                val label = if (obj != null) {
-                    firstNonBlank(
-                        obj.optString("name"),
-                        obj.optString("title"),
-                        obj.optString("desc"),
-                        obj.optString("rightName")
-                    )
-                } else {
-                    array.optString(i)
-                }
-                if (label.isNotBlank() && label !in benefits) benefits += label
-            }
-        }
-        val member = holder.optBoolean("isVip", false) ||
-            holder.optInt("vipStatus", 0) > 0 ||
-            level.isNotBlank()
-        return VipStatus(
-            isMember = member,
-            level = level,
-            expiresAt = expires,
-            points = points,
-            benefits = benefits.take(12)
-        )
-    }
-
-    /**
-     * SKU promotions from `activity/marketing/sku-promotion`.
-     *
-     * Prices stay display strings on purpose: the payload never states a
-     * currency per row reliably, and computing a price would invent one.
-     */
-    suspend fun getPromotions(): List<Promotion> {
-        val raw = safeExt { it.getSkuPromotions().string() } ?: return emptyList()
-        val root = JsonDigger.parse(raw) ?: return emptyList()
-        return JsonDigger.objectsWith(
-            root,
-            listOf("skuName", "skuTitle", "productName", "salePrice", "price", "actualPrice")
-        ).mapNotNull { obj ->
-            val title = firstNonBlank(
-                obj.optString("skuName"),
-                obj.optString("skuTitle"),
-                obj.optString("productName"),
-                obj.optString("name"),
-                obj.optString("title")
-            )
-            if (title.isBlank()) return@mapNotNull null
-            val price = priceText(obj.opt("salePrice"))
-                .ifBlank { priceText(obj.opt("actualPrice")) }
-                .ifBlank { priceText(obj.opt("price")) }
-            Promotion(
-                id = firstNonBlank(obj.optString("skuId"), obj.optString("id"), title),
-                title = title,
-                subtitle = firstNonBlank(obj.optString("desc"), obj.optString("subTitle"), obj.optString("description")),
-                price = price,
-                badge = firstNonBlank(obj.optString("tag"), obj.optString("badge"), obj.optString("label")),
-                image = firstNonBlank(obj.optString("cover"), obj.optString("image"), obj.optString("picUrl")),
-                endsAt = firstNonBlank(obj.optString("endTime"), obj.optString("expireTime"), obj.optString("validEnd"))
-            )
-        }.distinctBy { it.id }.take(40)
-    }
 
     /**
      * Catalogue tabs declared by `subject-api/bottom-tab`.
@@ -1369,29 +1270,6 @@ class MovieRepository(
 
     private fun firstNonBlank(vararg values: String): String =
         values.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-
-    private fun priceText(value: Any?): String = when (value) {
-        null -> ""
-        is Number -> value.toString()
-        is String -> value
-        is org.json.JSONObject -> {
-            val amount = firstNonBlank(
-                value.optString("amount"),
-                value.optString("price"),
-                value.optString("value")
-            )
-            val currency = firstNonBlank(value.optString("currencySymbol"), value.optString("currency"))
-            if (amount.isBlank()) "" else {
-                val symbol = when (currency.uppercase()) {
-                    "INR", "RS", "₹" -> "₹"
-                    "USD", "$" -> "$"
-                    else -> ""
-                }
-                if (symbol.isBlank()) "$amount $currency".trim() else "$symbol$amount"
-            }
-        }
-        else -> ""
-    }
 
     suspend fun getSportNews(page: Int = 1): List<SportNewsItem> =
         safeExt { it.getSportNewsTrending(page, 20).data?.items } ?: emptyList()

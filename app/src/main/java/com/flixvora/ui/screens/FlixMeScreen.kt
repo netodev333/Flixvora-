@@ -26,24 +26,16 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,7 +53,6 @@ import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.bounceClickable
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
-import com.flixvora.ui.design.GhostPill
 import com.flixvora.ui.design.TileCard
 import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.LocalFlixHaze
@@ -83,24 +74,16 @@ fun FlixMeScreen(
     onClearDownloads: () -> Unit,
     onCheckUpdates: () -> Unit,
     onDownloadUpdate: () -> Unit,
+    onUninstallForUpdate: () -> Unit = {},
     onOpenDownloads: () -> Unit,
     onOpenHistory: () -> Unit = {},
-    onOpenRewards: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenRank: () -> Unit = {},
-    onOpenOffers: () -> Unit = {},
-    onRefreshVip: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val hours = uiState.storageConfig.watchMinutesTotal / 60f
-    val points = (uiState.storageConfig.watchMinutesTotal * 10).coerceAtLeast(0)
-    val dailyGoalMinutes = 30
-    val todayMinutes = uiState.storageConfig.watchMinutesTotal % 60
-    val vip = uiState.vipStatus
-    val member = vip?.isMember == true
-    var showVipDetail by remember { mutableStateOf(false) }
 
     // The nav bar floats over this tab, so the list is the layer it blurs and pads past it.
     val haze = LocalFlixHaze.current
@@ -175,127 +158,6 @@ fun FlixMeScreen(
             }
         }
 
-        item("membership") {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = FlixDimen.screenPadding)
-                    .glassControl(shape = RoundedCornerShape(FlixDimen.radiusLg))
-                    .clickable { showVipDetail = !showVipDetail }
-                    .padding(FlixDimen.s4),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(FlixDimen.pill))
-                            .background(accent.primary.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Filled.Star, contentDescription = null, tint = accent.primary, modifier = Modifier.size(15.dp))
-                    }
-                    Spacer(Modifier.width(FlixDimen.s2))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            when {
-                                uiState.vipLoading -> "Checking membership…"
-                                member && vip?.level?.isNotBlank() == true -> "VIP · ${vip.level}"
-                                member -> "VIP member"
-                                else -> "VIP membership"
-                            },
-                            color = FlixColor.textPrimary,
-                            fontSize = FlixType.titleSm,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            when {
-                                member && vip?.expiresAt?.isNotBlank() == true -> "Active until ${vip.expiresAt}"
-                                member -> "Active"
-                                vip == null && !uiState.vipLoading -> "Not available in this region"
-                                else -> "See what is included"
-                            },
-                            color = FlixColor.textSecondary,
-                            fontSize = FlixType.caption,
-                        )
-                    }
-                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FlixColor.textTertiary)
-                }
-                if (showVipDetail) {
-                    Spacer(Modifier.height(FlixDimen.s3))
-                    val benefits = vip?.benefits.orEmpty()
-                    if (benefits.isEmpty()) {
-                        Text(
-                            if (uiState.vipLoading) "Loading membership detail…"
-                            else "Membership detail is not published for this region. Plans and prices are shown under Offers.",
-                            color = FlixColor.textSecondary,
-                            fontSize = FlixType.bodySm,
-                        )
-                    } else {
-                        benefits.forEach { line ->
-                            Text(
-                                "• $line",
-                                color = FlixColor.textSecondary,
-                                fontSize = FlixType.bodySm,
-                            )
-                        }
-                    }
-                    if (!vip?.points.isNullOrBlank()) {
-                        Spacer(Modifier.height(FlixDimen.s1))
-                        Text("${vip?.points} points", color = FlixColor.textTertiary, fontSize = FlixType.caption)
-                    }
-                    Spacer(Modifier.height(FlixDimen.s3))
-                    Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
-                        GhostPill(stringResource(R.string.see_offers), onClick = onOpenOffers)
-                        GhostPill(stringResource(R.string.refresh), onClick = onRefreshVip)
-                    }
-                }
-            }
-        }
-
-        item("rewards") {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3)
-                    .clip(RoundedCornerShape(FlixDimen.radiusLg))
-                    .background(Brush.linearGradient(listOf(accent.primary, accent.bright)))
-                    .bounceClickable(pressedScale = 0.96f, onClick = onOpenRewards)
-                    .padding(FlixDimen.s4),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Star, contentDescription = null, tint = accent.onPrimary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(FlixDimen.s2))
-                    Text(
-                        "$points points",
-                        color = accent.onPrimary,
-                        fontSize = FlixType.titleSm,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(stringResource(R.string.daily_task),
-                        color = accent.onPrimary.copy(alpha = 0.8f),
-                        fontSize = FlixType.caption,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                Spacer(Modifier.height(FlixDimen.s2))
-                Text(
-                    "Watch $dailyGoalMinutes min today to earn 50 pts",
-                    color = accent.onPrimary.copy(alpha = 0.9f),
-                    fontSize = FlixType.bodySm,
-                )
-                Spacer(Modifier.height(FlixDimen.s3))
-                LinearProgressIndicator(
-                    progress = { (todayMinutes.toFloat() / dailyGoalMinutes).coerceIn(0f, 1f) },
-                    color = accent.onPrimary,
-                    trackColor = accent.onPrimary.copy(alpha = 0.25f),
-                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(FlixDimen.radiusXs)),
-                )
-            }
-        }
-
         item("shortcuts") {
             Column(Modifier.padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3)) {
                 SectionLabel("SHORTCUTS")
@@ -319,28 +181,11 @@ fun FlixMeScreen(
                 Spacer(Modifier.height(FlixDimen.s2))
                 Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
                     TileCard(
-                        label = "Rewards",
-                        icon = Icons.Filled.Star,
-                        watermark = Icons.Filled.Star,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenRewards,
-                    )
-                    TileCard(
                         label = "Rankings",
                         icon = Icons.Filled.TrendingUp,
                         watermark = Icons.Filled.TrendingUp,
                         modifier = Modifier.weight(1f),
                         onClick = onOpenRank,
-                    )
-                }
-                Spacer(Modifier.height(FlixDimen.s2))
-                Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
-                    TileCard(
-                        label = "Offers",
-                        icon = Icons.Filled.LocalOffer,
-                        watermark = Icons.Filled.LocalOffer,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenOffers,
                     )
                     TileCard(
                         label = "Connection check",
@@ -441,6 +286,7 @@ fun FlixMeScreen(
                     update = uiState.update,
                     onCheck = onCheckUpdates,
                     onDownload = onDownloadUpdate,
+                    onUninstall = onUninstallForUpdate,
                 )
             }
         }

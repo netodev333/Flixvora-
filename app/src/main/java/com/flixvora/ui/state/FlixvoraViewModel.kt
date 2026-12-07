@@ -203,11 +203,6 @@ data class FlixvoraUiState(
     val homeMoreLoading: Boolean = false,
     val homeMoreHasMore: Boolean = false,
     val homeMorePage: Int = 1,
-    val vipStatus: com.flixvora.data.model.VipStatus? = null,
-    val vipLoading: Boolean = false,
-    val promotions: List<com.flixvora.data.model.Promotion> = emptyList(),
-    val promotionsLoading: Boolean = false,
-    val promotionsError: String? = null,
     val appTabs: List<com.flixvora.data.model.AppTab> = emptyList(),
     val detailRecommendations: List<MediaTitle> = emptyList(),
     val detailQualities: List<String> = emptyList(),
@@ -405,7 +400,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         observeDownloads()
         loadHome()
         loadAppTabs()
-        loadVipStatus()
         refreshUnreadCount()
         pruneUpdateFiles()
         checkForUpdates(isManual = false)
@@ -835,8 +829,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     /**
      * Pings every layer the app depends on so a blank screen can be explained
-     * instead of guessed at: proxy, catalogue, category tab, search, live TV,
-     * VIP. Each row keeps the real detail (row counts or the exception text).
+     * instead of guessed at: proxy, catalogue, category tab, search, live TV.
+     * Each row keeps the real detail (row counts or the exception text).
      */
     fun runDiagnostics() {
         if (_uiState.value.diagnosticsRunning) return
@@ -875,10 +869,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             probe("Search") {
                 val n = repository.search("action", 1).size
                 if (n == 0) throw IllegalStateException("returned 0 titles") else "$n hits"
-            }
-            probe("VIP detail") {
-                val vip = repository.getVipStatus()
-                if (vip.isEmpty) "route answered with no membership data" else "level=${vip.level.ifBlank { "-" }}"
             }
             probe("Playback · movie") {
                 val subject = repository.getTrending(1, 5).firstOrNull { !it.isTvShow }
@@ -1998,40 +1988,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    // ---------------- VIP, promotions, server tabs ----------------
-
-    fun loadVipStatus(force: Boolean = false) {
-        val current = _uiState.value
-        if (current.vipLoading) return
-        if (!force && current.vipStatus != null) return
-        _uiState.update { it.copy(vipLoading = true) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val status = runCatching { repository.getVipStatus() }
-                .getOrDefault(com.flixvora.data.model.VipStatus())
-            withContext(Dispatchers.Main) {
-                _uiState.update { it.copy(vipStatus = status, vipLoading = false) }
-            }
-        }
-    }
-
-    fun loadPromotions(force: Boolean = false) {
-        val current = _uiState.value
-        if (current.promotionsLoading) return
-        if (!force && current.promotions.isNotEmpty()) return
-        _uiState.update { it.copy(promotionsLoading = true, promotionsError = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val rows = runCatching { repository.getPromotions() }.getOrDefault(emptyList())
-            withContext(Dispatchers.Main) {
-                _uiState.update {
-                    it.copy(
-                        promotions = rows,
-                        promotionsLoading = false,
-                        promotionsError = if (rows.isEmpty()) "No promotions published for this region" else null
-                    )
-                }
-            }
-        }
-    }
+    // ---------------- Server tabs ----------------
 
     fun loadAppTabs() {
         if (appTabsLoaded || _uiState.value.appTabs.isNotEmpty()) return
@@ -3507,7 +3464,18 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
         if (!isSameAppApk(target)) {
             target.delete()
-            throw IllegalStateException("Update rejected: package or signature mismatch")
+            val signatureConflict = archivePackageName(target) == getApplication<Application>().packageName
+            if (signatureConflict) {
+                withContext(Dispatchers.Main) {
+                    _uiState.update {
+                        it.copy(update = it.update.copy(signatureConflict = true, readyToInstall = false))
+                    }
+                }
+                throw IllegalStateException(
+                    "This build is signed with a different key. Uninstall the app once, then install again."
+                )
+            }
+            throw IllegalStateException("Update rejected: not a Flixvora package")
         }
         target
     }
@@ -3556,6 +3524,21 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun archivePackageName(file: java.io.File): String? =
+        getApplication<Application>().packageManager
+            .getPackageArchiveInfo(file.absolutePath, 0)?.packageName
+
+    /**
+     * Opens the system uninstall sheet for this app. A build signed with another key can never be
+     * updated in place, so the user has to remove it once; the release page then installs cleanly.
+     */
+    fun requestUninstallForSignatureChange() {
+        val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:${getApplication<Application>().packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { getApplication<Application>().startActivity(intent) }
+            .onFailure { showToast("Open Settings → Apps → Flixvora → Uninstall") }
     }
 
     /** Rejects an APK that is not our package or is signed by a different key. */

@@ -383,3 +383,23 @@ with that dub's `resourceId` (`AudioTrackMetadata.dubResourceId`). The player's 
 `session.audioTracks` first (catalogue languages) and only then extra in-manifest tracks;
 `FlixvoraViewModel.switchAudioLanguage` carries `livePositionMs` into `PlayerSession.startPositionMs`
 so the reload resumes at the same second.
+
+### One signing key, enforced (v15.6)
+
+Android refuses an update whose certificate differs from the installed app, so the release
+certificate is pinned in two places and nothing can ship without it:
+
+- `app/build.gradle.kts` holds `pinnedSignerSha256` (`b7cfa373…1f7833`, the key every release since
+  v14.0 uses) and throws a `GradleException` when the configured keystore disagrees.
+- `.github/workflows/build.yml` runs `apksigner verify --print-certs` before publishing and fails
+  the job on a mismatch.
+- Signing material stays out of the repo (`*.jks`, `key.properties` are gitignored). Local builds
+  are unsigned on purpose; CI signs with the secret keystore.
+- `AppUpdateState.signatureConflict` plus the update card's "Uninstall and reinstall" action
+  handles phones that still carry a pre-v14.0 build.
+
+### No VIP, premium, points or rewards (v15.6)
+
+`VipStatus`, `Promotion`, `vip/member/detail`, `activity/marketing/sku-promotion`,
+`FlixRewardsScreen`, `FlixOffersScreen`, the Me-tab membership/rewards cards and every related
+string are gone. Do not reintroduce monetisation surfaces.

@@ -57,7 +57,7 @@ import com.flixvora.ui.theme.FlixvoraTheme
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.ui.theme.TextSecondary
 
-private enum class AppOverlay { NONE, SEARCH, HISTORY, REWARDS, SETTINGS, INBOX, BROWSE, RANK, OFFERS, DIAGNOSTICS, WATCHLIST }
+private enum class AppOverlay { NONE, SEARCH, HISTORY, SETTINGS, INBOX, BROWSE, RANK, DIAGNOSTICS, WATCHLIST }
 
 @Composable
 fun FlixvoraApp(
@@ -303,16 +303,6 @@ fun FlixvoraApp(
                         onRun = { viewModel.runDiagnostics() }
                     )
 
-                    overlay == AppOverlay.OFFERS -> FlixOffersScreen(
-                        promotions = uiState.promotions,
-                        isLoading = uiState.promotionsLoading,
-                        error = uiState.promotionsError,
-                        vipStatus = uiState.vipStatus,
-                        onBack = { overlay = AppOverlay.NONE },
-                        onRetry = { viewModel.loadPromotions(force = true) }
-                    )
-
-
                     uiState.browseTabId != null && uiState.selectedDetail == null -> FlixBrowseScreen(
                         title = uiState.browseTitle,
                         items = uiState.safeBrowseItems,
@@ -354,11 +344,6 @@ fun FlixvoraApp(
                         onRemoveWatchlist = { viewModel.toggleWatchlist(it) },
                         onClearAll = { viewModel.clearWatchlist() },
                         onBrowse = { overlay = AppOverlay.NONE }
-                    )
-
-                    overlay == AppOverlay.REWARDS -> FlixRewardsScreen(
-                        uiState = uiState,
-                        onBack = { overlay = AppOverlay.NONE }
                     )
 
                     uiState.selectedDetail != null -> {
@@ -459,21 +444,15 @@ fun FlixvoraApp(
                                     onClearDownloads = { viewModel.clearDownloads() },
                                     onCheckUpdates = { viewModel.checkForUpdates(isManual = true) },
                                     onDownloadUpdate = { viewModel.downloadUpdate() },
+                                    onUninstallForUpdate = { viewModel.requestUninstallForSignatureChange() },
                                     onOpenDownloads = { viewModel.selectTab(MainNavTab.DOWNLOADS) },
                                     onOpenHistory = { overlay = AppOverlay.HISTORY },
-                                    onOpenRewards = { overlay = AppOverlay.REWARDS },
                                     onOpenSearch = { overlay = AppOverlay.SEARCH },
                                     onOpenSettings = { overlay = AppOverlay.SETTINGS },
                                     onOpenRank = {
                                         overlay = AppOverlay.RANK
                                         viewModel.loadRank()
                                     },
-                                    onOpenOffers = {
-                                        overlay = AppOverlay.OFFERS
-                                        viewModel.loadVipStatus()
-                                        viewModel.loadPromotions()
-                                    },
-                                    onRefreshVip = { viewModel.loadVipStatus(force = true) },
                                     onOpenDiagnostics = {
                                         overlay = AppOverlay.DIAGNOSTICS
                                         viewModel.runDiagnostics()

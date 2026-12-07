@@ -14,9 +14,7 @@ import com.flixvora.data.DownloadStatus
 import com.flixvora.data.DownloadTask
 import com.flixvora.data.MediaCategory
 import com.flixvora.data.MediaTitle
-import com.flixvora.data.model.Promotion
 import com.flixvora.data.model.RankingCategory
-import com.flixvora.data.model.VipStatus
 
 
 
@@ -36,9 +34,7 @@ import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.LocalFlixHaze
 
 import com.flixvora.ui.screens.FlixBrowseScreen
-import com.flixvora.ui.screens.FlixOffersScreen
 import com.flixvora.ui.screens.FlixRankScreen
-import com.flixvora.ui.screens.FlixRewardsScreen
 import com.flixvora.ui.screens.FlixDetailScreen
 import com.flixvora.ui.screens.FlixDownloadsScreen
 import com.flixvora.ui.screens.FlixHistoryScreen
@@ -236,11 +232,6 @@ class ScreenGalleryTest {
   }
 
   @Test
-  fun rewards() = capture("12-rewards") {
-    FlixRewardsScreen(uiState = state(), onBack = {})
-  }
-
-  @Test
   fun rank() = capture("13-rank") {
     FlixRankScreen(
       categories = listOf(
@@ -256,35 +247,6 @@ class ScreenGalleryTest {
       onRetry = {},
       onSelectCategory = {},
       onOpenTitle = {},
-    )
-  }
-
-  @Test
-  fun offers() = capture("15-offers") {
-    FlixOffersScreen(
-      promotions = listOf(
-        Promotion(
-          id = "p1",
-          title = "Annual VIP · 2 months free",
-          subtitle = "Full catalogue, 4K streams and offline downloads",
-          price = "\u20B91,499",
-          badge = "Best value",
-          endsAt = "31 Dec",
-        ),
-        Promotion(
-          id = "p2",
-          title = "Monthly VIP",
-          subtitle = "Cancel anytime",
-          price = "\u20B9149",
-          badge = "Popular",
-          endsAt = "",
-        ),
-      ),
-      isLoading = false,
-      error = null,
-      vipStatus = VipStatus(isMember = true, level = "Gold", points = "1,240", expiresAt = "12 Dec"),
-      onBack = {},
-      onRetry = {},
     )
   }
 
@@ -315,7 +277,6 @@ class ScreenGalleryTest {
       recentSearches = listOf("love", "action", "anime"),
       inbox = inboxItems(),
       unreadCount = 2,
-      vipStatus = VipStatus(isMember = true, level = "Gold", points = "1,240", expiresAt = "12 Dec"),
       progressByTitle = rows.associate { it.subjectId to HistoryProgress(it.percent) }
     )
   }
