@@ -2765,8 +2765,18 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 }
                 return@launch
             }
+            // The catalogue advertises a language the stream does not actually change: reloading
+            // would restart the picture for nothing, so keep playing and say so.
+            if (best.url == session.streamUrl) {
+                withContext(Dispatchers.Main) {
+                    showToast("${track.language} audio is already in this stream")
+                }
+                return@launch
+            }
             val sources = toStreamSources(streams, item)
-            val position = livePositionMs
+            // Resume where the viewer is. livePositionMs is only written once progress arrives,
+            // so fall back to the position the session was opened with instead of restarting.
+            val position = livePositionMs.takeIf { it > 0L } ?: session.startPositionMs
             withContext(Dispatchers.Main) {
                 _uiState.update { current ->
                     val active = current.activePlayerSession ?: return@update current

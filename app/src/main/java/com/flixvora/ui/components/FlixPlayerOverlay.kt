@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 
+import com.flixvora.core.AudioTrackPicker
 import com.flixvora.core.LanguageCodes
 import com.flixvora.core.PlayerControls
 import com.flixvora.core.PlayerOrientation
@@ -111,6 +112,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -146,7 +148,13 @@ private enum class SheetTab(val label: String) {
     SPEED("Speed"),
 }
 
-private data class TrackOption(val id: String, val label: String, val group: Tracks.Group, val index: Int)
+private data class TrackOption(
+    val id: String,
+    val label: String,
+    val group: Tracks.Group,
+    val index: Int,
+    val language: String? = null,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -199,10 +207,6 @@ fun FlixPlayerOverlay(
     // to flip the surface to the audio-only layout mid-playback: the picture disappeared, the
     // audio kept going. Latch it instead of trusting the latest snapshot.
     var sawVideoTrack by remember(session.streamUrl) { mutableStateOf(false) }
-    // Survives recomposition and track re-reads: the user asked for the audio surface, or the
-    // title genuinely has no video. Recomputing this on every track change is what made the
-    // picture vanish on seek.
-    var audioOnlyLocked by remember(session.streamUrl) { mutableStateOf(session.audioOnly) }
     var isPlaying by remember { mutableStateOf(true) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -232,6 +236,9 @@ fun FlixPlayerOverlay(
     var sheetTab by remember { mutableStateOf(SheetTab.EPISODES) }
     var sheetSeason by remember(session.season) { mutableIntStateOf(session.season) }
     var audioTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
+    // Set when the picker asks for a language that only exists in another stream; the reloaded
+    // manifest is then pinned to that language instead of falling back to its first track.
+    var pendingAudioLanguage by remember { mutableStateOf<String?>(null) }
     var textTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
     var activeAudio by remember { mutableStateOf("") }
     var activeText by remember { mutableStateOf("") }
@@ -241,59 +248,72 @@ fun FlixPlayerOverlay(
         mutableStateOf(session.startPositionMs <= 0L && resumeMs >= RESUME_THRESHOLD_MS)
     }
 
-    val player = remember(session.streamUrl) {
+    // One player for the whole overlay. Rebuilding it per streamUrl (which is what an audio
+    // language change does) meant tearing down the surface and leaving the viewer on the last
+    // frame while the new stream played to nobody. The player now swaps media in place and
+    // resumes at the same position, so the picture keeps coming.
+    val player = remember { ExoPlayer.Builder(context).build() }
+
+    fun buildMediaItem(stream: PlayerSession): MediaItem {
+        val itemBuilder = MediaItem.Builder().setUri(stream.streamUrl)
+        val tracks = stream.subtitleTracks
+            .filter { it.url.isNotBlank() }
+            .ifEmpty {
+                stream.subtitleUrl?.takeIf { it.isNotBlank() }
+                    ?.let { listOf(SubtitleItem(language = "English", url = it)) }
+                    .orEmpty()
+            }
+        if (tracks.isNotEmpty()) {
+            val preferred = subtitleLanguageCode(preferredSubtitleLanguage)
+            itemBuilder.setSubtitleConfigurations(
+                tracks.map { track ->
+                    val isPreferred = preferred != null &&
+                        (subtitleLanguageCode(track.language) == preferred ||
+                            track.language.equals(preferredSubtitleLanguage, ignoreCase = true))
+                    MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(track.url))
+                        .setMimeType(
+                            if (track.url.endsWith(".vtt", ignoreCase = true)) {
+                                MimeTypes.TEXT_VTT
+                            } else {
+                                MimeTypes.APPLICATION_SUBRIP
+                            }
+                        )
+                        .setLanguage(subtitleLanguageCode(track.language) ?: "en")
+                        .setLabel(track.language)
+                        .setSelectionFlags(
+                            if (isPreferred) C.SELECTION_FLAG_DEFAULT else C.SELECTION_FLAG_AUTOSELECT
+                        )
+                        .build()
+                },
+            )
+        }
+        return itemBuilder.build()
+    }
+
+    fun mediaSourceFor(stream: PlayerSession): MediaSource {
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("ExoPlayerLib/2.18.7")
             .setAllowCrossProtocolRedirects(true)
-        if (session.headers.isNotEmpty()) {
-            httpFactory.setDefaultRequestProperties(session.headers)
+        if (stream.headers.isNotEmpty()) {
+            httpFactory.setDefaultRequestProperties(stream.headers)
         }
         // DefaultDataSource routes file:/content: URIs to local readers and only uses the HTTP
         // factory for network URLs; handing a file: URI to the HTTP factory fails playback.
         val dataFactory = DefaultDataSource.Factory(context, httpFactory)
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataFactory))
+        return DefaultMediaSourceFactory(dataFactory).createMediaSource(buildMediaItem(stream))
+    }
+
+    LaunchedEffect(session.streamUrl, session.headers) {
+        // Overrides name track groups of the stream being replaced; keeping them would leave the
+        // new stream with no usable selection.
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverrides()
             .build()
-            .apply {
-                val itemBuilder = MediaItem.Builder().setUri(session.streamUrl)
-                val tracks = session.subtitleTracks
-                    .filter { it.url.isNotBlank() }
-                    .ifEmpty {
-                        session.subtitleUrl?.takeIf { it.isNotBlank() }
-                            ?.let { listOf(SubtitleItem(language = "English", url = it)) }
-                            .orEmpty()
-                    }
-                if (tracks.isNotEmpty()) {
-                    val preferred = subtitleLanguageCode(preferredSubtitleLanguage)
-                    itemBuilder.setSubtitleConfigurations(
-                        tracks.map { track ->
-                            val isPreferred = preferred != null &&
-                                (subtitleLanguageCode(track.language) == preferred ||
-                                    track.language.equals(preferredSubtitleLanguage, ignoreCase = true))
-                            MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(track.url))
-                                .setMimeType(
-                                    if (track.url.endsWith(".vtt", ignoreCase = true)) {
-                                        MimeTypes.TEXT_VTT
-                                    } else {
-                                        MimeTypes.APPLICATION_SUBRIP
-                                    }
-                                )
-                                .setLanguage(subtitleLanguageCode(track.language) ?: "en")
-                                .setLabel(track.language)
-                                .setSelectionFlags(
-                                    if (isPreferred) C.SELECTION_FLAG_DEFAULT else C.SELECTION_FLAG_AUTOSELECT
-                                )
-                                .build()
-                        },
-                    )
-                }
-                setMediaItem(itemBuilder.build())
-                applyVideoHeightCap(this, preferredVideoHeight)
-                prepare()
-                if (session.startPositionMs > 0L) seekTo(session.startPositionMs)
-                // The receiver is playing; starting the phone too gave double audio.
-                playWhenReady = !castActive
-            }
+        player.setMediaSource(mediaSourceFor(session), session.startPositionMs.coerceAtLeast(0L))
+        applyVideoHeightCap(player, preferredVideoHeight)
+        // The receiver is playing; starting the phone too gave double audio.
+        player.playWhenReady = !castActive
+        player.prepare()
     }
 
     val nextEpisode = remember(title, session.season, session.episode) {
@@ -317,6 +337,7 @@ fun FlixPlayerOverlay(
                         },
                     group = group,
                     index = index,
+                    language = format.language,
                 )
                 when (group.type) {
                     C.TRACK_TYPE_AUDIO -> audio += option
@@ -328,6 +349,25 @@ fun FlixPlayerOverlay(
         textTracks = text
         activeAudio = audio.firstOrNull { it.group.isTrackSelected(it.index) }?.id.orEmpty()
         activeText = text.firstOrNull { it.group.isTrackSelected(it.index) }?.id.orEmpty()
+
+        // A dub reload lands on a manifest that may carry several tracks; pin the one the user
+        // asked for instead of letting the first group win.
+        val wanted = pendingAudioLanguage
+        if (wanted != null && audio.isNotEmpty()) {
+            val matchIndex = com.flixvora.core.AudioTrackPicker.indexOf(
+                wanted,
+                audio.map { it.language ?: it.label },
+            )
+            val match = matchIndex?.let { audio[it] }
+            if (match != null) {
+                player.trackSelectionParameters = player.trackSelectionParameters
+                    .buildUpon()
+                    .setOverrideForType(TrackSelectionOverride(match.group.mediaTrackGroup, match.index))
+                    .build()
+                activeAudio = match.id
+            }
+            pendingAudioLanguage = null
+        }
     }
 
     DisposableEffect(player) {
@@ -347,6 +387,15 @@ fun FlixPlayerOverlay(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 buffering = playbackState == Player.STATE_BUFFERING
+                // Only a stream that is actually playing and still has no video is audio-only.
+                // Deciding this from the first track snapshot swapped the video surface for the
+                // audio one mid-playback, which looked like "the picture froze and never came
+                // back" right after an audio-language switch.
+                if (playbackState == Player.STATE_READY && !sawVideoTrack && videoWidth == 0 &&
+                    !session.audioOnly && !prefersVideo
+                ) {
+                    audioOnly = true
+                }
                 if (playbackState == Player.STATE_ENDED && autoplayNext) {
                     nextEpisode?.let { (season, episode) -> onPlayEpisode(season, episode) }
                 }
@@ -374,11 +423,6 @@ fun FlixPlayerOverlay(
                 // audioOnly decides which surface is mounted, so it must not be recomputed from
                 // a transient track snapshot. It changes only on an explicit user action.
                 if (prefersVideo) audioOnly = false
-                if (!sawVideoTrack && !session.audioOnly && !prefersVideo) {
-                    // No video has ever appeared for this stream: fall back to the audio surface
-                    // so the controls stay usable (music, podcasts, audio-only sources).
-                    audioOnly = true
-                }
             }
         }
         player.addListener(listener)
@@ -700,6 +744,10 @@ fun FlixPlayerOverlay(
                 }
             },
             update = { view ->
+                // A new streamUrl builds a new ExoPlayer; without re-binding here the PlayerView
+                // kept rendering the released one, so the last frame stayed on screen while the
+                // new stream played to nobody. That is the "only the picture shows" report.
+                if (view.player !== player) view.player = player
                 view.resizeMode = resizeMode
                 view.subtitleView?.setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, subtitleSizeSp.toFloat())
             },
@@ -1176,7 +1224,28 @@ fun FlixPlayerOverlay(
                     activeStreamId = activeAudio,
                     onSelectLanguage = { track ->
                         showSheet = false
-                        onSelectAudioLanguage(track)
+                        // The manifest already carries this language: re-select the track in
+                        // place so the picture never stops. Only a real dub (a separate stream)
+                        // has to reload, and then it resumes at the same position.
+                        val matchIndex = AudioTrackPicker.indexOf(
+                            track.language,
+                            audioTracks.map { it.language ?: it.label },
+                        )
+                        val inStreamMatch = matchIndex?.let { audioTracks[it] }
+                        if (inStreamMatch != null) {
+                            player.trackSelectionParameters = player.trackSelectionParameters
+                                .buildUpon()
+                                .setOverrideForType(
+                                    TrackSelectionOverride(inStreamMatch.group.mediaTrackGroup, inStreamMatch.index)
+                                )
+                                .build()
+                            activeAudio = inStreamMatch.id
+                            pendingAudioLanguage = null
+                            onNotify("Audio: ${track.language}")
+                        } else {
+                            pendingAudioLanguage = track.language
+                            onSelectAudioLanguage(track)
+                        }
                     },
                     onSelectStream = { option ->
                         player.trackSelectionParameters = player.trackSelectionParameters

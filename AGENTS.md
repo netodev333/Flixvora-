@@ -403,3 +403,22 @@ certificate is pinned in two places and nothing can ship without it:
 `VipStatus`, `Promotion`, `vip/member/detail`, `activity/marketing/sku-promotion`,
 `FlixRewardsScreen`, `FlixOffersScreen`, the Me-tab membership/rewards cards and every related
 string are gone. Do not reintroduce monetisation surfaces.
+
+### Player: one ExoPlayer, in-place media swap (v15.7)
+
+`FlixPlayerOverlay` used to build a new `ExoPlayer` for every `session.streamUrl` change, and the
+`AndroidView` update block never re-bound `PlayerView.player`, so after an audio-language switch the
+view kept rendering the released player: the last frame stayed on screen and the new stream played
+to nobody ("only the picture shows, nothing plays").
+
+Rules that keep playback alive:
+
+- The player is created once per overlay (`remember { }`) and every stream change goes through
+  `player.setMediaSource(mediaSourceFor(session), session.startPositionMs)`. Never key the player on
+  `streamUrl`.
+- `PlayerView` is re-bound in the `update` block when `player` identity differs.
+- Audio languages the current manifest already carries are re-selected in place with a
+  `TrackSelectionOverride` (`AudioTrackPicker.indexOf`); only a real dub (a separate stream) reloads,
+  and it resumes at the live position instead of restarting.
+- `audioOnly` falls back only when the player reaches `STATE_READY` with no video group and no video
+  size — never from the first track snapshot.
