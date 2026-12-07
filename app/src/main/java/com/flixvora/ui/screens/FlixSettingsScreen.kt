@@ -399,8 +399,7 @@ fun FlixSettingsScreen(
             SettingsSection("Profiles and parental lock", Icons.Filled.Lock) {
                 ProfileType.entries.forEach { type ->
                     val active = uiState.activeProfile == type
-                    val locked = (type == ProfileType.ADULT && !uiState.adultUnlocked) ||
-                        (uiState.activeProfile == ProfileType.KIDS && type != ProfileType.KIDS && uiState.hasParentalPin)
+                    val locked = type == ProfileType.ADULT && uiState.hasParentalPin && !active
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -418,11 +417,11 @@ fun FlixSettingsScreen(
                             )
                             Text(
                                 when {
-                                    active -> "Active profile"
-                                    locked -> "PIN required"
-                                    type == ProfileType.KIDS -> "Only family friendly titles"
-                                    type == ProfileType.ADULT -> "Unlocks 18+ catalogue"
-                                    else -> "Everything in the catalogue"
+                                    active && type == ProfileType.ADULT -> "Active · 18+ catalogue"
+                                    active -> "Active · family friendly titles only"
+                                    type == ProfileType.ADULT && locked -> "PIN required · unlocks 18+ catalogue"
+                                    type == ProfileType.ADULT -> "Unlocks 18+ catalogue · you will set a PIN"
+                                    else -> "Family friendly titles only · no PIN"
                                 },
                                 color = FlixColor.textTertiary,
                                 fontSize = FlixType.caption,
@@ -436,20 +435,37 @@ fun FlixSettingsScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(FlixDimen.s2))
-                Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
-                    Button(
-                        onClick = { pinDialog = PinDialogMode.SET },
-                        shape = RoundedCornerShape(FlixDimen.radiusSm),
-                        colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
-                    ) {
-                        Text(if (uiState.hasParentalPin) "Change PIN" else "Set PIN", fontWeight = FontWeight.Bold)
-                    }
-                    if (uiState.hasParentalPin) {
-                        TextButton(onClick = { pinDialog = PinDialogMode.REMOVE }) {
-                            Text(stringResource(R.string.remove_pin), color = FlixColor.error, fontWeight = FontWeight.Bold)
+                // The PIN belongs to Adult mode: Safe mode has nothing to unlock, so there is
+                // no way to create a password while it is active.
+                if (uiState.activeProfile == ProfileType.ADULT) {
+                    Spacer(Modifier.height(FlixDimen.s2))
+                    Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+                        Button(
+                            onClick = { pinDialog = PinDialogMode.SET },
+                            shape = RoundedCornerShape(FlixDimen.radiusSm),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
+                        ) {
+                            Text(if (uiState.hasParentalPin) "Change PIN" else "Set PIN", fontWeight = FontWeight.Bold)
+                        }
+                        if (uiState.hasParentalPin) {
+                            TextButton(onClick = { pinDialog = PinDialogMode.REMOVE }) {
+                                Text(stringResource(R.string.remove_pin), color = FlixColor.error, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
+                    Text(
+                        "Switching to Safe mode never asks for the PIN. Removing it drops back to Safe mode.",
+                        color = FlixColor.textTertiary,
+                        fontSize = FlixType.caption,
+                        modifier = Modifier.padding(top = FlixDimen.s1),
+                    )
+                } else {
+                    Spacer(Modifier.height(FlixDimen.s1))
+                    Text(
+                        "Safe mode needs no password. Open Adult (18+) to set a 4-6 digit PIN.",
+                        color = FlixColor.textTertiary,
+                        fontSize = FlixType.caption,
+                    )
                 }
             }
         }

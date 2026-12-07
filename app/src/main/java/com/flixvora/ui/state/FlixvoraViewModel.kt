@@ -28,6 +28,8 @@ import com.flixvora.core.LiveMirrorOrder
 import com.flixvora.core.MetaLine
 import com.flixvora.core.PinAttemptLimiter
 import com.flixvora.core.PinPolicy
+import com.flixvora.core.PinRules
+import com.flixvora.core.ProfileSwitchPolicy
 import com.flixvora.core.ProfileVisibility
 import com.flixvora.core.RenditionOptions
 import com.flixvora.core.SearchIntent
@@ -122,10 +124,11 @@ data class FlixvoraUiState(
     val selectedOtt: String = "All",
     val selectedMoodId: String? = null,
     val searchQuery: String = "",
-    val activeProfile: ProfileType = ProfileType.MAIN,
-    val adultUnlocked: Boolean = false,
+    val activeProfile: ProfileType = ProfileType.SAFE,
     val hasParentalPin: Boolean = false,
     val showPinDialogFor: ProfileType? = null,
+    /** True while [showPinDialogFor] means "create the first PIN", not "enter the PIN". */
+    val pinSetupRequired: Boolean = false,
     /** Title waiting on the parental PIN before it can play. */
     val pendingRestrictedPlay: MediaTitle? = null,
     val accentTheme: FlixvoraAccentTheme = FlixvoraAccentTheme.EMERALD_NEON,
@@ -252,7 +255,6 @@ data class FlixvoraUiState(
         ProfileVisibility.visible(
             rows = rows,
             profile = activeProfile,
-            adultUnlocked = adultUnlocked,
             restrictedIds = restrictedTitleIds,
             idOf = { it.id },
             restrictedOf = { it.isRestricted },
@@ -293,7 +295,6 @@ data class FlixvoraUiState(
             ProfileVisibility.visible(
                 rows = downloads,
                 profile = activeProfile,
-                adultUnlocked = adultUnlocked,
                 restrictedIds = restrictedTitleIds,
                 idOf = { it.titleId.ifBlank { it.id } },
                 restrictedOf = { false },
@@ -347,7 +348,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         val state = _uiState.value
         val snapshot = restrictedIds.toSet()
         return { id ->
-            ProfileVisibility.isVisibleById(id, snapshot, state.activeProfile, state.adultUnlocked)
+            ProfileVisibility.isVisibleById(id, snapshot, state.activeProfile)
         }
     }
 
@@ -364,7 +365,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     private val _uiState = MutableStateFlow(
         FlixvoraUiState(
-            adultUnlocked = prefs.adultContentEnabled,
             hasParentalPin = prefs.parentalPinHash != null,
             autoplayNext = prefs.autoplayNext,
             dataSaver = prefs.dataSaver,
@@ -374,7 +374,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             defaultDownloadQuality = prefs.defaultDownloadQuality,
             accentTheme = FlixvoraAccentTheme.entries.firstOrNull { it.id == prefs.accentThemeId }
                 ?: FlixvoraAccentTheme.EMERALD_NEON,
-            activeProfile = ProfileType.entries.firstOrNull { it.id == prefs.lastProfileId } ?: ProfileType.MAIN,
+            // Always start in Safe mode: an unlocked adult profile that survives a restart is
+            // not a lock. The PIN is asked again on the next launch.
+            activeProfile = ProfileType.SAFE,
             introSeen = prefs.introSeen,
             restrictedTitleIds = prefs.restrictedTitleIds,
             appLanguage = prefs.appLanguage,
@@ -1274,14 +1276,12 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         // loads (rows built from history/downloads carry no flags).
         val allowed = ProfileVisibility.isVisible(
             state.activeProfile,
-            state.adultUnlocked,
             item.isRestricted,
             item.ageRating
         ) && ProfileVisibility.isVisibleById(
             item.id,
             state.restrictedTitleIds,
-            state.activeProfile,
-            state.adultUnlocked
+            state.activeProfile
         )
         if (!allowed) {
             showToast("This title is hidden for the current profile")
@@ -1573,14 +1573,12 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             // ids remembered from earlier loads.
             if (!ProfileVisibility.isVisible(
                     state.activeProfile,
-                    state.adultUnlocked,
                     title.isRestricted,
                     title.ageRating
                 ) || !ProfileVisibility.isVisibleById(
                     title.id,
                     state.restrictedTitleIds,
-                    state.activeProfile,
-                    state.adultUnlocked
+                    state.activeProfile
                 )
             ) {
                 withContext(Dispatchers.Main) {
@@ -2213,7 +2211,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         return ProfileVisibility.visible(
             rows = items,
             profile = state.activeProfile,
-            adultUnlocked = state.adultUnlocked,
             restrictedIds = restrictedIds.toSet(),
             idOf = { it.id },
             restrictedOf = { it.isRestricted },
@@ -2544,11 +2541,13 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     private fun play(item: MediaTitle, season: Int, episode: Int) {
         // The PIN only guarded profile switching; a restricted title could be played directly.
         val state = _uiState.value
-        if (item.isRestricted && state.hasParentalPin &&
-            state.activeProfile != ProfileType.ADULT && !state.adultUnlocked
-        ) {
+        if (item.isRestricted && state.activeProfile != ProfileType.ADULT) {
             _uiState.update {
-                it.copy(pendingRestrictedPlay = item, showPinDialogFor = ProfileType.ADULT)
+                it.copy(
+                    pendingRestrictedPlay = item,
+                    showPinDialogFor = ProfileType.ADULT,
+                    pinSetupRequired = !state.hasParentalPin,
+                )
             }
             return
         }
@@ -3015,19 +3014,28 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Safe mode is free: it is the profile a parent leaves the app in, so it is never locked.
+     * Adult (18+) is the only locked profile, and it asks for the PIN every time it is entered.
+     * With no PIN stored yet the dialog asks the user to create one instead of verifying.
+     */
     fun requestProfileSwitch(target: ProfileType) {
         val state = _uiState.value
-        val leavingKids = state.activeProfile == ProfileType.KIDS && target != ProfileType.KIDS
-        val needsPin = (target == ProfileType.ADULT && !state.adultUnlocked) ||
-            (leavingKids && state.hasParentalPin)
-        if (needsPin && state.hasParentalPin && target.id !in prefs.unlockedProfiles) {
-            _uiState.update { it.copy(showPinDialogFor = target) }
-        } else {
-            // applyProfile may purge feed caches (cacheDir listing + deletes), which is
-            // disk I/O and must not run on the main thread.
-            viewModelScope.launch(Dispatchers.IO) {
-                applyProfile(target)
-                showToast("Switched to ${target.label}")
+        when (ProfileSwitchPolicy.next(state.activeProfile, target, state.hasParentalPin)) {
+            ProfileSwitchPolicy.Next.SWITCH -> {
+                if (target == state.activeProfile) return
+                // applyProfile may purge feed caches (cacheDir listing + deletes), which is
+                // disk I/O and must not run on the main thread.
+                viewModelScope.launch(Dispatchers.IO) {
+                    applyProfile(target)
+                    showToast("Switched to ${target.label}")
+                }
+            }
+            ProfileSwitchPolicy.Next.ASK_PIN -> _uiState.update {
+                it.copy(showPinDialogFor = target, pinSetupRequired = false)
+            }
+            ProfileSwitchPolicy.Next.CREATE_PIN -> _uiState.update {
+                it.copy(showPinDialogFor = target, pinSetupRequired = true)
             }
         }
     }
@@ -3039,27 +3047,35 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             // stutter the dialog animation.
             val ok = withContext(Dispatchers.Default) { pinMatches(pin) }
             if (!ok) return@launch
-            val unlocked = prefs.unlockedProfiles.apply { add(target.id) }
-            prefs.unlockedProfiles = unlocked
-            if (target == ProfileType.ADULT) {
-                prefs.adultContentEnabled = true
-                _uiState.update {
-                    it.copy(
-                        activeProfile = ProfileType.ADULT,
-                        adultUnlocked = true,
-                        showPinDialogFor = null,
-                        toastMessage = "Adult profile unlocked"
-                    )
-                }
-                // Feeds were fetched and cached under the previous rule (adult rows
-                // dropped). Without this purge the newly allowed rows stay hidden for
-                // the cache TTL, and the reverse case (turning adult off) keeps serving
-                // rows that should be gone. Reload so the rails match the new profile.
-                withContext(Dispatchers.IO) { repository.clearFeedCaches() }
-                loadHome(force = true)
-            } else {
-                withContext(Dispatchers.IO) { applyProfile(target, unlocked = true) }
-            }
+            finishUnlock(target)
+        }
+    }
+
+    /** First-time path: no PIN exists yet, so the entered PIN becomes the lock for Adult mode. */
+    fun createPinAndUnlockAdult(pin: String) {
+        val target = _uiState.value.showPinDialogFor ?: return
+        if (!PinRules.isValid(pin)) {
+            showToast("PIN must be 4-6 digits")
+            return
+        }
+        prefs.parentalPinHash = PinPolicy.hash(pin)
+        _uiState.update { it.copy(hasParentalPin = true) }
+        viewModelScope.launch { finishUnlock(target) }
+    }
+
+    private suspend fun finishUnlock(target: ProfileType) {
+        prefs.unlockedProfiles = prefs.unlockedProfiles.apply { add(target.id) }
+        prefs.adultContentEnabled = target == ProfileType.ADULT
+        _uiState.update { it.copy(showPinDialogFor = null, pinSetupRequired = false) }
+        // Feeds were fetched and cached under the previous rule (adult rows dropped). Without
+        // this purge the newly allowed rows stay hidden for the cache TTL, and the reverse case
+        // (back to Safe) keeps serving rows that should be gone. applyProfile reloads.
+        withContext(Dispatchers.IO) { applyProfile(target) }
+        showToast("${target.label} unlocked")
+        val pending = _uiState.value.pendingRestrictedPlay
+        if (pending != null) {
+            _uiState.update { it.copy(pendingRestrictedPlay = null) }
+            play(pending, 0, 0)
         }
     }
 
@@ -3082,7 +3098,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     /** Sets or replaces the parental PIN. When a PIN already exists the old one must match. */
     fun setParentalPin(currentPin: String?, newPin: String): Boolean {
-        if (newPin.length !in 4..6 || !newPin.all { it.isDigit() }) {
+        if (!PinRules.isValid(newPin)) {
             showToast("PIN must be 4-6 digits")
             return false
         }
@@ -3092,7 +3108,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             return false
         }
         prefs.parentalPinHash = PinPolicy.hash(newPin)
-        _uiState.update { it.copy(hasParentalPin = true) }
+        _uiState.update { it.copy(hasParentalPin = true, pinSetupRequired = false) }
         showToast("Parental PIN saved")
         return true
     }
@@ -3105,27 +3121,31 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         prefs.parentalPinHash = null
         prefs.unlockedProfiles = mutableSetOf()
         _uiState.update { it.copy(hasParentalPin = false) }
-        showToast("Parental PIN removed")
+        // Adult mode can never be reachable without a lock, so removing the PIN drops back to
+        // Safe mode instead of leaving the 18+ catalogue open.
+        viewModelScope.launch(Dispatchers.IO) {
+            applyProfile(ProfileType.SAFE)
+            showToast("PIN removed. Switched to Safe mode")
+        }
         return true
     }
 
-    private fun applyProfile(target: ProfileType, unlocked: Boolean = false) {
+    private fun applyProfile(target: ProfileType) {
         prefs.lastProfileId = target.id
         val previousAdult = prefs.adultContentEnabled
-        if (target != ProfileType.ADULT) prefs.adultContentEnabled = _uiState.value.adultUnlocked
+        prefs.adultContentEnabled = target == ProfileType.ADULT
         _uiState.update {
             it.copy(
                 activeProfile = target,
-                adultUnlocked = if (target == ProfileType.ADULT) true else it.adultUnlocked,
                 showPinDialogFor = null,
+                pinSetupRequired = false,
                 selectedDetail = null,
                 searchQuery = "",
                 searchResults = emptyList()
             )
         }
-        // Only when the adult visibility rule actually changed: leaving the adult profile
-        // re-filters the cached rails, so drop them instead of letting the TTL decide.
-        if (previousAdult != prefs.adultContentEnabled) {
+        // The profile is the visibility rule, so every switch can change what is allowed.
+        if (previousAdult != (target == ProfileType.ADULT)) {
             repository.clearFeedCaches()
             loadHome(force = true)
         }
@@ -3204,7 +3224,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun dismissPinDialog() {
-        _uiState.update { it.copy(showPinDialogFor = null, pendingRestrictedPlay = null) }
+        _uiState.update {
+            it.copy(showPinDialogFor = null, pinSetupRequired = false, pendingRestrictedPlay = null)
+        }
     }
 
     /** PIN check for a single restricted title; does not switch the active profile. */

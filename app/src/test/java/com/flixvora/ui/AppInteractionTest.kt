@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
@@ -60,6 +61,100 @@ class AppInteractionTest {
                 Box(Modifier.fillMaxSize().background(FlixColor.bg)) { content() }
             }
         }
+    }
+
+    @Test
+    fun `me screen offers exactly two profiles and adult asks for the pin`() {
+        var requested: com.flixvora.data.ProfileType? = null
+        show {
+            FlixMeScreen(
+                uiState = state(),
+                onSwitchProfile = { requested = it },
+                onSelectTheme = {},
+                onToggleBackgroundAudio = {},
+                onToggleWifiOnly = {},
+                onToggleAutoDelete = {},
+                onClearTempCache = {},
+                onClearDownloads = {},
+                onCheckUpdates = {},
+                onDownloadUpdate = {},
+                onOpenDownloads = {},
+            )
+        }
+        val list = compose.onAllNodes(hasScrollAction()).onFirst()
+        list.performScrollToNode(hasText("Adult (18+)"))
+        // The header repeats the active profile name, so match the first of the two.
+        compose.onAllNodesWithText("Safe mode").onFirst().assertExists()
+        compose.onNodeWithText("Adult (18+)").performClick()
+        assertEquals(com.flixvora.data.ProfileType.ADULT, requested)
+        compose.onNodeWithText("Kids Safe").assertDoesNotExist()
+        compose.onNodeWithText("Main Member").assertDoesNotExist()
+    }
+
+    @Test
+    fun `safe mode settings show no pin controls`() {
+        show {
+            FlixSettingsScreen(
+                uiState = state().copy(activeProfile = com.flixvora.data.ProfileType.SAFE, hasParentalPin = true),
+                onBack = {},
+                onAutoplayChange = {},
+                onDataSaverChange = {},
+                onSubtitleSizeChange = {},
+                onSubtitleLanguageChange = {},
+                onStreamQualityChange = {},
+                onDownloadQualityChange = {},
+                onWifiOnlyChange = {},
+                onAutoDeleteChange = {},
+                onBackgroundAudioChange = {},
+                onAccentTheme = {},
+                onProfileSwitch = {},
+                onSetPin = { _, _ -> },
+                onRemovePin = {},
+                onClearCache = {},
+                onRefreshCache = {},
+                onCheckUpdates = {},
+                onClearHistory = {},
+                onClearDownloads = {},
+            )
+        }
+        val list = compose.onAllNodes(hasScrollAction()).onFirst()
+        list.performScrollToNode(hasText("Profiles and parental lock"))
+        compose.onNodeWithText("Safe mode").assertExists()
+        compose.onNodeWithText("Adult (18+)").assertExists()
+        compose.onNodeWithText("Set PIN").assertDoesNotExist()
+        compose.onNodeWithText("Change PIN").assertDoesNotExist()
+    }
+
+    @Test
+    fun `adult mode settings expose the pin controls`() {
+        show {
+            FlixSettingsScreen(
+                uiState = state().copy(activeProfile = com.flixvora.data.ProfileType.ADULT, hasParentalPin = true),
+                onBack = {},
+                onAutoplayChange = {},
+                onDataSaverChange = {},
+                onSubtitleSizeChange = {},
+                onSubtitleLanguageChange = {},
+                onStreamQualityChange = {},
+                onDownloadQualityChange = {},
+                onWifiOnlyChange = {},
+                onAutoDeleteChange = {},
+                onBackgroundAudioChange = {},
+                onAccentTheme = {},
+                onProfileSwitch = {},
+                onSetPin = { _, _ -> },
+                onRemovePin = {},
+                onClearCache = {},
+                onRefreshCache = {},
+                onCheckUpdates = {},
+                onClearHistory = {},
+                onClearDownloads = {},
+            )
+        }
+        val list = compose.onAllNodes(hasScrollAction()).onFirst()
+        list.performScrollToNode(hasText("Profiles and parental lock"))
+        compose.onNodeWithText("Change PIN").assertExists()
+        compose.onNodeWithText("Remove PIN").assertExists()
     }
 
     @Test

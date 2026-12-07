@@ -458,3 +458,28 @@ Rules that keep playback alive:
 - **No emulator on this box.** `/dev/kvm` is absent (`emulator -accel-check` reports the KVM
   requirement), so device verification is the Robolectric/Roborazzi suite plus the gallery
   screenshots in `app/build/screens/`.
+
+### Two profiles, one lock: Safe mode and Adult (18+) (v15.10)
+
+- **The profile *is* the permission.** `adultUnlocked` travelled beside `activeProfile` and the two
+  drifted; it is gone. `ProfileType` has exactly two entries — `SAFE` and `ADULT` — and
+  `ProfileVisibility` takes only the profile, the feed flag, the age rating and the remembered ids.
+  `main`/`kids` are legacy ids that `ProfileType.fromId` maps to `SAFE`.
+- **Safe mode is never locked.** Entering Safe mode never asks for a PIN, and Safe mode shows no
+  PIN controls at all (`ProfileSwitchPolicy.next` → `SWITCH`). The PIN exists only to open Adult.
+- **Adult mode always has a PIN.** With no PIN stored, tapping Adult opens `PinSetupDialog`
+  (`CREATE_PIN`); the entered PIN becomes the lock. Removing the PIN drops the app back to Safe
+  mode, so the 18+ catalogue is never reachable without a lock.
+- **Adult mode is unlocked per launch.** `activeProfile` always starts as `SAFE`; `lastProfileId`
+  is still written for the widget but no longer restores a profile. An unlock that survives a
+  restart is not a lock.
+- **One PIN length, one place.** `core/PinRules` owns 4-6 digits (`normalize`, `isValid`). The
+  unlock dialog capped input at 4 while setup accepted 6, so a 6-digit PIN could be created and
+  never entered. Both dialogs and the view model call `PinRules`.
+- **Search, deck, rails and history all read `safe*` getters** (`safeCatalog`, `safeSearchResults`,
+  `safeRails`, `safeRankItems`, `safeBrowseItems`, `safeCategoryItems`, `safeDetailRecommendations`,
+  `safeWatchlistItems`, `safeDownloads`). Anything new must read one of those, not the raw list.
+- **The launcher widget renders the Safe rule unconditionally**: it cannot ask for a PIN.
+- **Switching profiles purges the feed cache** (`clearFeedCaches` + `loadHome(force = true)`),
+  otherwise rows dropped under the old rule stay hidden until the TTL.
+- Screenshots: `13-profile-safe.png`, `14-profile-adult.png` in `app/build/screens/`.

@@ -550,18 +550,26 @@ fun FlixvoraApp(
             )
         }
 
-        // Parental PIN Lock Dialog
+        // Adult-mode PIN. With no PIN stored yet the same dialog becomes the setup form,
+        // because Adult mode is never reachable without a lock.
         if (uiState.showPinDialogFor != null) {
-            PinLockDialog(
-                onVerify = { pin ->
-                    // Verification is async (PBKDF2); the dialog stays composed while
-                    // uiState.showPinDialogFor is set, so clearing the field is safe.
-                    if (uiState.pendingRestrictedPlay != null) viewModel.verifyPinForPlayback(pin)
-                    else viewModel.verifyPinAndUnlock(pin)
-                    true
-                },
-                onDismiss = { viewModel.dismissPinDialog() }
-            )
+            if (uiState.pinSetupRequired) {
+                PinSetupDialog(
+                    onConfirm = { pin -> viewModel.createPinAndUnlockAdult(pin) },
+                    onDismiss = { viewModel.dismissPinDialog() },
+                )
+            } else {
+                PinLockDialog(
+                    onVerify = { pin ->
+                        // Verification is async (PBKDF2); the dialog stays composed while
+                        // uiState.showPinDialogFor is set, so clearing the field is safe.
+                        if (uiState.pendingRestrictedPlay != null) viewModel.verifyPinForPlayback(pin)
+                        else viewModel.verifyPinAndUnlock(pin)
+                        true
+                    },
+                    onDismiss = { viewModel.dismissPinDialog() }
+                )
+            }
         }
 
         // Watch Party Modal

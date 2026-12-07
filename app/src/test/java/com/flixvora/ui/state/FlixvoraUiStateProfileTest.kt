@@ -48,10 +48,9 @@ class FlixvoraUiStateProfileTest {
         chunks = emptyList()
     )
 
-    private fun state(profile: ProfileType, unlocked: Boolean = false, restrictedIds: Set<String> = emptySet()) =
+    private fun state(profile: ProfileType, restrictedIds: Set<String> = emptySet()) =
         FlixvoraUiState(
             activeProfile = profile,
-            adultUnlocked = unlocked,
             restrictedTitleIds = restrictedIds,
             rails = listOf(
                 CatalogRail("mixed", "Mixed", listOf(title("kids-1", false), title("adult-1", true))),
@@ -69,8 +68,8 @@ class FlixvoraUiStateProfileTest {
         )
 
     @Test
-    fun `kids profile hides restricted titles on every surface`() {
-        val s = state(ProfileType.KIDS, restrictedIds = setOf("adult-9", "adult-10"))
+    fun `safe mode hides restricted titles on every surface`() {
+        val s = state(ProfileType.SAFE, restrictedIds = setOf("adult-9", "adult-10"))
         assertEquals(listOf("kids-1"), s.safeRails.flatMap { it.items }.map { it.id })
         assertEquals(1, s.safeRails.size)
         assertEquals(listOf("kids-2"), s.safeRankItems.map { it.id })
@@ -101,7 +100,7 @@ class FlixvoraUiStateProfileTest {
     @Test
     fun `a remembered id is hidden even when the feed no longer flags it`() {
         val s = FlixvoraUiState(
-            activeProfile = ProfileType.KIDS,
+            activeProfile = ProfileType.SAFE,
             restrictedTitleIds = setOf("adult-x"),
             liveCatalog = listOf(title("adult-x", false), title("kids-x", false))
         )
@@ -109,12 +108,19 @@ class FlixvoraUiStateProfileTest {
     }
 
     @Test
-    fun `unlocked main profile restores the rows without a refetch`() {
-        val locked = state(ProfileType.MAIN, unlocked = false)
-        val unlocked = state(ProfileType.MAIN, unlocked = true)
-        assertEquals(1, locked.safeRankItems.size)
-        assertEquals(2, unlocked.safeRankItems.size)
-        assertEquals(1, locked.safeRails.size)
-        assertEquals(2, unlocked.safeRails.size)
+    fun `safe mode search results and deck exclude adult titles`() {
+        val s = state(ProfileType.SAFE, restrictedIds = setOf("adult-9"))
+        // Search and the shuffled deck are built from these lists, so one filter covers both.
+        assertEquals(listOf("kids-4"), s.safeSearchResults.map { it.id })
+        assertEquals(listOf("kids-1"), s.safeRails.flatMap { it.items }.map { it.id })
+        assertEquals(listOf("kids-8"), s.safeCatalog.map { it.id })
+    }
+
+    @Test
+    fun `adult mode search results and deck include adult titles`() {
+        val s = state(ProfileType.ADULT, restrictedIds = setOf("adult-9"))
+        assertEquals(2, s.safeSearchResults.size)
+        assertEquals(3, s.safeRails.flatMap { it.items }.size)
+        assertEquals(2, s.safeCatalog.size)
     }
 }

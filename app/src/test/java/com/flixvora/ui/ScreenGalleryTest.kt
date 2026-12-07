@@ -6,7 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onRoot
 import com.flixvora.data.AppNotification
 import com.flixvora.data.DownloadChunk
@@ -14,6 +18,7 @@ import com.flixvora.data.DownloadStatus
 import com.flixvora.data.DownloadTask
 import com.flixvora.data.MediaCategory
 import com.flixvora.data.MediaTitle
+import com.flixvora.data.ProfileType
 import com.flixvora.data.model.RankingCategory
 
 
@@ -72,6 +77,56 @@ class ScreenGalleryTest {
     }
     compose.onRoot().captureRoboImage("build/screens/$name.png")
   }
+
+  /** Same as [capture], but scrolls the first scrollable list to [scrollTo] first. */
+  private fun captureScrolled(name: String, scrollTo: String, content: @Composable () -> Unit) {
+    compose.setContent {
+      FlixvoraTheme(accentTheme = FlixvoraAccentTheme.EMERALD_NEON) {
+        Box(Modifier.fillMaxSize().background(FlixColor.bg)) { content() }
+      }
+    }
+    compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(scrollTo))
+    compose.onRoot().captureRoboImage("build/screens/$name.png")
+  }
+
+  private fun settingsScreen(state: FlixvoraUiState) = @Composable {
+    FlixSettingsScreen(
+      uiState = state,
+      onBack = {},
+      onAutoplayChange = {},
+      onDataSaverChange = {},
+      onSubtitleSizeChange = {},
+      onSubtitleLanguageChange = {},
+      onStreamQualityChange = {},
+      onDownloadQualityChange = {},
+      onWifiOnlyChange = {},
+      onAutoDeleteChange = {},
+      onBackgroundAudioChange = {},
+      onAccentTheme = {},
+      onProfileSwitch = {},
+      onSetPin = { _, _ -> },
+      onRemovePin = {},
+      onClearCache = {},
+      onRefreshCache = {},
+      onCheckUpdates = {},
+      onClearHistory = {},
+      onClearDownloads = {},
+    )
+  }
+
+  @Test
+  fun profileSectionSafe() = captureScrolled(
+    "13-profile-safe",
+    "Safe mode needs no password. Open Adult (18+) to set a 4-6 digit PIN.",
+    settingsScreen(state().copy(activeProfile = ProfileType.SAFE, hasParentalPin = true)),
+  )
+
+  @Test
+  fun profileSectionAdult() = captureScrolled(
+    "14-profile-adult",
+    "Change PIN",
+    settingsScreen(state().copy(activeProfile = ProfileType.ADULT, hasParentalPin = true)),
+  )
 
   @Test
   fun home() = capture("01-home") {

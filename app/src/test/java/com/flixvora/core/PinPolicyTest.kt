@@ -16,6 +16,16 @@ class PinPolicyTest {
     }
 
     @Test
+    fun `every allowed pin length round trips`() {
+        // The setup screen accepts 4 to 6 digits, so verification must too.
+        listOf("1234", "12345", "123456").forEach { pin ->
+            val stored = PinPolicy.hash(pin, "salt", iterations = 1_000)
+            assertTrue("$pin should verify", PinPolicy.verify(pin, stored))
+            assertFalse(PinPolicy.verify(pin.dropLast(1), stored))
+        }
+    }
+
+    @Test
     fun `stored format carries scheme, iterations and salt`() {
         val stored = PinPolicy.hash("1234", "abc123", iterations = 2_000)
         val parts = stored.split('$')

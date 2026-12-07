@@ -9,10 +9,19 @@ enum class MediaCategory(val label: String) {
     ANIME("Anime")
 }
 
+/**
+ * Two profiles only: Safe mode and Adult (18+). Safe mode is the default and is never
+ * password protected; Adult mode is the only one that can be locked, and it is the only one
+ * that ever shows restricted titles.
+ */
 enum class ProfileType(val id: String, val label: String) {
-    MAIN("main", "Main Member"),
-    KIDS("kids", "Kids Safe"),
-    ADULT("adult", "Adult (18+)")
+    SAFE("safe", "Safe mode"),
+    ADULT("adult", "Adult (18+)");
+
+    companion object {
+        /** `main` and `kids` are the pre-15.10 ids; both mean Safe mode now. */
+        fun fromId(id: String?): ProfileType = entries.firstOrNull { it.id == id } ?: SAFE
+    }
 }
 
 enum class MainNavTab(val label: String) {

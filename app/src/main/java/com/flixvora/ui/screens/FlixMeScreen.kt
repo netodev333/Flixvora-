@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
@@ -216,7 +217,11 @@ fun FlixMeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                Icons.Filled.Person,
+                                if (profile == ProfileType.ADULT && uiState.hasParentalPin && !active) {
+                                    Icons.Filled.Lock
+                                } else {
+                                    Icons.Filled.Person
+                                },
                                 contentDescription = null,
                                 tint = if (active) accent.onPrimary else FlixColor.textSecondary,
                                 modifier = Modifier.size(14.dp),

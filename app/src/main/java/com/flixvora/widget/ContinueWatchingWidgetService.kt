@@ -33,12 +33,13 @@ private class ContinueWatchingFactory(private val context: Context) : RemoteView
         // it has to apply the profile rule itself or a Kids profile sees adult
         // history through the widget.
         val prefs = PreferencesManager(context)
-        val profile = ProfileType.entries.firstOrNull { it.id == prefs.lastProfileId } ?: ProfileType.MAIN
+        // The widget is on the launcher, where anyone can see it, and it cannot ask for the
+        // PIN: it always renders the Safe rule, whatever profile the app is in.
+        val profile = ProfileType.SAFE
         val restricted = prefs.restrictedTitleIds
-        val unlocked = prefs.adultContentEnabled
         rows = context.recentHistory(12)
             .filter { entity ->
-                ProfileVisibility.isVisibleById(entity.subjectId, restricted, profile, unlocked)
+                ProfileVisibility.isVisibleById(entity.subjectId, restricted, profile)
             }
             .map { entity ->
                 val progress = if (entity.totalTime > 0) {

@@ -20,10 +20,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.res.stringResource
+import com.flixvora.core.PinRules
 import com.flixvora.data.MediaTitle
 import com.flixvora.R
 import com.flixvora.ui.design.glassPanel
 import com.flixvora.ui.theme.*
+
+private fun isValidPin(pin: String) = PinRules.isValid(pin)
 
 @Composable
 fun PinLockDialog(
@@ -33,6 +36,9 @@ fun PinLockDialog(
     val accent = LocalAccentTheme.current
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
+    // A PIN can be 4, 5 or 6 digits. The field used to stop at 4, so a 6-digit PIN could be
+    // created and never entered again.
+    val canSubmit = isValidPin(pin)
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -45,17 +51,22 @@ fun PinLockDialog(
         ) {
             Icon(Icons.Default.Lock, contentDescription = null, tint = accent.primary, modifier = Modifier.size(28.dp))
             Text(stringResource(R.string.unlock_adult_18_profile), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.enter_4_digit_parental_pin_default_1234), color = TextSecondary, fontSize = 12.sp)
+            Text(stringResource(R.string.enter_parental_pin), color = TextSecondary, fontSize = 12.sp)
             OutlinedTextField(
                 value = pin,
-                onValueChange = { if (it.length <= 4) { pin = it.filter(Char::isDigit); error = false } },
+                onValueChange = {
+                    pin = PinRules.normalize(it)
+                    error = false
+                },
+                label = { Text(stringResource(R.string.pin_label), color = TextSecondary, fontSize = 12.sp) },
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 singleLine = true,
-                isError = error
+                isError = error,
+                modifier = Modifier.fillMaxWidth(),
             )
             if (error) {
-                Text(stringResource(R.string.incorrect_pin_try_1234), color = LiveCrimson, fontSize = 11.sp)
+                Text(stringResource(R.string.incorrect_pin), color = LiveCrimson, fontSize = 11.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
@@ -63,10 +74,87 @@ fun PinLockDialog(
                 }
                 Button(
                     onClick = { if (!onVerify(pin)) error = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
+                    enabled = canSubmit,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accent.primary,
+                        contentColor = accent.onPrimary,
+                        disabledContainerColor = accent.primary.copy(alpha = 0.35f),
+                        disabledContentColor = accent.onPrimary.copy(alpha = 0.6f),
+                    ),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(stringResource(R.string.unlock), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * First-run PIN creation for Adult mode. There is nothing to verify yet, so the dialog asks for
+ * the same PIN twice and the submitted PIN becomes the lock.
+ */
+@Composable
+fun PinSetupDialog(
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val accent = LocalAccentTheme.current
+    var next by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    val mismatch = next.length >= PinRules.MIN_LENGTH && confirm.isNotEmpty() && next != confirm
+    val canSubmit = isValidPin(next) && next == confirm
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .glassPanel(shape = RoundedCornerShape(20.dp), elevation = 24)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Default.Lock, contentDescription = null, tint = accent.primary, modifier = Modifier.size(28.dp))
+            Text(stringResource(R.string.pin_setup_title), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.pin_setup_body), color = TextSecondary, fontSize = 12.sp)
+            OutlinedTextField(
+                value = next,
+                onValueChange = { next = PinRules.normalize(it) },
+                label = { Text(stringResource(R.string.pin_new), color = TextSecondary, fontSize = 12.sp) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = confirm,
+                onValueChange = { confirm = PinRules.normalize(it) },
+                label = { Text(stringResource(R.string.pin_confirm), color = TextSecondary, fontSize = 12.sp) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                singleLine = true,
+                isError = mismatch,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (mismatch) {
+                Text(stringResource(R.string.pins_do_not_match), color = LiveCrimson, fontSize = 11.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.cancel), color = TextSecondary)
+                }
+                Button(
+                    onClick = { onConfirm(next) },
+                    enabled = canSubmit,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accent.primary,
+                        contentColor = accent.onPrimary,
+                        disabledContainerColor = accent.primary.copy(alpha = 0.35f),
+                        disabledContentColor = accent.onPrimary.copy(alpha = 0.6f),
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(stringResource(R.string.pin_save_and_unlock), fontWeight = FontWeight.Bold)
                 }
             }
         }
