@@ -227,6 +227,22 @@ jobs:
           EOV
           cat version.json
 
+      # The repo copy of the manifest is what the demo and any self-hosted reader fetch, so keep
+      # it byte-identical to the published asset. [skip ci] stops the bot commit from starting
+      # another release build.
+      - name: Sync dist manifest
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p dist/flixvora
+          cp version.json dist/flixvora/version.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- dist/flixvora/version.json; then
+            git add dist/flixvora/version.json
+            git commit -m "chore: sync dist manifest with v${{ steps.version.outputs.name }} APK [skip ci]"
+            git push
+          fi
+
       # action-gh-release adds files but never removes them, so a release
       # republished from a different build keeps the previous APK next to the new
       # one. Two different binaries under one version is a support nightmare and
