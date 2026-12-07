@@ -435,3 +435,26 @@ Rules that keep playback alive:
 - `videoWidth`/`videoHeight`/`resizeMode`/`subtitlesOn`/`audioOnly` are keyed on `subjectId`, not
   `streamUrl`: a swap used to reset the measured size to 0 and rotate the player to portrait.
 - `playWhenReady` is only decided on the first load, so switching language while paused stays paused.
+
+### Audit pass: API 24 crashes, dead tap targets, UI polish (v15.9)
+
+- **No `java.time` at minSdk 24.** The build has no core-library desugaring, so `LocalDate.now()`
+  was a `NoClassDefFoundError` on Android 7. Use `com.flixvora.core.CurrentYear` instead.
+- **Guard every API 28+ call.** `PackageInfo.signingInfo` / `GET_SIGNING_CERTIFICATES` threw on
+  API 24-27 and the in-app update silently never installed; `signerHashes()` now falls back to
+  `GET_SIGNATURES` below 28.
+- **A switch row is the tap target, not the switch.** `SettingsSwitchRow` and `FlixMeScreen`'s
+  `ToggleRow` were only togglable on the 30dp thumb; both rows are `toggleable(role = Switch)` and
+  the `Switch` takes `onCheckedChange = null` so the gesture fires once.
+- **Every saved title needs a way out.** My List grid view had no remove control at all;
+  `PosterCard(onRemove = …)` draws the chip inside the poster at bottom-end, clear of the rating
+  and progress chips.
+- **Copy must match the action.** The detail pill said "Add to your tastes" but toggled My List.
+- **`drawStopIndicator = {}` on every `LinearProgressIndicator`.** Material 3's stop dot read as a
+  stray green dot on the dark 3-4dp tracks.
+- **Interaction tests live in `app/src/test/java/com/flixvora/ui/AppInteractionTest.kt`**
+  (Robolectric + Compose). They compose real screens and drive real gestures. A `SwipeToDismissBox`
+  row swallows injected taps in Robolectric, so those cases use `performSemanticsAction(OnClick)`.
+- **No emulator on this box.** `/dev/kvm` is absent (`emulator -accel-check` reports the KVM
+  requirement), so device verification is the Robolectric/Roborazzi suite plus the gallery
+  screenshots in `app/build/screens/`.

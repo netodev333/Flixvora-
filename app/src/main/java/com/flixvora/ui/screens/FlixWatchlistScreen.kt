@@ -150,6 +150,8 @@ fun FlixWatchlistScreen(
                         FlixPosterCard(
                             item = item,
                             modifier = Modifier.fillMaxWidth(),
+                            // Grid view used to offer no way out of the list at all.
+                            onRemove = { onRemoveWatchlist(item.id) },
                             onClick = { onOpenDetail(item) },
                         )
                     }

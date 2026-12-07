@@ -3554,19 +3554,31 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     /** Rejects an APK that is not our package or is signed by a different key. */
     private fun isSameAppApk(file: java.io.File): Boolean {
         val pm = getApplication<Application>().packageManager
-        val archive = pm.getPackageArchiveInfo(
-            file.absolutePath,
+        val pkg = getApplication<Application>().packageName
+        // GET_SIGNING_CERTIFICATES and PackageInfo.signingInfo only exist from API 28. Asking for
+        // them on Android 7/8 threw NoSuchFieldError and the update silently never installed.
+        val flags = if (android.os.Build.VERSION.SDK_INT >= 28) {
             android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
-        ) ?: return false
-        if (archive.packageName != getApplication<Application>().packageName) return false
-        val remote = archive.signingInfo?.apkContentsSigners?.map { it.toByteArray().contentHash() }?.toSet()
-            ?: return false
-        val local = pm.getPackageInfo(
-            getApplication<Application>().packageName,
-            android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
-        ).signingInfo?.apkContentsSigners?.map { it.toByteArray().contentHash() }?.toSet()
-            ?: return false
+        } else {
+            @Suppress("DEPRECATION")
+            android.content.pm.PackageManager.GET_SIGNATURES
+        }
+        val archive = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: return false
+        if (archive.packageName != pkg) return false
+        val remote = signerHashes(archive) ?: return false
+        val local = signerHashes(pm.getPackageInfo(pkg, flags)) ?: return false
         return remote.intersect(local).isNotEmpty()
+    }
+
+    private fun signerHashes(info: android.content.pm.PackageInfo): Set<String>? {
+        val signers = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            info.signingInfo?.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        }
+        if (signers.isNullOrEmpty()) return null
+        return signers.map { it.toByteArray().contentHash() }.toSet()
     }
 
     private fun ByteArray.contentHash(): String =

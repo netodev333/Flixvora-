@@ -90,6 +90,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.R
+import com.flixvora.core.CurrentYear
 import com.flixvora.core.CategoryFilter
 import com.flixvora.core.CategoryGridFilter
 import com.flixvora.core.ContinueWatchingOrder
@@ -302,7 +303,7 @@ fun FlixHomeScreen(
                                 title = "New releases",
                                 items = newReleases,
                                 badgeFor = { item ->
-                                    if (item.year >= java.time.LocalDate.now().year - 1) "NEW" else null
+                                    if (CurrentYear.isRecent(item.year)) "NEW" else null
                                 },
                                 onItem = onOpenDetail,
                             )
@@ -496,7 +497,7 @@ private fun CategoryGrid(
                         title = "New releases",
                         items = newReleases,
                         badgeFor = { item ->
-                            if (item.year >= java.time.LocalDate.now().year - 1) "NEW" else null
+                            if (CurrentYear.isRecent(item.year)) "NEW" else null
                         },
                         onItem = onOpenDetail,
                     )

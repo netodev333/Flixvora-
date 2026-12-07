@@ -327,7 +327,7 @@ fun FlixDetailScreen(
                     .padding(bottom = FlixDimen.s3),
             ) {
                 GhostPill(
-                    text = if (inWatchlist) "In your tastes" else "Add to your tastes",
+                    text = if (inWatchlist) "In My list" else "Add to My list",
                     icon = if (inWatchlist) Icons.Filled.Check else Icons.Filled.Add,
                     selected = inWatchlist,
                     onClick = onToggleWatchlist,
@@ -1042,7 +1042,7 @@ private fun FlixEpisodeRow(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 72.dp)
-            .clickable { onPlay(seasonNumber, episode) }
+            .bounceClickable(pressedScale = 0.97f) { onPlay(seasonNumber, episode) }
             .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2),
         verticalAlignment = Alignment.CenterVertically,
     ) {

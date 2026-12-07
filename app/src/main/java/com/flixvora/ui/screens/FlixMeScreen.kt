@@ -3,6 +3,7 @@ package com.flixvora.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
@@ -384,13 +386,18 @@ private fun ActionRow(label: String, value: String, onClick: () -> Unit) {
 private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val accent = LocalAccentTheme.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 50.dp)
+            // Tapping the label must work too: the switch alone was a 30dp target.
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = FlixColor.textPrimary, fontSize = FlixType.bodySm, modifier = Modifier.weight(1f))
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            // The row owns the gesture.
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = accent.onPrimary,
                 checkedTrackColor = accent.primary,

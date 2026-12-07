@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -71,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flixvora.BuildConfig
@@ -698,7 +700,17 @@ private fun SettingsSwitchRow(
 ) {
     val accent = LocalAccentTheme.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = FlixDimen.s1),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            // The switch is a 30dp target; the row is the thing people actually tap, and tapping
+            // the label used to do nothing at all.
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .padding(vertical = FlixDimen.s1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -707,7 +719,8 @@ private fun SettingsSwitchRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            // The row owns the gesture; a second handler would toggle twice.
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = accent.onPrimary,
                 checkedTrackColor = accent.primary,

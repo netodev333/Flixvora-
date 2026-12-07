@@ -195,6 +195,7 @@ fun FlixUpdateCard(
                     color = accent.primary,
                     trackColor = FlixColor.raised,
                     strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    drawStopIndicator = {},
                 )
                 Spacer(Modifier.height(FlixDimen.s1))
                 Text(

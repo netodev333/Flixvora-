@@ -62,9 +62,17 @@ fun FlixPosterCard(
     modifier: Modifier = Modifier,
     width: Dp = FlixDimen.posterWidth,
     badge: String? = null,
+    onRemove: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    PosterCard(item = item, modifier = modifier, width = width, badge = badge, onClick = onClick)
+    PosterCard(
+        item = item,
+        modifier = modifier,
+        width = width,
+        badge = badge,
+        onRemove = onRemove,
+        onClick = onClick,
+    )
 }
 
 @Composable

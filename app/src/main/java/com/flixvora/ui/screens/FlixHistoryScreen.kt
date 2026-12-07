@@ -204,6 +204,7 @@ private fun HistoryCard(row: HistoryRow, onOpen: () -> Unit, onRemove: () -> Uni
                 color = accent.primary,
                 trackColor = FlixColor.border,
                 modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(FlixDimen.radiusXs)),
+                drawStopIndicator = {},
             )
             Spacer(Modifier.height(2.dp))
             Text(

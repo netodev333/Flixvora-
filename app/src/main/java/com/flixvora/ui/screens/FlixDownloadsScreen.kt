@@ -236,6 +236,9 @@ fun FlixDownloadsScreen(
                         color = if (usedFraction > 0.9f) FlixColor.warning else accent.primary,
                         trackColor = FlixColor.raised,
                         modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(FlixDimen.radiusXs)),
+                        // Material 3's default stop dot reads as a stray green dot on this dark
+                        // surface, especially on a 4dp track.
+                        drawStopIndicator = {},
                     )
                     if (usedFraction > 0.9f) {
                         Spacer(Modifier.height(FlixDimen.s1))
@@ -413,27 +416,6 @@ private fun SwipeableDownloadRow(
     }
 }
 
-@Composable
-private fun FlixSegment(label: String, selected: Boolean, onClick: () -> Unit) {
-    val accent = LocalAccentTheme.current
-    Text(
-        text = label,
-        color = if (selected) accent.onPrimary else FlixColor.textSecondary,
-        fontSize = FlixType.bodySm,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(FlixDimen.pill))
-            .background(if (selected) accent.primary else FlixColor.raised)
-            .border(
-                1.dp,
-                if (selected) accent.primary else FlixColor.border,
-                RoundedCornerShape(FlixDimen.pill),
-            )
-            .bounceClickable(pressedScale = 0.93f, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-    )
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DownloadCard(
@@ -521,6 +503,7 @@ private fun DownloadCard(
                         color = accent.primary,
                         trackColor = FlixColor.border,
                         modifier = Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(FlixDimen.radiusXs)),
+                        drawStopIndicator = {},
                     )
                     Spacer(Modifier.width(FlixDimen.s2))
                     Text("${task.progress}%", color = FlixColor.textSecondary, fontSize = FlixType.micro)

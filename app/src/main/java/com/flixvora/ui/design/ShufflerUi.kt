@@ -5,6 +5,7 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
@@ -41,6 +42,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
@@ -133,6 +135,15 @@ fun PillTabs(
         items.forEachIndexed { index, label ->
             val active = index == selected
             val activeScale = bouncySelectedScale(active, selectedScale = 1.05f)
+            val pillColor by animateColorAsState(
+                targetValue = when {
+                    !active -> Color.Transparent
+                    accentSelected -> accent.primary
+                    else -> Color.White
+                },
+                animationSpec = tween(FlixMotion.fast),
+                label = "pillColor",
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -141,13 +152,7 @@ fun PillTabs(
                         scaleY = activeScale.value
                     }
                     .clip(RoundedCornerShape(FlixDimen.pill))
-                    .background(
-                        when {
-                            !active -> Color.Transparent
-                            accentSelected -> accent.primary
-                            else -> Color.White
-                        }
-                    )
+                    .background(pillColor)
                     .bounceClickable(pressedScale = 0.94f) { onSelect(index) }
                     .padding(vertical = 8.dp, horizontal = 2.dp),
                 contentAlignment = Alignment.Center,
@@ -204,7 +209,14 @@ fun SectionHeader(
                 color = accent.primary,
                 fontSize = FlixType.bodySm,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable(enabled = onAction != null) { onAction?.invoke() },
+                // The bare text was a ~14dp tap target with no press cue; pad it to a real target
+                // and bounce like every other control.
+                modifier = Modifier
+                    .clip(RoundedCornerShape(FlixDimen.pill))
+                    .bounceClickable(enabled = onAction != null, pressedScale = 0.92f) {
+                        onAction?.invoke()
+                    }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
     }
@@ -366,6 +378,8 @@ fun PosterCard(
     /** Null lets the caller size the card, e.g. a weighted tile in a fixed row. */
     width: Dp? = FlixDimen.posterWidth,
     badge: String? = null,
+    /** Non-null draws a remove chip inside the poster, clear of the rating and progress chips. */
+    onRemove: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val progress = item.continueProgress
@@ -409,6 +423,25 @@ fun PosterCard(
             }
             if (progress != null && progress > 0) {
                 PlayOverlay(Modifier.align(Alignment.Center))
+            }
+            if (onRemove != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .bounceClickable(pressedScale = 0.85f, onClick = onRemove),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Remove from My list",
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
