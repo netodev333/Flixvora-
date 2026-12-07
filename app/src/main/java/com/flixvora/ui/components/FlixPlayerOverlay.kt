@@ -117,6 +117,7 @@ import androidx.media3.ui.PlayerView
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.flixvora.data.model.SubtitleItem
+import com.flixvora.data.AudioTrackMetadata
 import com.flixvora.data.EpisodeItem
 import com.flixvora.data.MediaTitle
 import com.flixvora.data.PlayerSession
@@ -173,6 +174,7 @@ fun FlixPlayerOverlay(
     onSelectSource: (StreamSource) -> Unit = {},
     onAutoplayChange: (Boolean) -> Unit = {},
     onMinimizeToAudio: () -> Unit = {},
+    onSelectAudioLanguage: (AudioTrackMetadata) -> Unit = {},
     /** Download the stream currently playing; null hides the action (e.g. offline playback). */
     onDownload: (() -> Unit)? = null,
     /** True while a Cast receiver is connected; the phone must stay silent then. */
@@ -236,7 +238,7 @@ fun FlixPlayerOverlay(
     // Resume is applied automatically; the notice below is the only UI, so dismissing it can
     // never drop the stored position the way the old blocking dialog did.
     var showResumeNotice by remember(session.streamUrl) {
-        mutableStateOf(resumeMs >= RESUME_THRESHOLD_MS)
+        mutableStateOf(session.startPositionMs <= 0L && resumeMs >= RESUME_THRESHOLD_MS)
     }
 
     val player = remember(session.streamUrl) {
@@ -288,6 +290,7 @@ fun FlixPlayerOverlay(
                 setMediaItem(itemBuilder.build())
                 applyVideoHeightCap(this, preferredVideoHeight)
                 prepare()
+                if (session.startPositionMs > 0L) seekTo(session.startPositionMs)
                 // The receiver is playing; starting the phone too gave double audio.
                 playWhenReady = !castActive
             }
@@ -978,8 +981,8 @@ fun FlixPlayerOverlay(
                                 interactionTick++
                             }
                         }
-                        if (audioTracks.size > 1) {
-                            PlayerIconButton(Icons.Filled.VolumeUp, "Audio track") {
+                        if (audioTracks.size > 1 || session.audioTracks.size > 1) {
+                            PlayerIconButton(Icons.Filled.VolumeUp, "Audio language") {
                                 sheetTab = SheetTab.AUDIO
                                 showSheet = true
                                 interactionTick++
@@ -1138,7 +1141,7 @@ fun FlixPlayerOverlay(
                 horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
             ) {
                 SheetTab.entries.forEach { tab ->
-                    if (tab == SheetTab.AUDIO && audioTracks.size <= 1) return@forEach
+                    if (tab == SheetTab.AUDIO && audioTracks.size <= 1 && session.audioTracks.size <= 1) return@forEach
                     val selected = tab == sheetTab
                     Text(
                         tab.label,
@@ -1166,11 +1169,16 @@ fun FlixPlayerOverlay(
                         onPlayEpisode(season, episode)
                     },
                 )
-                SheetTab.AUDIO -> TrackList(
-                    tracks = audioTracks,
-                    activeId = activeAudio,
-                    emptyText = "This stream has a single audio track",
-                    onSelect = { option ->
+                SheetTab.AUDIO -> AudioLanguageList(
+                    languages = session.audioTracks,
+                    activeLanguageId = session.audioTracks.firstOrNull { it.isDefault }?.id.orEmpty(),
+                    inStream = audioTracks,
+                    activeStreamId = activeAudio,
+                    onSelectLanguage = { track ->
+                        showSheet = false
+                        onSelectAudioLanguage(track)
+                    },
+                    onSelectStream = { option ->
                         player.trackSelectionParameters = player.trackSelectionParameters
                             .buildUpon()
                             .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
@@ -1306,6 +1314,46 @@ fun FlixPlayerOverlay(
                 }
             }
         }
+    }
+}
+
+/**
+ * Audio languages published by the catalogue, then any extra tracks baked into the manifest.
+ *
+ * A dub is a separate catalogue subject, so picking one reloads the stream through play-info;
+ * the in-stream rows below only re-select a track the current manifest already carries.
+ */
+@Composable
+private fun AudioLanguageList(
+    languages: List<AudioTrackMetadata>,
+    activeLanguageId: String,
+    inStream: List<TrackOption>,
+    activeStreamId: String,
+    onSelectLanguage: (AudioTrackMetadata) -> Unit,
+    onSelectStream: (TrackOption) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding)) {
+        if (languages.isEmpty() && inStream.isEmpty()) {
+            Text("This stream has a single audio track", color = FlixColor.textSecondary, fontSize = FlixType.bodySm)
+            Spacer(Modifier.height(FlixDimen.s6))
+            return@Column
+        }
+        if (languages.isNotEmpty()) {
+            Text("Audio language", color = FlixColor.textTertiary, fontSize = FlixType.caption)
+            languages.forEach { track ->
+                TrackRow(label = "${track.language}  ·  ${track.codec}", selected = track.id == activeLanguageId) {
+                    onSelectLanguage(track)
+                }
+            }
+            Spacer(Modifier.height(FlixDimen.s3))
+        }
+        if (inStream.size > 1) {
+            Text("Tracks in this stream", color = FlixColor.textTertiary, fontSize = FlixType.caption)
+            inStream.forEach { option ->
+                TrackRow(label = option.label, selected = option.id == activeStreamId) { onSelectStream(option) }
+            }
+        }
+        Spacer(Modifier.height(FlixDimen.s4))
     }
 }
 

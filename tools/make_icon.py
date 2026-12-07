@@ -53,7 +53,7 @@ def mark(size, color_fill=True, pad_ratio=0.0):
     inset = size * (0.16 + pad_ratio)
     frame = [inset, inset, size - inset, size - inset]
     radius = size * 0.15
-    stroke = max(2, int(size * 0.040))
+    stroke = max(2, int(size * 0.034))
 
     # soft emerald halo behind the mark
     halo = rounded_polygon(size, [(size * 0.5, size * 0.3), (size * 0.5, size * 0.7), (size * 0.74, size * 0.5)], size * 0.06)
@@ -66,7 +66,7 @@ def mark(size, color_fill=True, pad_ratio=0.0):
     d.rounded_rectangle([frame[0] - stroke * 0.5, frame[1] - stroke * 0.5,
                          frame[2] + stroke * 0.5, frame[3] + stroke * 0.5],
                         radius=radius + stroke * 0.5, outline=(2, 12, 8, 210), width=max(2, int(stroke * 0.55)))
-    d.rounded_rectangle(frame, radius=radius, outline=(246, 255, 250, 255), width=stroke)
+    d.rounded_rectangle(frame, radius=radius, outline=(126, 244, 198, 255), width=stroke)
 
     # three sprocket notches down the left rail, one pair on the right: a film strip
     hole_w, hole_h = size * 0.030, size * 0.052
@@ -132,12 +132,15 @@ def ribbon(size):
 def build():
     full = Image.alpha_composite(background(S), ribbon(S))
     full = Image.alpha_composite(full, mark(S))
+    # Legacy icons are full-bleed and opaque: transparent corners let the launcher's white
+    # backdrop show through as a white ring around the mark.
     legacy = full.copy()
-    legacy.putalpha(rounded_mask(S))
     legacy_round = full.copy()
-    legacy_round.putalpha(circle_mask(S))
 
-    fg = mark(S, pad_ratio=0.03)
+    # Adaptive foregrounds are cropped to the middle 72dp of a 108dp canvas, so the white frame
+    # has to sit well inside that crop. At the old 0.03 pad the frame edge landed on the crop
+    # line and the launcher sliced it into a white border.
+    fg = mark(S, pad_ratio=0.085)
 
     def render(image, px):
         small = image.resize((px, px), Image.LANCZOS)
@@ -155,10 +158,14 @@ def build():
         render(legacy_round, px).save(os.path.join(folder, "ic_launcher_round.png"))
         fg_px = int(px * 108 / 48)
         render(fg, fg_px).save(os.path.join(folder, "ic_launcher_fg.png"))
+        # A bitmap background is opaque on every device; the vector gradient needed aapt
+        # support that some OEM builds skip, which left a white backdrop behind the mark.
+        render(background(S), fg_px).save(os.path.join(folder, "ic_launcher_background.png"))
 
     nodpi = os.path.join(OUT, "drawable-nodpi")
     os.makedirs(nodpi, exist_ok=True)
     render(fg, 512).save(os.path.join(nodpi, "ic_launcher_fg.png"))
+    render(background(S), 512).save(os.path.join(nodpi, "ic_launcher_background.png"))
     render(full, 512).save(os.path.join(os.path.dirname(__file__), "..", "..", "demo", "chk-icon.png"))
     print("icon written")
 

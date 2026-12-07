@@ -263,7 +263,9 @@ data class PlayerSession(
     val season: Int = 0,
     val episode: Int = 0,
     /** Music/audio-first title: the player shows artwork and a track transport, not a video surface. */
-    val audioOnly: Boolean = false
+    val audioOnly: Boolean = false,
+    /** Position to resume from after a reload (audio-language switch keeps the user's place). */
+    val startPositionMs: Long = 0L
 )
 
 /** One real, titled row of the home feed (e.g. "Trending Movies"). */

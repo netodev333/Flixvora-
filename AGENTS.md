@@ -365,3 +365,21 @@ kids songs and nursery rhymes, and western cartoons.
 - `filterAdultSections` drops rails that fall below two cards, so a row emptied by these rules
   disappears instead of showing a single orphan card.
 - Search runs through `filterAdultMovies`, so nothing blocked above can be found by searching.
+
+### Launcher icon must be full-bleed and opaque (v15.5)
+
+- Legacy `ic_launcher.png` / `ic_launcher_round.png` are drawn without an alpha mask. Transparent
+  corners made the launcher's white backdrop show as a white ring around the mark.
+- The adaptive foreground uses `pad_ratio = 0.085`, so the film frame sits well inside the 72dp
+  crop; at 0.03 the crop line cut through the frame and the launcher showed a white border.
+- The adaptive background is a bitmap (`mipmap-*/ic_launcher_background.png`), not the vector
+  gradient: vector gradients are dropped by some OEM resource loaders, leaving white behind the mark.
+- The frame stroke is mint (`#7EF4C6`), not near-white, so nothing reads as a white border.
+
+### Player audio language (v15.5)
+
+Each dub is its own catalogue subject, so switching audio re-resolves the stream through play-info
+with that dub's `resourceId` (`AudioTrackMetadata.dubResourceId`). The player's AUDIO sheet lists
+`session.audioTracks` first (catalogue languages) and only then extra in-manifest tracks;
+`FlixvoraViewModel.switchAudioLanguage` carries `livePositionMs` into `PlayerSession.startPositionMs`
+so the reload resumes at the same second.

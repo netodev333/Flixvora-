@@ -536,6 +536,7 @@ fun FlixvoraApp(
                     viewModel.playNextEpisode(session, season, episode)
                 },
                 onMinimizeToAudio = { viewModel.minimizeToBackgroundAudio() },
+                onSelectAudioLanguage = { track -> viewModel.switchAudioLanguage(track) },
                 onDownload = if (session.isLive || session.streamUrl.startsWith("file:")) {
                     null
                 } else {

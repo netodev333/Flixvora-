@@ -2179,7 +2179,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         item: MediaTitle,
         season: Int,
         episode: Int,
-        qualityOverride: String? = null
+        qualityOverride: String? = null,
+        resourceId: String? = null
     ): Pair<List<StreamItem>, List<com.flixvora.data.model.SubtitleItem>> {
         val attempts = mutableListOf(season to episode)
         if (item.category != MediaCategory.MOVIE) {
@@ -2191,7 +2192,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         val targetQuality = qualityOverride ?: if (prefs.dataSaver) "480p" else prefs.defaultStreamQuality
         for ((s, e) in attempts.distinct()) {
             val info = runCatching {
-                repository.getPlayInfo(item.id, s, e, quality = targetQuality)
+                repository.getPlayInfo(item.id, s, e, quality = targetQuality, resourceId = resourceId)
             }.getOrNull() ?: continue
             val playable = info.streamList
                 .filter { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
@@ -2696,6 +2697,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun startPlayback(session: PlayerSession) {
+        if (session.startPositionMs <= 0L) livePositionMs = 0L
         if (session.streamUrl.isNotBlank()) {
             // If a Cast session is already live the receiver takes the stream now;
             // otherwise the URL waits for the user to pick a device.
@@ -2740,6 +2742,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun saveProgress(session: PlayerSession, positionMs: Long, durationMs: Long) {
+        if (positionMs > 0) livePositionMs = positionMs
         if (session.subjectId.isBlank() || session.isLive || durationMs <= 0L) return
         // The player reports every 15 s; writing every report meant a full row rewrite for a
         // position that had barely moved. Skip writes under 10 s of movement.
@@ -2771,6 +2774,60 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             // boundary and the unknown-duration guard in one testable place.
             if (AutoDeletePolicy.shouldDelete(prefs.storageAutoDeleteWatched, positionMs, durationMs)) {
                 DownloadService.deleteDownloadedFilesFor(getApplication(), session.title)
+            }
+        }
+    }
+
+    /** Live playhead, kept so an audio-language switch resumes where the user was. */
+    @Volatile
+    private var livePositionMs: Long = 0L
+
+    /**
+     * Switches the audio language of the playing title.
+     *
+     * Every dub is its own catalogue subject, so the stream has to be resolved again with that
+     * dub's play-info resource id; swapping tracks inside one manifest can only ever pick the
+     * original audio. The playhead is carried over so the user does not lose their place.
+     */
+    fun switchAudioLanguage(track: com.flixvora.data.AudioTrackMetadata) {
+        val state = _uiState.value
+        val session = state.activePlayerSession ?: return
+        val item = state.playerTitle ?: return
+        if (session.audioTracks.any { it.id == track.id && it.isDefault }) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val (streams, subtitles) = resolveStreams(
+                item = item,
+                season = session.season,
+                episode = session.episode,
+                resourceId = track.dubResourceId.takeIf { it.isNotBlank() }
+            )
+            val best = streams.firstOrNull()
+            if (best == null) {
+                withContext(Dispatchers.Main) {
+                    showToast("${track.language} audio is not available for this title")
+                }
+                return@launch
+            }
+            val sources = toStreamSources(streams, item)
+            val position = livePositionMs
+            withContext(Dispatchers.Main) {
+                _uiState.update { current ->
+                    val active = current.activePlayerSession ?: return@update current
+                    current.copy(
+                        activePlayerSession = active.copy(
+                            subtitle = MetaLine.join(MetaLine.year(item.year), best.quality),
+                            streamUrl = best.url,
+                            headers = sources.firstOrNull()?.headers ?: active.headers,
+                            audioTracks = item.audioTracks.map { it.copy(isDefault = it.id == track.id) },
+                            subtitleUrl = preferredSubtitle(subtitles)?.url ?: active.subtitleUrl,
+                            subtitleTracks = subtitles.ifEmpty { active.subtitleTracks },
+                            startPositionMs = position
+                        ),
+                        streamSources = sources,
+                        activeSourceId = sources.firstOrNull()?.id.orEmpty()
+                    )
+                }
+                showToast("Audio: ${track.language}")
             }
         }
     }

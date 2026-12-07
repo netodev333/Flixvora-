@@ -1,9 +1,9 @@
 {
-  "versionName": "15.4",
-  "versionCode": 103,
+  "versionName": "15.5",
+  "versionCode": 104,
   "forceUpdate": false,
-  "changelog": "Short dramas (Hot Short TV), kids songs, nursery rhymes and cartoons are gone: shorts/kids rails, tab ids, subject type 5 and kids genres are all blocked, and search runs through the same policy. Only films, anime and web series remain. Launcher icon redrawn sharper, with a hard-edged frame and crisp play mark.",
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.4/Flixvora.apk",
-  "sha256": "f8d1a0d2807dbbb0530c8176488296da1a8d6d4ed0de20d7205e9348cce15fec",
-  "sizeBytes": 7253728
+  "changelog": "Player me audio language changer: jo title Hindi/Tamil/Telugu dub publish karta hai, uska audio sheet ab har language dikhata hai aur select karte hi wahi dub ka stream load hota hai (play-info resource id se) \u2014 position bhi wahin se resume hoti hai. Launcher icon full-bleed: white border/ring gaya, frame ab mint, adaptive background bitmap so koi device white backdrop na dikhaye.",
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.5/Flixvora.apk",
+  "sha256": "0f55019cf126d73580acf46bb0b1a1b3727eaf9acf7ae34f6dcd604262171c60",
+  "sizeBytes": 7264266
 }
