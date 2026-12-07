@@ -170,11 +170,39 @@ jobs:
       # INSTALL_FAILED_UPDATE_INCOMPATIBLE and the build looks broken.
       - name: Verify pinned signature
         run: |
+          set -u
           EXPECTED="b7cfa373245020e02865de4de476f40c5d661d367854e7de3e4a7961ae1f7833"
-          SDK="${ANDROID_SDK_ROOT:-$HOME/android-sdk}"
-          BT=$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)
-          ACTUAL=$("$BT/apksigner" verify --print-certs "${{ steps.apk.outputs.path }}" \
-            | awk -F': ' '/Signer #1 certificate SHA-256 digest/{print $2}')
+          APK="${{ steps.apk.outputs.path }}"
+          echo "APK: $APK ($(stat -c%s "$APK") bytes)"
+
+          APKSIGNER=""
+          for root in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/android-sdk" /usr/local/lib/android/sdk; do
+            [ -n "$root" ] || continue
+            for candidate in $(ls -d "$root"/build-tools/*/apksigner 2>/dev/null | sort -V); do
+              APKSIGNER="$candidate"
+            done
+            [ -n "$APKSIGNER" ] && break
+          done
+          if [ -z "$APKSIGNER" ]; then
+            APKSIGNER=$(command -v apksigner || true)
+          fi
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found; cannot verify the release certificate."
+            exit 1
+          fi
+          echo "apksigner: $APKSIGNER"
+
+          set +e
+          OUT=$("$APKSIGNER" verify --print-certs "$APK" 2>&1)
+          STATUS=$?
+          set -e
+          echo "$OUT"
+          if [ "$STATUS" -ne 0 ]; then
+            echo "::error::apksigner rejected the APK (exit $STATUS); refusing to publish an unsigned build."
+            exit 1
+          fi
+
+          ACTUAL=$(printf '%s\n' "$OUT" | grep -i "certificate SHA-256 digest" | head -1 | awk -F': ' '{print $NF}' | tr -d '[:space:]' | tr 'A-Z' 'a-z')
           echo "APK signer: ${ACTUAL:-none}"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "::error::APK is signed by '${ACTUAL:-none}', expected '$EXPECTED'. Refusing to publish."
