@@ -4,6 +4,6 @@
   "forceUpdate": false,
   "changelog": "Update ab hamesha install hoga: ek hi signing key pin hai. Purani builds do alag keys se sign ho rahi thi (CI aur local), isliye 'signature mismatch' aata tha \u2014 ab galat key se build hi nahi ban sakti, CI publish se pehle certificate verify karta hai. VIP, Premium, Points aur Rewards poori tarah hata diye (code, UI, strings, API routes).",
   "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.6/Flixvora.apk",
-  "sha256": "0f55019cf126d73580acf46bb0b1a1b3727eaf9acf7ae34f6dcd604262171c60",
-  "sizeBytes": 7264266
+  "sha256": "86cab04208bc54f320f0bad50a9d11139b77628c438000f6e0dbea11f3f0b93c",
+  "sizeBytes": 7241426
 }
