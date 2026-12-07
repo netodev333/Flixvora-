@@ -10,6 +10,7 @@ import android.view.accessibility.AccessibilityManager
 
 import com.flixvora.core.AudioTrackPicker
 import com.flixvora.core.LanguageCodes
+import com.flixvora.core.PlaybackSpinner
 import com.flixvora.core.PlayerControls
 import com.flixvora.core.PlayerOrientation
 import com.flixvora.core.PlayerOrientationPolicy
@@ -196,8 +197,13 @@ fun FlixPlayerOverlay(
     val accent = LocalAccentTheme.current
 
     var error by remember(session.streamUrl) { mutableStateOf<String?>(null) }
-    var buffering by remember(session.streamUrl) { mutableStateOf(true) }
-    var audioOnly by remember(session.streamUrl) { mutableStateOf(session.audioOnly) }
+    // Not keyed on the stream: an audio-language swap re-creates the whole composition scope
+    // under a new key, which used to set this to true again *after* the player had already
+    // reported READY. Nothing set it back, so the spinner sat on top of playing video forever.
+    var buffering by remember { mutableStateOf(true) }
+    // Short buffers (a language swap, a seek) must not flash a spinner over a playing picture.
+    var spinnerVisible by remember { mutableStateOf(false) }
+    var audioOnly by remember(session.subjectId) { mutableStateOf(session.audioOnly) }
     // A "Music" genre tag can belong to a musical film, so the audio surface offers a way
     // back to the video once the stream proves it carries one.
     var hasVideoTrack by remember(session.streamUrl) { mutableStateOf(false) }
@@ -222,14 +228,16 @@ fun FlixPlayerOverlay(
     var dragValue by remember { mutableStateOf(0f) }
     var speed by remember { mutableFloatStateOf(1f) }
     var boosting by remember { mutableStateOf(false) }
-    var subtitlesOn by remember(session.streamUrl) {
+    var subtitlesOn by remember(session.subjectId) {
         mutableStateOf(session.subtitleTracks.isNotEmpty() || !session.subtitleUrl.isNullOrBlank())
     }
     var autoplayNext by remember(autoplayEnabled) { mutableStateOf(autoplayEnabled) }
     var showSheet by remember { mutableStateOf(false) }
-    var videoWidth by remember(session.streamUrl) { mutableIntStateOf(0) }
-    var videoHeight by remember(session.streamUrl) { mutableIntStateOf(0) }
-    var resizeMode by remember(session.streamUrl) { mutableIntStateOf(PlayerOrientationPolicy.RESIZE_FIT) }
+    // Keyed on the title, not the stream: a language swap reloads the manifest, and resetting the
+    // measured size to 0 rotated the player back to portrait mid-playback.
+    var videoWidth by remember(session.subjectId) { mutableIntStateOf(0) }
+    var videoHeight by remember(session.subjectId) { mutableIntStateOf(0) }
+    var resizeMode by remember(session.subjectId) { mutableIntStateOf(PlayerOrientationPolicy.RESIZE_FIT) }
     // The receiver's own play state is not reported back, so the button tracks
     // what this screen last asked for instead of pretending to know.
     var castPaused by remember { mutableStateOf(false) }
@@ -309,10 +317,13 @@ fun FlixPlayerOverlay(
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverrides()
             .build()
+        // playWhenReady survives a media swap, so only the first load decides it: swapping a
+        // language must not start playback behind a viewer who had paused.
+        val firstLoad = player.currentMediaItem == null
         player.setMediaSource(mediaSourceFor(session), session.startPositionMs.coerceAtLeast(0L))
         applyVideoHeightCap(player, preferredVideoHeight)
         // The receiver is playing; starting the phone too gave double audio.
-        player.playWhenReady = !castActive
+        if (firstLoad) player.playWhenReady = !castActive
         player.prepare()
     }
 
@@ -455,19 +466,42 @@ fun FlixPlayerOverlay(
 
     // Immersive playback, and the screen must not sleep mid-film (MovieBox player spec:
     // "16:9 landscape; keep screen on").
-    DisposableEffect(activity) {
+    val windowController = remember(activity) {
+        activity?.window?.let { WindowInsetsControllerCompat(it, it.decorView) }
+    }
+    DisposableEffect(activity, windowController) {
         val window = activity?.window
-        val controller = window?.let { WindowInsetsControllerCompat(it, it.decorView) }
+        val decor = window?.decorView
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        controller?.let {
-            it.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            it.hide(WindowInsetsCompat.Type.systemBars())
+        fun immersive() {
+            windowController?.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            windowController?.hide(WindowInsetsCompat.Type.systemBars())
         }
+        immersive()
+        // A rotation, a sheet, the PiP transition and permission dialogs all hand the bars back,
+        // and hiding once at first composition left the status bar and the navigation buttons on
+        // screen for the whole film. Re-apply whenever the window is ours again; a swipe still
+        // brings them back temporarily, which is how the viewer asks for them.
+        val observer = decor?.viewTreeObserver
+        val focusListener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            if (hasFocus) immersive()
+        }
+        observer?.addOnWindowFocusChangeListener(focusListener)
         onDispose {
-            controller?.show(WindowInsetsCompat.Type.systemBars())
+            observer?.removeOnWindowFocusChangeListener(focusListener)
+            windowController?.show(WindowInsetsCompat.Type.systemBars())
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
+    }
+
+    // The forced landscape rotation re-shows the bars on most devices; hide them once it settles.
+    LaunchedEffect(windowController, orientation) {
+        delay(350)
+        windowController?.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        windowController?.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     LaunchedEffect(player) {
@@ -520,6 +554,20 @@ fun FlixPlayerOverlay(
             delay(500)
             if (!dragging) positionMs = player.currentPosition.coerceAtLeast(0)
             durationMs = player.duration.coerceAtLeast(0)
+            // The player is the only truth for "is it waiting for data"; reading it on a timer
+            // means the spinner cannot outlive the buffer, whatever the callback order was.
+            buffering = player.playbackState == Player.STATE_BUFFERING
+        }
+    }
+
+    // Only a buffer that lasts long enough to be noticed gets a spinner, and it clears the moment
+    // playback resumes.
+    LaunchedEffect(buffering, error) {
+        if (buffering && error == null) {
+            delay(PlaybackSpinner.DELAY_MS)
+            spinnerVisible = PlaybackSpinner.shouldShow(buffering, error, PlaybackSpinner.DELAY_MS)
+        } else {
+            spinnerVisible = false
         }
     }
 
@@ -785,7 +833,7 @@ fun FlixPlayerOverlay(
                 },
         )
 
-        if (buffering && error == null) {
+        if (spinnerVisible && error == null) {
             CircularProgressIndicator(
                 color = accent.primary,
                 modifier = Modifier.align(Alignment.Center).size(36.dp),

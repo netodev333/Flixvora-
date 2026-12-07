@@ -422,3 +422,16 @@ Rules that keep playback alive:
   and it resumes at the live position instead of restarting.
 - `audioOnly` falls back only when the player reaches `STATE_READY` with no video group and no video
   size — never from the first track snapshot.
+
+### Player: no stuck spinner, real immersive mode (v15.8)
+
+- `buffering` is never keyed on `streamUrl`. Keying it re-created the flag as `true` on a language
+  swap after the player had already reported READY, so the spinner stayed over playing video.
+  The player is polled every 500 ms (`playbackState == STATE_BUFFERING`) and the spinner only
+  appears after `PlaybackSpinner.DELAY_MS` (600 ms), so a quick swap never flashes it.
+- Immersive mode is re-applied on window focus gain and ~350 ms after an orientation change:
+  the forced landscape rotation and every dialog/sheet hand the system bars back. Behaviour stays
+  `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`, so a swipe reveals them on demand.
+- `videoWidth`/`videoHeight`/`resizeMode`/`subtitlesOn`/`audioOnly` are keyed on `subjectId`, not
+  `streamUrl`: a swap used to reset the measured size to 0 and rotate the player to portrait.
+- `playWhenReady` is only decided on the first load, so switching language while paused stays paused.
