@@ -1,9 +1,11 @@
 {
   "versionName": "15.6",
   "versionCode": 105,
-  "forceUpdate": false,
-  "changelog": "Update ab hamesha install hoga: ek hi signing key pin hai. Purani builds do alag keys se sign ho rahi thi (CI aur local), isliye 'signature mismatch' aata tha \u2014 ab galat key se build hi nahi ban sakti, CI publish se pehle certificate verify karta hai. VIP, Premium, Points aur Rewards poori tarah hata diye (code, UI, strings, API routes).",
+  "sha256": "6f78ce56e759cdbdf7b8a44a4a7e1f0f81a694a5d0c10b39982f7294e88e2b7d",
+  "sizeBytes": 7241426,
+  "size": 7241426,
   "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.6/Flixvora.apk",
-  "sha256": "86cab04208bc54f320f0bad50a9d11139b77628c438000f6e0dbea11f3f0b93c",
-  "sizeBytes": 7241426
+  "url": "https://github.com/netodev333/Flixvora-/releases/download/v15.6/Flixvora.apk",
+  "changelog": "Flixvora v15.6 - built from aca7ce33880a9a859bd191d7dd7a72d724e32382",
+  "releaseNotes": "Flixvora v15.6 - built from aca7ce33880a9a859bd191d7dd7a72d724e32382"
 }
