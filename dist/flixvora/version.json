@@ -1,11 +1,11 @@
 {
-  "versionName": "15.16",
-  "versionCode": 115,
-  "sha256": "caa0dfb7c2f961dfa48cb31b963e1065ebba2cfded6f4f1dd9e6bce12599951a",
-  "sizeBytes": 7749590,
-  "size": 7749590,
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.16/Flixvora.apk",
-  "url": "https://github.com/netodev333/Flixvora-/releases/download/v15.16/Flixvora.apk",
-  "changelog": "Flixvora v15.16 - built from d7c6c1733042bba2fd4d957694f41ca20d16c671",
-  "releaseNotes": "Flixvora v15.16 - built from d7c6c1733042bba2fd4d957694f41ca20d16c671"
+  "versionName": "15.17",
+  "versionCode": 116,
+  "sha256": "1600753da50fcb5e6ef5f589ccb953cc49b0968cf615d8498ef5487ddebc5674",
+  "sizeBytes": 7749594,
+  "size": 7749594,
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v15.17/Flixvora.apk",
+  "url": "https://github.com/netodev333/Flixvora-/releases/download/v15.17/Flixvora.apk",
+  "changelog": "Flixvora v15.17 - built from 02cdb923a9e651894032c2b8f8483c69c267a5ad",
+  "releaseNotes": "Flixvora v15.17 - built from 02cdb923a9e651894032c2b8f8483c69c267a5ad"
 }
