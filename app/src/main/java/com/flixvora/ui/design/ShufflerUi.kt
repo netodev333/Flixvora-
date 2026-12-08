@@ -58,12 +58,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -910,6 +909,8 @@ fun ShufflerNavBar(
     modifier: Modifier = Modifier,
     /** Colours of what is on screen; the bar floats on their light. */
     glow: ArtworkColors? = null,
+    /** The poster on screen, decoded tiny: its blurred reflection sits inside the bar. */
+    reflection: ImageBitmap? = null,
 ) {
     val accent = LocalAccentTheme.current
     val haze = LocalFlixHaze.current
@@ -922,32 +923,27 @@ fun ShufflerNavBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp)
-            // Drawn outside the pill's bounds on purpose: the frosted glass on top picks the
-            // colour up as a tint, which is the whole point of putting the light behind it.
-            .drawBehind {
-                if (glow != null) {
-                    val w = size.width
-                    val h = size.height
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color(glow.primary).copy(alpha = 0.55f),
-                                Color(glow.secondary).copy(alpha = 0.22f),
-                                Color.Transparent,
-                            ),
-                            center = Offset(w / 2f, h / 2f),
-                            radius = maxOf(w, h) * 0.72f,
-                        ),
-                        topLeft = Offset(-w * 0.18f, -h * 1.1f),
-                        size = Size(w * 1.36f, h * 3.2f),
-                    )
-                }
-            }
             .then(
                 if (haze != null) {
                     Modifier.flixFrosted(haze, RoundedCornerShape(FlixDimen.pill))
                 } else {
                     Modifier.glassPanel(shape = RoundedCornerShape(FlixDimen.pill), elevation = 10)
+                }
+            )
+            // Drawn over the glass, never outside it: the poster's reflection tints the bar and
+            // stops at the pill's edge, so nothing bleeds onto the screen behind.
+            .then(
+                if (glow != null) {
+                    Modifier.chromeReflection(
+                        artwork = reflection,
+                        colors = glow,
+                        shape = RoundedCornerShape(FlixDimen.pill),
+                        fadeBottom = false,
+                        tintAlpha = 0.12f,
+                        alpha = 0.42f,
+                    )
+                } else {
+                    Modifier
                 }
             )
             .padding(horizontal = 6.dp, vertical = 6.dp),

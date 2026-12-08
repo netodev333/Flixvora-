@@ -46,6 +46,7 @@ import com.flixvora.data.*
 import com.flixvora.ui.components.*
 import com.flixvora.ui.design.CentreEntry
 import com.flixvora.ui.design.rememberArtworkColors
+import com.flixvora.ui.design.rememberBlurredArtwork
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.LocalFlixHaze
@@ -93,6 +94,7 @@ fun FlixvoraApp(
     } else {
         null
     }
+    val barArtwork = if (uiState.barGradient) rememberBlurredArtwork(barItem?.posterUrl) else null
 
     // System back pops one layer (player, detail, filters, tab) before exiting.
     BackHandler {
@@ -207,6 +209,7 @@ fun FlixvoraApp(
                                 )
                             },
                             glow = barGlow,
+                            reflection = barArtwork,
                             onCentre = { centreOpen = true }
                         )
                     }

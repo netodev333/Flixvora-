@@ -640,8 +640,10 @@ Artwork colour is now derived once and reused everywhere:
   colour from the title id) into `ArtworkColors` — primary, secondary, a readable `onPrimary` and a
   darkened background. Pure Kotlin, no Compose types, covered by `ArtworkPaletteTest`.
 - `ui/design/ArtworkGlow.kt` exposes `rememberArtworkColors(title)` (loads the artwork with Coil at a
-  small size and caches the result per url) and `ChromeGlow(colors)` — a vertical wash plus a soft
-  linear tint, used behind the home top bar and the bottom nav.
+  small size and caches the result per url) and `Modifier.chromeReflection(...)` — the poster decoded
+  at 32px, box-blurred in software, drawn over the bar and clipped to it. The reflection is sized by
+  the bar itself (`matchParentSize` on the home bar, the pill's own bounds on the nav bar), so the
+  chrome never paints a band taller than the tab it belongs to.
 - Home: `ShufflerUi.HeroDeck` reports the hero on screen through `onCurrentChange`; `FlixHomeScreen`
   feeds that title into the top-bar glow, and `FlixvoraApp` feeds the first on-screen browse/category
   item into `barItem` for the nav glow. Both are gated by preferences (`player_gradient`,

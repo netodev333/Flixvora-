@@ -57,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -72,9 +71,10 @@ import com.flixvora.ui.design.glassAccent
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.glassPanel
 import com.flixvora.ui.design.FlixFilterChips
-import com.flixvora.ui.design.ChromeGlow
+import com.flixvora.ui.design.chromeReflection
 import com.flixvora.ui.design.FlixHeroCarousel
 import com.flixvora.ui.design.rememberArtworkColors
+import com.flixvora.ui.design.rememberBlurredArtwork
 import com.flixvora.ui.design.FlixMediaRow
 import com.flixvora.ui.design.FlixPosterTriplet
 import com.flixvora.ui.design.FlixRowLayout
@@ -160,6 +160,8 @@ fun FlixHomeScreen(
         url = chromeItem?.posterUrl,
         seed = chromeItem?.id ?: "home",
     )
+    // The same poster, decoded tiny: the bar sits on its blurred reflection, not on a colour wash.
+    val chromeArtwork = rememberBlurredArtwork(chromeItem?.posterUrl)
     val continueWatching = remember(catalog, uiState.historyRows) {
         // Recency, not percent: the title watched an hour ago belongs first.
         ContinueWatchingOrder.byRecency(
@@ -388,23 +390,24 @@ fun FlixHomeScreen(
         }
         }
 
-        if (uiState.barGradient) {
-            ChromeGlow(
-                colors = chromeGlow,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(168.dp),
+        // The reflection is sized by the bar itself (matchParentSize), so it can never be taller
+        // than the chrome it belongs to.
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+            if (uiState.barGradient) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .chromeReflection(artwork = chromeArtwork, colors = chromeGlow)
+                )
+            }
+            FlixTopBar(
+                categories = HOME_CATEGORIES,
+                selectedCategory = uiState.selectedCategory,
+                onSelectCategory = onSelectCategory,
+                onOpenSearch = onOpenSearch,
+                onOpenProfile = onOpenProfile,
             )
         }
-
-        FlixTopBar(
-            categories = HOME_CATEGORIES,
-            selectedCategory = uiState.selectedCategory,
-            onSelectCategory = onSelectCategory,
-            onOpenSearch = onOpenSearch,
-            onOpenProfile = onOpenProfile,
-        )
     }
 }
 
