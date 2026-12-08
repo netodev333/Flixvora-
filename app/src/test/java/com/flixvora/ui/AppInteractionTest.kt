@@ -55,6 +55,13 @@ class AppInteractionTest {
 
     @get:Rule val compose = createComposeRule()
 
+    /** Settings lists only boxes now; a section has to be opened before its controls exist. */
+    private fun openSettingsBox(label: String) {
+        val list = compose.onAllNodes(hasScrollAction()).onFirst()
+        list.performScrollToNode(hasText(label))
+        compose.onNodeWithText(label).performClick()
+    }
+
     private fun show(content: @Composable () -> Unit) {
         compose.setContent {
             FlixvoraTheme(accentTheme = FlixvoraAccentTheme.EMERALD_NEON) {
@@ -117,8 +124,7 @@ class AppInteractionTest {
                 onClearDownloads = {},
             )
         }
-        val list = compose.onAllNodes(hasScrollAction()).onFirst()
-        list.performScrollToNode(hasText("Profiles and parental lock"))
+        openSettingsBox("Profiles and parental lock")
         compose.onNodeWithText("Safe mode").assertExists()
         compose.onNodeWithText("Adult (18+)").assertExists()
         compose.onNodeWithText("Set PIN").assertDoesNotExist()
@@ -151,10 +157,45 @@ class AppInteractionTest {
                 onClearDownloads = {},
             )
         }
-        val list = compose.onAllNodes(hasScrollAction()).onFirst()
-        list.performScrollToNode(hasText("Profiles and parental lock"))
+        openSettingsBox("Profiles and parental lock")
         compose.onNodeWithText("Change PIN").assertExists()
         compose.onNodeWithText("Remove PIN").assertExists()
+    }
+
+    @Test
+    fun `opening a box hides every other section`() {
+        show {
+            FlixSettingsScreen(
+                uiState = state(),
+                onBack = {},
+                onAutoplayChange = {},
+                onDataSaverChange = {},
+                onSubtitleSizeChange = {},
+                onSubtitleLanguageChange = {},
+                onStreamQualityChange = {},
+                onDownloadQualityChange = {},
+                onWifiOnlyChange = {},
+                onAutoDeleteChange = {},
+                onBackgroundAudioChange = {},
+                onAccentTheme = {},
+                onProfileSwitch = {},
+                onSetPin = { _, _ -> },
+                onRemovePin = {},
+                onClearCache = {},
+                onRefreshCache = {},
+                onCheckUpdates = {},
+                onClearHistory = {},
+                onClearDownloads = {},
+            )
+        }
+        // The home page is boxes only: no control belongs to it directly.
+        compose.onNodeWithText("Autoplay next episode").assertDoesNotExist()
+        compose.onNodeWithText("Playback").assertExists()
+        openSettingsBox("Playback")
+        compose.onNodeWithText("Autoplay next episode").assertExists()
+        // Everything else is off the page, and the boxes went with it.
+        compose.onNodeWithText("Appearance").assertDoesNotExist()
+        compose.onNodeWithText("About").assertDoesNotExist()
     }
 
     @Test
@@ -347,6 +388,7 @@ class AppInteractionTest {
                 onClearSearchHistory = {},
             )
         }
+        openSettingsBox("Playback")
         compose.onNodeWithText("Autoplay next episode").assertIsDisplayed()
         compose.onNodeWithText("Autoplay next episode").performClick()
         assertEquals(listOf(true), changes)

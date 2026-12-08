@@ -72,7 +72,9 @@ import com.flixvora.ui.design.glassAccent
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.glassPanel
 import com.flixvora.ui.design.FlixFilterChips
+import com.flixvora.ui.design.ChromeGlow
 import com.flixvora.ui.design.FlixHeroCarousel
+import com.flixvora.ui.design.rememberArtworkColors
 import com.flixvora.ui.design.FlixMediaRow
 import com.flixvora.ui.design.FlixPosterTriplet
 import com.flixvora.ui.design.FlixRowLayout
@@ -146,6 +148,18 @@ fun FlixHomeScreen(
     val accent = LocalAccentTheme.current
     val catalog = if (uiState.searchQuery.isNotBlank()) uiState.safeSearchResults else uiState.safeCatalog
     val hero = remember(catalog) { catalog.take(5) }
+    // The bar wears the colours of the title behind it: the hero card on the feed, or the first
+    // title of the chip that is open.
+    var heroCard by remember(hero) { mutableStateOf(hero.firstOrNull()) }
+    val chromeItem = when {
+        uiState.searchQuery.isNotBlank() -> uiState.safeSearchResults.firstOrNull()
+        uiState.selectedCategory != "Trending" -> uiState.safeCategoryItems.firstOrNull()
+        else -> heroCard ?: hero.firstOrNull()
+    }
+    val chromeGlow = rememberArtworkColors(
+        url = chromeItem?.posterUrl,
+        seed = chromeItem?.id ?: "home",
+    )
     val continueWatching = remember(catalog, uiState.historyRows) {
         // Recency, not percent: the title watched an hour ago belongs first.
         ContinueWatchingOrder.byRecency(
@@ -263,6 +277,7 @@ fun FlixHomeScreen(
                                 items = hero,
                                 onPlay = onPlayTitle,
                                 onDetails = onOpenDetail,
+                                onCurrentChange = { heroCard = it },
                             )
                         } else {
                             Text(
@@ -371,6 +386,16 @@ fun FlixHomeScreen(
                 }
             }
         }
+        }
+
+        if (uiState.barGradient) {
+            ChromeGlow(
+                colors = chromeGlow,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(168.dp),
+            )
         }
 
         FlixTopBar(

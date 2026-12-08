@@ -41,9 +41,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.flixvora.core.AppOverlay
 import com.flixvora.core.AppScreen
 import com.flixvora.core.ScreenStack
+import com.flixvora.core.UpdatePromptPolicy
 import com.flixvora.data.*
 import com.flixvora.ui.components.*
 import com.flixvora.ui.design.CentreEntry
+import com.flixvora.ui.design.rememberArtworkColors
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.LocalFlixHaze
@@ -80,6 +82,17 @@ fun FlixvoraApp(
     // Scroll positions, filter chips and pager offsets of every screen that has been visited.
     // Without it, leaving a screen to open a title and coming back rebuilt it from scratch.
     val screenStateHolder = rememberSaveableStateHolder()
+    // The bars wear the colours of the title on screen, so the chrome belongs to the film instead
+    // of to the app.
+    val barItem = uiState.safeBrowseItems.firstOrNull()
+        ?: uiState.safeCategoryItems.firstOrNull()
+        ?: uiState.safeSearchResults.firstOrNull()
+        ?: uiState.safeCatalog.firstOrNull()
+    val barGlow = if (uiState.barGradient) {
+        rememberArtworkColors(url = barItem?.posterUrl, seed = barItem?.id ?: uiState.activeTab.name)
+    } else {
+        null
+    }
 
     // System back pops one layer (player, detail, filters, tab) before exiting.
     BackHandler {
@@ -193,6 +206,7 @@ fun FlixvoraApp(
                                     }
                                 )
                             },
+                            glow = barGlow,
                             onCentre = { centreOpen = true }
                         )
                     }
@@ -267,6 +281,8 @@ fun FlixvoraApp(
                             uiState = uiState,
                             onBack = { viewModel.closeOverlay() },
                             onAutoplayChange = { viewModel.setAutoplayNext(it) },
+                            onPlayerGradientChange = { viewModel.setPlayerGradient(it) },
+                            onBarGradientChange = { viewModel.setBarGradient(it) },
                             onDataSaverChange = { viewModel.setDataSaver(it) },
                             onSubtitleSizeChange = { viewModel.setSubtitleSize(it) },
                             onSubtitleLanguageChange = { viewModel.setSubtitleLanguage(it) },
@@ -528,6 +544,7 @@ fun FlixvoraApp(
                     ?.quality
                     ?.let { com.flixvora.core.DownloadQualityPolicy.heightOf(it) }
                     ?: 0,
+                ambientGradient = uiState.playerGradient,
                 onClose = { viewModel.closePlayer() },
                 onEnterPip = onEnterPictureInPicture,
                 onNotify = { viewModel.showToast(it) },
@@ -606,6 +623,25 @@ fun FlixvoraApp(
         // loading behind it, so the catalogue is already warm when the user taps through.
         if (!uiState.introSeen) {
             FlixIntroScreen(onFinish = { viewModel.completeIntro() })
+        }
+
+        // An update found while the app is open takes the whole screen, not a banner. A forced
+        // update waits for the player to close so it never cuts a film in half.
+        val update = uiState.update
+        val updateGate = UpdatePromptPolicy.shouldShow(
+            isUpdateAvailable = update.isUpdateAvailable,
+            latestVersion = update.latestVersion,
+            forceUpdate = update.forceUpdate,
+            skippedVersion = uiState.skippedUpdateVersion,
+            playerOpen = uiState.activePlayerSession != null,
+        )
+        if (updateGate) {
+            FlixUpdateGate(
+                update = update,
+                onUpdateNow = { viewModel.downloadUpdate() },
+                onLater = { update.latestVersion?.let(viewModel::skipUpdate) },
+                onUninstall = { viewModel.requestUninstallForSignatureChange() },
+            )
         }
     }
 }

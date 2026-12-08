@@ -213,6 +213,11 @@ class FeedbackWiringTest {
             )
         }
         val list = compose.onAllNodes(hasScrollAction()).onFirst()
+        // Settings opens one box at a time; the sound controls live inside their own box.
+        list.performScrollToNode(hasText("Sound and haptics"))
+        compose.onNodeWithText("Sound and haptics").performClick()
+        // Opening a box is a tap of its own; the assertions below are about the switch inside it.
+        feedback.clear()
         list.performScrollToNode(hasText("Sound effects"))
         compose.onNodeWithText("Sound effects").performClick()
         assertEquals(false, sound)

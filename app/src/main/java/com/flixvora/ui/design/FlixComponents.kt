@@ -168,6 +168,7 @@ fun FlixHeroCarousel(
     onPlay: (MediaTitle) -> Unit,
     onDetails: (MediaTitle) -> Unit,
     modifier: Modifier = Modifier,
+    onCurrentChange: (MediaTitle) -> Unit = {},
 ) {
     if (items.isEmpty()) return
     val context = LocalContext.current
@@ -177,6 +178,7 @@ fun FlixHeroCarousel(
         onDetails = onDetails,
         modifier = modifier,
         autoAdvance = heroAutoAdvanceAllowed(context),
+        onCurrentChange = onCurrentChange,
     )
 }
 

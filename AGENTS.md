@@ -631,3 +631,67 @@ chosen in Settings with three pills that buzz as they are picked; the row is hid
 haptics are off.
 
 Suite after this pass: 380 tests, 0 failures.
+
+## v15.15 — poster light, one-box settings, full-screen update gate
+
+Artwork colour is now derived once and reused everywhere:
+
+- `core/ArtworkPalette.kt` turns a poster's pixels (or, when no bitmap has loaded, a deterministic
+  colour from the title id) into `ArtworkColors` — primary, secondary, a readable `onPrimary` and a
+  darkened background. Pure Kotlin, no Compose types, covered by `ArtworkPaletteTest`.
+- `ui/design/ArtworkGlow.kt` exposes `rememberArtworkColors(title)` (loads the artwork with Coil at a
+  small size and caches the result per url) and `ChromeGlow(colors)` — a vertical wash plus a soft
+  linear tint, used behind the home top bar and the bottom nav.
+- Home: `ShufflerUi.HeroDeck` reports the hero on screen through `onCurrentChange`; `FlixHomeScreen`
+  feeds that title into the top-bar glow, and `FlixvoraApp` feeds the first on-screen browse/category
+  item into `barItem` for the nav glow. Both are gated by preferences (`player_gradient`,
+  `bar_gradient`) and toggleable in Settings → Appearance.
+- Player: `FlixPlayerOverlay` draws `AmbientSideGlow` on both edges above the video and below the
+  controls, so the light never covers a control. Off by default only when the toggle is off.
+
+Settings is a grid of boxes, one page per box:
+
+- `SettingsSectionId` (PLAYBACK, SOUND, DOWNLOADS, STORAGE, PROFILES, APPEARANCE, LANGUAGE, PRIVACY,
+  ABOUT) carries label/summary/icon; the home page renders only the boxes plus the profile header,
+  and `openSection` swaps the list for that one section. `BackHandler` returns to the grid before it
+  leaves Settings, and the bar title/subtitle follow the open section.
+- Boxes in a row share a height (`Row(Modifier.height(IntrinsicSize.Min))` + `fillMaxHeight`), labels
+  wrap to two lines, and an open section gets a soft accent wash at the top.
+- Tests that touch settings must open the box first (`openSettingsBox` in `AppInteractionTest`,
+  `openBox` in `ScreenGalleryTest.captureScrolled`); opening a box plays `Sfx.TAP`, so
+  `FeedbackWiringTest` clears the recorder after the tap.
+
+Update gate (`ui/components/FlixUpdateGate.kt`, wired in `FlixvoraApp` after the Scaffold):
+
+- Full-screen, no dialog chrome: version chip, size/build, release notes, one primary pill
+  (Update now → Install now → Downloading n%), a bordered "Later", and "Uninstall and update" when
+  the published APK is signed with another key.
+- `core/UpdatePromptPolicy.shouldShow` holds the rules (available + version present, not the skipped
+  version unless forced, never over an open player unless forced) so they are testable without a UI.
+- Keep the gate free of infinite animations: a running transition never lets the Robolectric frame
+  settle, so the aurora is a static gradient and only `bouncyEnter` animates.
+
+Suite after this pass: 401 tests, 0 failures (`ArtworkPaletteTest`, `UpdatePromptPolicyTest`,
+`FlixUpdateGateTest`, settings drill-down and the 15-update-gate screenshot included).
+
+## REA reinstall (this container, 2026-11-27)
+
+The box was rebuilt between passes: `/workspace/tools/**` survived but `~/.agents/skills`, the
+`~/.config/rea` settings and the pip-installed CLIs did not, so `rea doctor` reported
+`skill: missing` and `ghidra: not_configured`. Restored:
+
+- `~/.config/rea/rea.json` — `GHIDRA_INSTALL_DIR`, `JAVA_HOME` (jdk25), `REA_JADX_MCP_JAR`,
+  `REA_ILSPY_CMD_PATH`.
+- `~/.config/rea/env.sh`, sourced from `~/.bashrc` and `~/.profile` — every tool path plus
+  `/workspace/android-sdk/platform-tools` on `PATH`. A non-interactive shell gets nothing without it.
+- `rea setup --yes --skill-client shared` → skill v63 (274 tools) in `~/.agents/skills`, byte-identical
+  to the two project copies.
+- apt: `gdb yara tshark sigrok-cli zstd libicu-dev binutils libc6-dbg` (ICU is what makes
+  `dotnet` die with "Process terminated").
+- uv: `frida-tools` 17.31.1, `unblob` 26.11.26, `mitmproxy` 12.3.1, `agentenv-framework` (the
+  `agent-env` CLI, 0.9.1681 — the plain `agentenv` package ships no entry point).
+
+`rea doctor` now reports `healthy: true`, `environment_healthy: true`, skill `aligned`; the smoke
+matrix (inspect-artifact on the release APK, jadx class summary, apktool resources, Ghidra
+`analyze /bin/true`, ILSpy PE view, `rea --mcp` → 274 tools) all pass. MCP registration still has to
+be pasted from `/workspace/tools/rea-mcp.json`.

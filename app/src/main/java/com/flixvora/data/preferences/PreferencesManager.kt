@@ -52,6 +52,10 @@ class PreferencesManager(context: Context) {
         const val KEY_SFX_HAPTICS = "sfx_haptics_enabled"
         const val KEY_SFX_HAPTIC_STRENGTH = "sfx_haptic_strength"
         const val KEY_SFX_MUTED_GROUPS = "sfx_muted_groups"
+        const val KEY_PLAYER_GRADIENT = "player_gradient"
+        const val KEY_BAR_GRADIENT = "bar_gradient"
+        /** Version the user chose "Later" for, so the full-screen prompt waits for the next one. */
+        const val KEY_SKIPPED_UPDATE = "skipped_update_version"
     }
 
     // Both catalogues are merged into one feed, so there is no provider to
@@ -180,6 +184,20 @@ class PreferencesManager(context: Context) {
     var dataSaver: Boolean
         get() = prefs.getBoolean(KEY_DATA_SAVER, false)
         set(value) = prefs.edit().putBoolean(KEY_DATA_SAVER, value).apply()
+
+    /** Poster light on both edges of the player. */
+    var playerGradient: Boolean
+        get() = prefs.getBoolean(KEY_PLAYER_GRADIENT, true)
+        set(value) = prefs.edit().putBoolean(KEY_PLAYER_GRADIENT, value).apply()
+
+    /** Poster light behind the category chips and the bottom bar. */
+    var barGradient: Boolean
+        get() = prefs.getBoolean(KEY_BAR_GRADIENT, true)
+        set(value) = prefs.edit().putBoolean(KEY_BAR_GRADIENT, value).apply()
+
+    var skippedUpdateVersion: String?
+        get() = prefs.getString(KEY_SKIPPED_UPDATE, null)
+        set(value) = prefs.edit().putString(KEY_SKIPPED_UPDATE, value).apply()
 
     var subtitleSizeSp: Int
         get() = prefs.getInt(KEY_SUBTITLE_SIZE, 16)

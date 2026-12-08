@@ -127,6 +127,12 @@ data class HistoryRow(
 
 data class FlixvoraUiState(
     val activeTab: MainNavTab = MainNavTab.HOME,
+    /** Poster light on both edges of the player. */
+    val playerGradient: Boolean = true,
+    /** Poster light behind the category chips and the bottom bar. */
+    val barGradient: Boolean = true,
+    /** Version the user sent away with "Later"; the prompt returns only for a newer build. */
+    val skippedUpdateVersion: String? = null,
     /** The full-screen layer drawn over the tabs, owned here so back and draw agree. */
     val overlay: AppOverlay = AppOverlay.NONE,
     val selectedCategory: String = "Trending",
@@ -379,6 +385,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         FlixvoraUiState(
             hasParentalPin = prefs.parentalPinHash != null,
             autoplayNext = prefs.autoplayNext,
+            playerGradient = prefs.playerGradient,
+            barGradient = prefs.barGradient,
+            skippedUpdateVersion = prefs.skippedUpdateVersion,
             dataSaver = prefs.dataSaver,
             subtitleSizeSp = prefs.subtitleSizeSp,
             subtitleLanguage = prefs.subtitleLanguage,
@@ -3253,6 +3262,22 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     fun setAutoplayNext(enabled: Boolean) {
         prefs.autoplayNext = enabled
         _uiState.update { it.copy(autoplayNext = enabled) }
+    }
+
+    fun setPlayerGradient(enabled: Boolean) {
+        prefs.playerGradient = enabled
+        _uiState.update { it.copy(playerGradient = enabled) }
+    }
+
+    fun setBarGradient(enabled: Boolean) {
+        prefs.barGradient = enabled
+        _uiState.update { it.copy(barGradient = enabled) }
+    }
+
+    /** "Later" on the full-screen update prompt: quiet until a newer build is published. */
+    fun skipUpdate(version: String) {
+        prefs.skippedUpdateVersion = version
+        _uiState.update { it.copy(skippedUpdateVersion = version) }
     }
 
     fun setDataSaver(enabled: Boolean) {

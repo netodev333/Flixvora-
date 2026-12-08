@@ -17,6 +17,8 @@ import com.flixvora.core.PlayerOrientationPolicy
 import com.flixvora.core.sfx.FlixHaptic
 import com.flixvora.core.sfx.LocalFeedback
 import com.flixvora.core.sfx.Sfx
+import com.flixvora.ui.design.AmbientSideGlow
+import com.flixvora.ui.design.rememberArtworkColors
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -177,6 +179,8 @@ fun FlixPlayerOverlay(
      * UI says 1080p, which is exactly the complaint: "I chose 1080p but it looks like 360p".
      */
     preferredVideoHeight: Int = 0,
+    /** Light spilled from the poster on both edges of the picture. Off means a plain black frame. */
+    ambientGradient: Boolean = true,
     onClose: () -> Unit,
     onEnterPip: () -> Unit,
     onNotify: (String) -> Unit,
@@ -599,6 +603,11 @@ fun FlixPlayerOverlay(
         }
     }
 
+    val glow = rememberArtworkColors(
+        url = title?.backdropUrl?.takeIf { it.isNotBlank() } ?: title?.posterUrl,
+        seed = title?.id ?: session.subjectId.ifBlank { session.title },
+    )
+
     val showControls = PlayerControls.visible(controlsVisible, isPlaying, accessibilityOn)
     val remainingMs = (durationMs - positionMs).coerceAtLeast(0)
     val showNextCard = nextEpisode != null &&
@@ -807,6 +816,15 @@ fun FlixPlayerOverlay(
             },
             modifier = Modifier.fillMaxSize(),
         )
+
+        if (ambientGradient) {
+            AmbientSideGlow(
+                colors = glow,
+                // Audio mode already fades the poster to black; the glow would fight that fade.
+                intensity = if (audioOnly) 0.6f else 1f,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         // The PlayerView interop view is hit before its parent, so a gesture handler on the
         // parent Box never sees the tap. This layer sits above the video and below the controls.

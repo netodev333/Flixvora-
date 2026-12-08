@@ -10,6 +10,8 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onRoot
 import com.flixvora.data.AppNotification
@@ -35,6 +37,7 @@ import com.flixvora.data.model.RankingCategory
 
 import dev.chrisbanes.haze.HazeState
 
+import com.flixvora.ui.components.FlixUpdateGate
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.LocalFlixHaze
 
@@ -79,13 +82,23 @@ class ScreenGalleryTest {
   }
 
   /** Same as [capture], but scrolls the first scrollable list to [scrollTo] first. */
-  private fun captureScrolled(name: String, scrollTo: String, content: @Composable () -> Unit) {
+  private fun captureScrolled(
+    name: String,
+    scrollTo: String,
+    content: @Composable () -> Unit,
+    openBox: String? = null,
+  ) {
     compose.setContent {
       FlixvoraTheme(accentTheme = FlixvoraAccentTheme.EMERALD_NEON) {
         Box(Modifier.fillMaxSize().background(FlixColor.bg)) { content() }
       }
     }
-    compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(scrollTo))
+    val list = compose.onAllNodes(hasScrollAction()).onFirst()
+    if (openBox != null) {
+      list.performScrollToNode(hasText(openBox))
+      compose.onNodeWithText(openBox).performClick()
+    }
+    list.performScrollToNode(hasText(scrollTo))
     compose.onRoot().captureRoboImage("build/screens/$name.png")
   }
 
@@ -119,6 +132,7 @@ class ScreenGalleryTest {
     "13-profile-safe",
     "Safe mode needs no password. Open Adult (18+) to set a 4-6 digit PIN.",
     settingsScreen(state().copy(activeProfile = ProfileType.SAFE, hasParentalPin = true)),
+    openBox = "Profiles and parental lock",
   )
 
   @Test
@@ -126,6 +140,7 @@ class ScreenGalleryTest {
     "14-profile-adult",
     "Change PIN",
     settingsScreen(state().copy(activeProfile = ProfileType.ADULT, hasParentalPin = true)),
+    openBox = "Profiles and parental lock",
   )
 
   @Test
@@ -208,6 +223,22 @@ class ScreenGalleryTest {
       onCheckUpdates = {},
       onDownloadUpdate = {},
       onOpenDownloads = {},
+    )
+  }
+
+  @Test
+  fun updateGate() = capture("15-update-gate") {
+    FlixUpdateGate(
+      update = com.flixvora.data.AppUpdateState(
+        currentVersion = "15.14",
+        latestVersion = "15.15",
+        isUpdateAvailable = true,
+        latestVersionCode = 114,
+        sizeBytes = 8_073_000L,
+        notes = "Poster light on both edges of the player, a top bar and bottom bar that wear the colours of the title on screen, settings that open one box at a time, and this update screen.",
+      ),
+      onUpdateNow = {},
+      onLater = {},
     )
   }
 

@@ -58,6 +58,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -77,6 +80,7 @@ import com.flixvora.core.sfx.FlixHaptic
 import com.flixvora.core.sfx.LocalFeedback
 import com.flixvora.core.sfx.Sfx
 import com.flixvora.core.sfx.selection
+import com.flixvora.core.ArtworkColors
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.theme.LocalAccentTheme
 import java.util.concurrent.atomic.AtomicBoolean
@@ -237,23 +241,32 @@ fun AccentPill(
     icon: ImageVector? = Icons.Filled.PlayArrow,
     sound: Sfx? = Sfx.TAP,
     haptic: FlixHaptic? = FlixHaptic.LIGHT,
+    /** False keeps the pill in place, greyed, and swallows the tap: used while work is running. */
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val accent = LocalAccentTheme.current
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(FlixDimen.pill))
-            .background(accent.primary)
-            .bounceClickable(pressedScale = 0.93f, sound = sound, haptic = haptic, onClick = onClick)
+            .background(if (enabled) accent.primary else FlixColor.raised)
+            .then(
+                if (enabled) {
+                    Modifier.bounceClickable(pressedScale = 0.93f, sound = sound, haptic = haptic, onClick = onClick)
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = 18.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
+        val ink = if (enabled) accent.onPrimary else FlixColor.textTertiary
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = accent.onPrimary, modifier = Modifier.size(17.dp))
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(7.dp))
         }
-        Text(text, color = accent.onPrimary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(text, color = ink, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -546,6 +559,8 @@ fun HeroDeck(
     onDetails: (MediaTitle) -> Unit,
     modifier: Modifier = Modifier,
     autoAdvance: Boolean = true,
+    /** The card on show, so the chrome above it can wear its colours. */
+    onCurrentChange: (MediaTitle) -> Unit = {},
 ) {
     if (items.isEmpty()) return
     val accent = LocalAccentTheme.current
@@ -603,6 +618,8 @@ fun HeroDeck(
         val current = items[index % items.size]
         val left = items[(index - 1 + items.size) % items.size]
         val right = items[(index + 1) % items.size]
+
+        LaunchedEffect(current.id) { onCurrentChange(current) }
 
         // Soft key light tinted by the card on show: the deck sits in the page instead of
         // floating on a flat black band.
@@ -891,6 +908,8 @@ fun ShufflerNavBar(
     onSelect: (Int) -> Unit,
     onCentre: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Colours of what is on screen; the bar floats on their light. */
+    glow: ArtworkColors? = null,
 ) {
     val accent = LocalAccentTheme.current
     val haze = LocalFlixHaze.current
@@ -903,6 +922,27 @@ fun ShufflerNavBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp)
+            // Drawn outside the pill's bounds on purpose: the frosted glass on top picks the
+            // colour up as a tint, which is the whole point of putting the light behind it.
+            .drawBehind {
+                if (glow != null) {
+                    val w = size.width
+                    val h = size.height
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(glow.primary).copy(alpha = 0.55f),
+                                Color(glow.secondary).copy(alpha = 0.22f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(w / 2f, h / 2f),
+                            radius = maxOf(w, h) * 0.72f,
+                        ),
+                        topLeft = Offset(-w * 0.18f, -h * 1.1f),
+                        size = Size(w * 1.36f, h * 3.2f),
+                    )
+                }
+            }
             .then(
                 if (haze != null) {
                     Modifier.flixFrosted(haze, RoundedCornerShape(FlixDimen.pill))
