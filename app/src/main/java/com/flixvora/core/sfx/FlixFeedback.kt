@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.media.SoundPool
 import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -194,16 +195,24 @@ object FlixFeedback : Feedback {
             if (!policy.canVibrate(level, now, snapshot)) return
             policy.recordVibrate(now)
         }
-        val (timings, amplitudes) = WAVEFORMS.getValue(level)
+        val (timings, amplitudes) = HapticPatterns.of(level, snapshot.hapticStrength)
         val vib = vibrator ?: return
         if (!vib.hasVibrator()) return
         executor.execute {
             runCatching {
-                if (Build.VERSION.SDK_INT >= 26) {
-                    vib.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
-                } else {
-                    @Suppress("DEPRECATION")
-                    vib.vibrate(timings.sum())
+                when {
+                    // Tagged as touch, so the platform routes it like the keyboard's own feedback
+                    // and a Do Not Disturb rule that keeps touch haptics keeps these too.
+                    Build.VERSION.SDK_INT >= 33 -> vib.vibrate(
+                        VibrationEffect.createWaveform(timings, amplitudes, -1),
+                        VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
+                    )
+                    Build.VERSION.SDK_INT >= 26 ->
+                        vib.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+                    else -> {
+                        @Suppress("DEPRECATION")
+                        vib.vibrate(timings.sum())
+                    }
                 }
             }
         }
@@ -242,21 +251,6 @@ object FlixFeedback : Feedback {
         Sfx.PIN_OK -> R.raw.sfx_pin_ok
         Sfx.PIN_ERROR -> R.raw.sfx_pin_error
     }
-
-    /**
-     * Explicit amplitudes, the same seven presets the Capacitor Haptics plugin documents. Predefined
-     * system effects are avoided on purpose: several OEM skins and a disabled system "touch feedback"
-     * setting silence them, and the user then reports the app as having no haptics at all.
-     */
-    private val WAVEFORMS: Map<FlixHaptic, Pair<LongArray, IntArray>> = mapOf(
-        FlixHaptic.SELECTION to (longArrayOf(0, 30) to intArrayOf(0, 120)),
-        FlixHaptic.LIGHT to (longArrayOf(0, 50) to intArrayOf(0, 110)),
-        FlixHaptic.MEDIUM to (longArrayOf(0, 43) to intArrayOf(0, 180)),
-        FlixHaptic.HEAVY to (longArrayOf(0, 60) to intArrayOf(0, 255)),
-        FlixHaptic.SUCCESS to (longArrayOf(0, 35, 65, 21) to intArrayOf(0, 250, 0, 180)),
-        FlixHaptic.WARNING to (longArrayOf(0, 30, 40, 30) to intArrayOf(0, 255, 0, 255)),
-        FlixHaptic.ERROR to (longArrayOf(0, 27, 45, 50) to intArrayOf(0, 120, 0, 250))
-    )
 
     /** Exposed for the resource test: every event must resolve to a bundled clip. */
     fun rawResOf(event: Sfx): Int = rawOf(event)

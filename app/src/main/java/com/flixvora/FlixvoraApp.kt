@@ -26,7 +26,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.flixvora.core.AppOverlay
+import com.flixvora.core.AppScreen
+import com.flixvora.core.ScreenStack
 import com.flixvora.data.*
 import com.flixvora.ui.components.*
 import com.flixvora.ui.design.CentreEntry
@@ -58,8 +61,6 @@ import com.flixvora.ui.theme.FlixvoraTheme
 import com.flixvora.ui.theme.LocalAccentTheme
 import com.flixvora.ui.theme.TextSecondary
 
-private enum class AppOverlay { NONE, SEARCH, HISTORY, SETTINGS, INBOX, BROWSE, RANK, DIAGNOSTICS, WATCHLIST }
-
 @Composable
 fun FlixvoraApp(
     deepLinkTitleId: String? = null,
@@ -72,18 +73,18 @@ fun FlixvoraApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var lastBackPress by remember { mutableStateOf(0L) }
-    // Remembered across configuration changes: rotating while Settings or Shorts
-    // was open used to drop the user back on Home.
-    var overlay by rememberSaveable { mutableStateOf(AppOverlay.NONE) }
+    // The overlay lives in the ViewModel: it survives rotation with the rest of the navigation
+    // state, and back can pop it in the same order it is drawn.
+    val overlay = uiState.overlay
     var centreOpen by remember { mutableStateOf(false) }
+    // Scroll positions, filter chips and pager offsets of every screen that has been visited.
+    // Without it, leaving a screen to open a title and coming back rebuilt it from scratch.
+    val screenStateHolder = rememberSaveableStateHolder()
 
     // System back pops one layer (player, detail, filters, tab) before exiting.
     BackHandler {
         if (centreOpen) {
             centreOpen = false
-        } else if (overlay != AppOverlay.NONE) {
-            overlay = AppOverlay.NONE
-            viewModel.updateSearchQuery("")
         } else if (!viewModel.handleBack()) {
             val now = System.currentTimeMillis()
             if (now - lastBackPress < 2000L) {
@@ -106,11 +107,11 @@ fun FlixvoraApp(
         when {
             deepLinkRoute == null -> Unit
             deepLinkRoute == "inbox" -> {
-                overlay = AppOverlay.INBOX
+                viewModel.openOverlay(AppOverlay.INBOX)
                 viewModel.loadInbox(force = true)
             }
             deepLinkRoute == "downloads" -> viewModel.selectTab(MainNavTab.DOWNLOADS)
-            deepLinkRoute == "watchlist" -> overlay = AppOverlay.WATCHLIST
+            deepLinkRoute == "watchlist" -> viewModel.openOverlay(AppOverlay.WATCHLIST)
             deepLinkRoute.startsWith("browse:") -> {
                 val parts = deepLinkRoute.split(":")
                 val tab = parts.getOrNull(1)?.toIntOrNull() ?: 1
@@ -133,7 +134,7 @@ fun FlixvoraApp(
         // The catalogue tabs let their feed run under the bars; every other screen keeps the bars
         // solid and reserves their space, because nothing scrolls behind them there.
         val haze = rememberFlixHazeState()
-        val barsFloat = overlay == AppOverlay.NONE &&
+        val barsFloat = uiState.overlay == AppOverlay.NONE &&
             uiState.selectedDetail == null &&
             uiState.browseTabId == null &&
             uiState.activePlayerSession == null
@@ -181,6 +182,9 @@ fun FlixvoraApp(
                                 MainNavTab.ME -> 2
                             },
                             onSelect = { index ->
+                                // selectTab takes the overlay down with it. The bar stays on
+                                // screen over Settings, so a tap here used to change a tab nobody
+                                // could see and only show up after backing out of Settings.
                                 viewModel.selectTab(
                                     when (index) {
                                         0 -> MainNavTab.HOME
@@ -195,12 +199,20 @@ fun FlixvoraApp(
                 }
             }
         ) { innerPadding ->
+            // One resolver decides what is on screen, so the draw order and the back order can
+            // never disagree. The key keeps each screen's own saved state (scroll, chips) alive
+            // while another screen is drawn over it.
+            val screen = ScreenStack.resolve(
+                overlay = overlay,
+                detailOpen = uiState.selectedDetail != null,
+                browseOpen = uiState.browseTabId != null,
+            )
             // One bouncy entrance per screen: overlays, detail, browse and each tab replay it.
-            val screenKey: Any = when {
-                overlay != AppOverlay.NONE -> overlay.name
-                uiState.selectedDetail != null -> "detail:${uiState.selectedDetail!!.id}"
-                uiState.browseTabId != null -> "browse:${uiState.browseTabId}"
-                else -> "tab:${uiState.activeTab.name}"
+            val screenKey: Any = when (screen) {
+                AppScreen.DETAIL -> "detail:${uiState.selectedDetail?.id}"
+                AppScreen.BROWSE -> "browse:${uiState.browseTabId}"
+                AppScreen.TABS -> "tab:${uiState.activeTab.name}"
+                else -> screen.name
             }
             CompositionLocalProvider(
                 LocalFlixHaze provides if (barsFloat) haze else null,
@@ -218,256 +230,250 @@ fun FlixvoraApp(
                     )
                     .bouncyEnter(screenKey)
             ) {
-                when {
-                    overlay == AppOverlay.SEARCH -> FlixSearchScreen(
-                        uiState = uiState,
-                        onQueryChange = { viewModel.updateSearchQuery(it) },
-                        onSearchSubmit = { viewModel.recordSearch(it) },
-                        onClearRecent = { viewModel.clearRecentSearches() },
-                        onLoadMore = { viewModel.loadMoreSearch() },
-                        onRefresh = { viewModel.refresh() },
-                        onOpenTitle = { id ->
-                            overlay = AppOverlay.NONE
-                            viewModel.openDetailById(id)
-                            viewModel.updateSearchQuery("")
-                        },
-                        onBack = {
-                            overlay = AppOverlay.NONE
-                            viewModel.updateSearchQuery("")
-                        }
-                    )
-
-                    overlay == AppOverlay.HISTORY -> FlixHistoryScreen(
-                        uiState = uiState,
-                        onOpenSubject = { subjectId ->
-                            overlay = AppOverlay.NONE
-                            viewModel.openDetailById(subjectId)
-                        },
-                        onRemove = { viewModel.removeHistoryEntry(it) },
-                        onClearAll = { viewModel.clearHistory() },
-                        onBrowse = {
-                            overlay = AppOverlay.NONE
-                            viewModel.selectTab(MainNavTab.HOME)
-                        },
-                        onBack = { overlay = AppOverlay.NONE }
-                    )
-
-                    overlay == AppOverlay.SETTINGS -> FlixSettingsScreen(
-                        uiState = uiState,
-                        onBack = { overlay = AppOverlay.NONE },
-                        onAutoplayChange = { viewModel.setAutoplayNext(it) },
-                        onDataSaverChange = { viewModel.setDataSaver(it) },
-                        onSubtitleSizeChange = { viewModel.setSubtitleSize(it) },
-                        onSubtitleLanguageChange = { viewModel.setSubtitleLanguage(it) },
-                        onStreamQualityChange = { viewModel.setStreamQuality(it) },
-                        onDownloadQualityChange = { viewModel.setDownloadQuality(it) },
-                        onWifiOnlyChange = { viewModel.updateStorageWifiOnly(it) },
-                        onAutoDeleteChange = { viewModel.updateAutoDeleteWatched(it) },
-                        onBackgroundAudioChange = { viewModel.toggleBackgroundAudio() },
-                        onAccentTheme = { viewModel.setAccentTheme(it) },
-                        onProfileSwitch = { viewModel.switchProfile(it) },
-                        onSetPin = { current, next -> viewModel.setParentalPin(current, next) },
-                        onRemovePin = { viewModel.removeParentalPin(it) },
-                        onClearCache = { viewModel.clearAllCache() },
-                        onRefreshCache = { viewModel.refreshCacheSize() },
-                        onCheckUpdates = { viewModel.checkForUpdates(isManual = true) },
-                        onDownloadUpdate = { viewModel.downloadUpdate() },
-                        onNotificationsChange = { viewModel.setNotificationsEnabled(it) },
-                        onLanguageChange = { viewModel.setAppLanguage(it) },
-                        onClearHistory = { viewModel.clearHistory() },
-                        onClearDownloads = { viewModel.clearDownloads() },
-                        onClearSearchHistory = { viewModel.clearRecentSearches() },
-                        onCountryChange = { viewModel.setCountry(it) },
-                        onSoundEnabledChange = { viewModel.setSoundEnabled(it) },
-                        onSfxVolumeChange = { viewModel.setSfxVolume(it) },
-                        onRespectSilentChange = { viewModel.setRespectSilent(it) },
-                        onHapticsEnabledChange = { viewModel.setHapticsEnabled(it) },
-                        onSfxGroupChange = { group, enabled -> viewModel.setSfxGroupEnabled(group, enabled) },
-                        onPreviewSfx = { viewModel.previewSfx(it) }
-                    )
-
-
-
-                    overlay == AppOverlay.RANK -> FlixRankScreen(
-                        categories = uiState.rankCategories,
-                        items = uiState.safeRankItems,
-                        selectedType = uiState.rankCategoryType,
-                        isLoading = uiState.rankLoading,
-                        error = uiState.rankError,
-                        onBack = { overlay = AppOverlay.NONE },
-                        onRetry = { viewModel.loadRank(force = true) },
-                        onSelectCategory = { viewModel.selectRankCategory(it) },
-                        onOpenTitle = { item ->
-                            viewModel.openDetail(item)
-                            overlay = AppOverlay.NONE
-                        }
-                    )
-
-                    overlay == AppOverlay.DIAGNOSTICS -> FlixDiagnosticsScreen(
-                        rows = uiState.diagnostics,
-                        running = uiState.diagnosticsRunning,
-                        onBack = { overlay = AppOverlay.NONE },
-                        onRun = { viewModel.runDiagnostics() }
-                    )
-
-                    uiState.browseTabId != null && uiState.selectedDetail == null -> FlixBrowseScreen(
-                        title = uiState.browseTitle,
-                        items = uiState.safeBrowseItems,
-                        isLoading = uiState.browseLoading,
-                        hasMore = uiState.browseHasMore,
-                        error = uiState.browseError,
-                        onBack = { viewModel.closeBrowse() },
-                        onRetry = { uiState.browseTabId?.let { viewModel.openBrowse(it, uiState.browseTitle) } },
-                        onLoadMore = { viewModel.loadMoreBrowse() },
-                        onOpenDetail = { viewModel.openDetail(it) }
-                    )
-
-                    overlay == AppOverlay.INBOX -> FlixNotificationsScreen(
-                        items = uiState.inbox,
-                        isLoading = uiState.inboxLoading,
-                        error = uiState.inboxError,
-                        onBack = {
-                            overlay = AppOverlay.NONE
-                            viewModel.markInboxRead()
-                        },
-                        onRetry = { viewModel.loadInbox(force = true) },
-                        onOpen = { item ->
-                            val url = item.linkUrl
-                            if (!url.isNullOrBlank()) {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }.onFailure { viewModel.showToast("No browser available") }
-                            }
-                            viewModel.markInboxRead()
-                        }
-                    )
-
-                    overlay == AppOverlay.WATCHLIST -> FlixWatchlistScreen(
-                        uiState = uiState,
-                        onOpenDetail = { viewModel.openDetail(it) },
-                        onRemoveWatchlist = { viewModel.toggleWatchlist(it) },
-                        onClearAll = { viewModel.clearWatchlist() },
-                        onBrowse = { overlay = AppOverlay.NONE }
-                    )
-
-                    uiState.selectedDetail != null -> {
-                        val detail = uiState.selectedDetail!!
-                        FlixDetailScreen(
-                            title = detail,
-                            inWatchlist = uiState.watchlist.contains(detail.id),
-                            comments = uiState.commentsByTitle[detail.id].orEmpty(),
-                            staff = uiState.staffByTitle[detail.id].orEmpty(),
-                            onOpenStaff = { viewModel.loadStaffFor(it) },
-                            seasonInfo = uiState.seasonInfoByTitle[detail.id].orEmpty(),
-                            onOpenSeasonInfo = { viewModel.loadSeasonInfo(it) },
-                            shareUrl = viewModel.buildDeepLinkUrl(detail.id),
-                            onBack = { viewModel.closeDetail() },
-                            recommendations = uiState.safeDetailRecommendations,
-                            downloadQualities = uiState.detailQualities,
-                            downloadTiers = uiState.detailTiers,
-                            episodeDownloadRows = uiState.episodeDownloadRows,
-                            onRequestDownloadQualitiesFor = { language ->
-                                viewModel.loadDownloadQualities(detail, language)
+                screenStateHolder.SaveableStateProvider(screenKey) {
+                    when (screen) {
+                        AppScreen.SEARCH -> FlixSearchScreen(
+                            uiState = uiState,
+                            onQueryChange = { viewModel.updateSearchQuery(it) },
+                            onSearchSubmit = { viewModel.recordSearch(it) },
+                            onClearRecent = { viewModel.clearRecentSearches() },
+                            onLoadMore = { viewModel.loadMoreSearch() },
+                            onRefresh = { viewModel.refresh() },
+                            onOpenTitle = { id ->
+                                // The search stays underneath: back from the title returns to
+                                // these results instead of the home feed.
+                                viewModel.openDetailById(id)
                             },
-                            onRequestDownloadQualities = {
-                                viewModel.loadDownloadQualities(detail)
-                                val season = detail.seasons.firstOrNull()
-                                if (season != null) {
-                                    viewModel.loadEpisodeDownloadOptions(detail, season.seasonNumber)
-                                }
-                            },
-                            onRequestEpisodeOptions = { seasonNumber ->
-                                viewModel.loadEpisodeDownloadOptions(detail, seasonNumber)
-                            },
-                            downloadAudioLanguages = detail.audioTracks.map { it.language }.distinct(),
-                            downloadSubtitleLanguages = uiState.detailSubtitleLanguages,
-                            playbackSubtitleLanguage = uiState.subtitleLanguage,
-                            onOpenRecommendation = { viewModel.openDetail(it) },
-                            onPlay = { viewModel.playTitle(detail) },
-                            onPlayEpisode = { seasonNum, ep -> viewModel.playEpisode(detail, seasonNum, ep) },
-                            onDownloadQuality = { qualityLabel, sizeMb ->
-                                viewModel.enqueueDownload(detail, qualityLabel, sizeMb)
-                            },
-                            onDownloadEpisode = { seasonNum, ep ->
-                                viewModel.enqueueEpisodeDownload(detail, seasonNum, ep)
-                            },
-                            onDownloadRequest = { request ->
-                                viewModel.enqueueDownload(detail, request)
-                            },
-                            onToggleWatchlist = { viewModel.toggleWatchlist(detail.id) },
-                            onOpenWatchParty = { viewModel.openWatchParty(detail) },
-                            onOpenSources = { viewModel.setStreamResolverOpen(true) },
-                            onPostComment = { body, spoiler -> viewModel.addComment(detail.id, body, spoiler) },
-                            onNotify = { viewModel.showToast(it) }
+                            onBack = { viewModel.closeOverlay() }
                         )
-                    }
 
-                    else -> {
-                        AnimatedContent(
-                            targetState = uiState.activeTab,
-                            // Fade plus a short lift: the slot already plays bouncyEnter, so the
-                            // slide stays small (a 30th of the height) and the two never fight.
-                            transitionSpec = {
-                                (
-                                    fadeIn(tween(FlixMotion.fast)) +
-                                        slideInVertically(tween(FlixMotion.normal)) { it / 30 }
-                                    ) togetherWith fadeOut(tween(FlixMotion.instant))
+                        AppScreen.HISTORY -> FlixHistoryScreen(
+                            uiState = uiState,
+                            onOpenSubject = { subjectId -> viewModel.openDetailById(subjectId) },
+                            onRemove = { viewModel.removeHistoryEntry(it) },
+                            onClearAll = { viewModel.clearHistory() },
+                            onBrowse = {
+                                viewModel.closeOverlay()
+                                viewModel.selectTab(MainNavTab.HOME)
                             },
-                            label = "MainTabTransition"
-                        ) { tab ->
-                            when (tab) {
-                                MainNavTab.HOME -> FlixHomeScreen(
-                                    uiState = uiState,
-                                    onRefresh = { viewModel.refresh() },
-                                    onSearchChange = { viewModel.updateSearchQuery(it) },
-                                    onSelectCategory = { viewModel.setCategory(it) },
-                                    onPlayTitle = { item -> viewModel.playTitle(item) },
-                                    onOpenDetail = { viewModel.openDetail(it) },
-                                    onOpenSearch = { overlay = AppOverlay.SEARCH },
-                                    onOpenProfile = { viewModel.selectTab(MainNavTab.ME) },
-                                    onOpenBrowse = { tabId, label -> viewModel.openBrowse(tabId, label) },
-                                    onRetryCategory = { viewModel.retryCategory() },
-                                    onLoadMoreCategory = { viewModel.loadMoreCategory() },
-                                    onLoadMoreHome = { viewModel.loadMoreHome() }
-                                )
+                            onBack = { viewModel.closeOverlay() }
+                        )
 
-                                MainNavTab.DOWNLOADS -> FlixDownloadsScreen(
-                                    uiState = uiState,
-                                    onToggleTaskStatus = { viewModel.toggleDownloadStatus(it) },
-                                    onRemoveTask = { viewModel.removeDownload(it) },
-                                    onClearAll = { viewModel.clearDownloads() },
-                                    onPlayTask = { viewModel.playDownloaded(it) },
-                                    onBrowse = { viewModel.selectTab(MainNavTab.HOME) }
-                                )
+                        AppScreen.SETTINGS -> FlixSettingsScreen(
+                            uiState = uiState,
+                            onBack = { viewModel.closeOverlay() },
+                            onAutoplayChange = { viewModel.setAutoplayNext(it) },
+                            onDataSaverChange = { viewModel.setDataSaver(it) },
+                            onSubtitleSizeChange = { viewModel.setSubtitleSize(it) },
+                            onSubtitleLanguageChange = { viewModel.setSubtitleLanguage(it) },
+                            onStreamQualityChange = { viewModel.setStreamQuality(it) },
+                            onDownloadQualityChange = { viewModel.setDownloadQuality(it) },
+                            onWifiOnlyChange = { viewModel.updateStorageWifiOnly(it) },
+                            onAutoDeleteChange = { viewModel.updateAutoDeleteWatched(it) },
+                            onBackgroundAudioChange = { viewModel.toggleBackgroundAudio() },
+                            onAccentTheme = { viewModel.setAccentTheme(it) },
+                            onProfileSwitch = { viewModel.switchProfile(it) },
+                            onSetPin = { current, next -> viewModel.setParentalPin(current, next) },
+                            onRemovePin = { viewModel.removeParentalPin(it) },
+                            onClearCache = { viewModel.clearAllCache() },
+                            onRefreshCache = { viewModel.refreshCacheSize() },
+                            onCheckUpdates = { viewModel.checkForUpdates(isManual = true) },
+                            onDownloadUpdate = { viewModel.downloadUpdate() },
+                            onNotificationsChange = { viewModel.setNotificationsEnabled(it) },
+                            onLanguageChange = { viewModel.setAppLanguage(it) },
+                            onClearHistory = { viewModel.clearHistory() },
+                            onClearDownloads = { viewModel.clearDownloads() },
+                            onClearSearchHistory = { viewModel.clearRecentSearches() },
+                            onCountryChange = { viewModel.setCountry(it) },
+                            onSoundEnabledChange = { viewModel.setSoundEnabled(it) },
+                            onSfxVolumeChange = { viewModel.setSfxVolume(it) },
+                            onRespectSilentChange = { viewModel.setRespectSilent(it) },
+                            onHapticsEnabledChange = { viewModel.setHapticsEnabled(it) },
+                        onHapticStrengthChange = { viewModel.setHapticStrength(it) },
+                            onSfxGroupChange = { group, enabled -> viewModel.setSfxGroupEnabled(group, enabled) },
+                            onPreviewSfx = { viewModel.previewSfx(it) }
+                        )
 
-                                MainNavTab.ME -> FlixMeScreen(
-                                    uiState = uiState,
-                                    onSwitchProfile = { viewModel.requestProfileSwitch(it) },
-                                    onSelectTheme = { viewModel.setAccentTheme(it) },
-                                    onToggleBackgroundAudio = { viewModel.toggleBackgroundAudio() },
-                                    onToggleWifiOnly = { viewModel.updateStorageWifiOnly(it) },
-                                    onToggleAutoDelete = { viewModel.updateAutoDeleteWatched(it) },
-                                    onClearTempCache = { viewModel.clearTempMediaCacheOnly() },
-                                    onClearDownloads = { viewModel.clearDownloads() },
-                                    onCheckUpdates = { viewModel.checkForUpdates(isManual = true) },
-                                    onDownloadUpdate = { viewModel.downloadUpdate() },
-                                    onUninstallForUpdate = { viewModel.requestUninstallForSignatureChange() },
-                                    onOpenDownloads = { viewModel.selectTab(MainNavTab.DOWNLOADS) },
-                                    onOpenHistory = { overlay = AppOverlay.HISTORY },
-                                    onOpenSearch = { overlay = AppOverlay.SEARCH },
-                                    onOpenSettings = { overlay = AppOverlay.SETTINGS },
-                                    onOpenRank = {
-                                        overlay = AppOverlay.RANK
-                                        viewModel.loadRank()
-                                    },
-                                    onOpenDiagnostics = {
-                                        overlay = AppOverlay.DIAGNOSTICS
-                                        viewModel.runDiagnostics()
+
+
+                        AppScreen.RANK -> FlixRankScreen(
+                            categories = uiState.rankCategories,
+                            items = uiState.safeRankItems,
+                            selectedType = uiState.rankCategoryType,
+                            isLoading = uiState.rankLoading,
+                            error = uiState.rankError,
+                            onBack = { viewModel.closeOverlay() },
+                            onRetry = { viewModel.loadRank(force = true) },
+                            onSelectCategory = { viewModel.selectRankCategory(it) },
+                            onOpenTitle = { item -> viewModel.openDetail(item) }
+                        )
+
+                        AppScreen.DIAGNOSTICS -> FlixDiagnosticsScreen(
+                            rows = uiState.diagnostics,
+                            running = uiState.diagnosticsRunning,
+                            onBack = { viewModel.closeOverlay() },
+                            onRun = { viewModel.runDiagnostics() }
+                        )
+
+                        AppScreen.INBOX -> FlixNotificationsScreen(
+                            items = uiState.inbox,
+                            isLoading = uiState.inboxLoading,
+                            error = uiState.inboxError,
+                            onBack = {
+                                viewModel.closeOverlay()
+                                viewModel.markInboxRead()
+                            },
+                            onRetry = { viewModel.loadInbox(force = true) },
+                            onOpen = { item ->
+                                val url = item.linkUrl
+                                if (!url.isNullOrBlank()) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }.onFailure { viewModel.showToast("No browser available") }
+                                }
+                                viewModel.markInboxRead()
+                            }
+                        )
+
+                        AppScreen.WATCHLIST -> FlixWatchlistScreen(
+                            uiState = uiState,
+                            onOpenDetail = { viewModel.openDetail(it) },
+                            onRemoveWatchlist = { viewModel.toggleWatchlist(it) },
+                            onClearAll = { viewModel.clearWatchlist() },
+                            onBrowse = { viewModel.closeOverlay() }
+                        )
+
+                        AppScreen.DETAIL -> {
+                            val detail = uiState.selectedDetail!!
+                            FlixDetailScreen(
+                                title = detail,
+                                inWatchlist = uiState.watchlist.contains(detail.id),
+                                comments = uiState.commentsByTitle[detail.id].orEmpty(),
+                                staff = uiState.staffByTitle[detail.id].orEmpty(),
+                                onOpenStaff = { viewModel.loadStaffFor(it) },
+                                seasonInfo = uiState.seasonInfoByTitle[detail.id].orEmpty(),
+                                onOpenSeasonInfo = { viewModel.loadSeasonInfo(it) },
+                                shareUrl = viewModel.buildDeepLinkUrl(detail.id),
+                                onBack = { viewModel.closeDetail() },
+                                recommendations = uiState.safeDetailRecommendations,
+                                downloadQualities = uiState.detailQualities,
+                                downloadTiers = uiState.detailTiers,
+                                episodeDownloadRows = uiState.episodeDownloadRows,
+                                onRequestDownloadQualitiesFor = { language ->
+                                    viewModel.loadDownloadQualities(detail, language)
+                                },
+                                onRequestDownloadQualities = {
+                                    viewModel.loadDownloadQualities(detail)
+                                    val season = detail.seasons.firstOrNull()
+                                    if (season != null) {
+                                        viewModel.loadEpisodeDownloadOptions(detail, season.seasonNumber)
                                     }
-                                )
+                                },
+                                onRequestEpisodeOptions = { seasonNumber ->
+                                    viewModel.loadEpisodeDownloadOptions(detail, seasonNumber)
+                                },
+                                downloadAudioLanguages = detail.audioTracks.map { it.language }.distinct(),
+                                downloadSubtitleLanguages = uiState.detailSubtitleLanguages,
+                                playbackSubtitleLanguage = uiState.subtitleLanguage,
+                                onOpenRecommendation = { viewModel.openDetail(it) },
+                                onPlay = { viewModel.playTitle(detail) },
+                                onPlayEpisode = { seasonNum, ep -> viewModel.playEpisode(detail, seasonNum, ep) },
+                                onDownloadQuality = { qualityLabel, sizeMb ->
+                                    viewModel.enqueueDownload(detail, qualityLabel, sizeMb)
+                                },
+                                onDownloadEpisode = { seasonNum, ep ->
+                                    viewModel.enqueueEpisodeDownload(detail, seasonNum, ep)
+                                },
+                                onDownloadRequest = { request ->
+                                    viewModel.enqueueDownload(detail, request)
+                                },
+                                onToggleWatchlist = { viewModel.toggleWatchlist(detail.id) },
+                                onOpenWatchParty = { viewModel.openWatchParty(detail) },
+                                onOpenSources = { viewModel.setStreamResolverOpen(true) },
+                                onPostComment = { body, spoiler -> viewModel.addComment(detail.id, body, spoiler) },
+                                onNotify = { viewModel.showToast(it) }
+                            )
+                        }
+
+
+                        AppScreen.BROWSE -> FlixBrowseScreen(
+                            title = uiState.browseTitle,
+                            items = uiState.safeBrowseItems,
+                            isLoading = uiState.browseLoading,
+                            hasMore = uiState.browseHasMore,
+                            error = uiState.browseError,
+                            onBack = { viewModel.closeBrowse() },
+                            onRetry = { uiState.browseTabId?.let { viewModel.openBrowse(it, uiState.browseTitle) } },
+                            onLoadMore = { viewModel.loadMoreBrowse() },
+                            onOpenDetail = { viewModel.openDetail(it) }
+                        )
+                        else -> {
+                            AnimatedContent(
+                                targetState = uiState.activeTab,
+                                // Fade plus a short lift: the slot already plays bouncyEnter, so the
+                                // slide stays small (a 30th of the height) and the two never fight.
+                                transitionSpec = {
+                                    (
+                                        fadeIn(tween(FlixMotion.fast)) +
+                                            slideInVertically(tween(FlixMotion.normal)) { it / 30 }
+                                        ) togetherWith fadeOut(tween(FlixMotion.instant))
+                                },
+                                label = "MainTabTransition"
+                            ) { tab ->
+                                when (tab) {
+                                    MainNavTab.HOME -> FlixHomeScreen(
+                                        uiState = uiState,
+                                        onRefresh = { viewModel.refresh() },
+                                        onSearchChange = { viewModel.updateSearchQuery(it) },
+                                        onSelectCategory = { viewModel.setCategory(it) },
+                                        onPlayTitle = { item -> viewModel.playTitle(item) },
+                                        onOpenDetail = { viewModel.openDetail(it) },
+                                        onOpenSearch = { viewModel.openOverlay(AppOverlay.SEARCH) },
+                                        onOpenProfile = { viewModel.selectTab(MainNavTab.ME) },
+                                        onOpenBrowse = { tabId, label -> viewModel.openBrowse(tabId, label) },
+                                        onRetryCategory = { viewModel.retryCategory() },
+                                        onLoadMoreCategory = { viewModel.loadMoreCategory() },
+                                        onLoadMoreHome = { viewModel.loadMoreHome() }
+                                    )
+
+                                    MainNavTab.DOWNLOADS -> FlixDownloadsScreen(
+                                        uiState = uiState,
+                                        onToggleTaskStatus = { viewModel.toggleDownloadStatus(it) },
+                                        onRemoveTask = { viewModel.removeDownload(it) },
+                                        onClearAll = { viewModel.clearDownloads() },
+                                        onPlayTask = { viewModel.playDownloaded(it) },
+                                        onBrowse = { viewModel.selectTab(MainNavTab.HOME) }
+                                    )
+
+                                    MainNavTab.ME -> FlixMeScreen(
+                                        uiState = uiState,
+                                        onSwitchProfile = { viewModel.requestProfileSwitch(it) },
+                                        onSelectTheme = { viewModel.setAccentTheme(it) },
+                                        onToggleBackgroundAudio = { viewModel.toggleBackgroundAudio() },
+                                        onToggleWifiOnly = { viewModel.updateStorageWifiOnly(it) },
+                                        onToggleAutoDelete = { viewModel.updateAutoDeleteWatched(it) },
+                                        onClearTempCache = { viewModel.clearTempMediaCacheOnly() },
+                                        onClearDownloads = { viewModel.clearDownloads() },
+                                        onCheckUpdates = { viewModel.checkForUpdates(isManual = true) },
+                                        onDownloadUpdate = { viewModel.downloadUpdate() },
+                                        onUninstallForUpdate = { viewModel.requestUninstallForSignatureChange() },
+                                        onOpenDownloads = { viewModel.selectTab(MainNavTab.DOWNLOADS) },
+                                        onOpenHistory = { viewModel.openOverlay(AppOverlay.HISTORY) },
+                                        onOpenSearch = { viewModel.openOverlay(AppOverlay.SEARCH) },
+                                        onOpenSettings = { viewModel.openOverlay(AppOverlay.SETTINGS) },
+                                        onOpenRank = {
+                                            viewModel.openOverlay(AppOverlay.RANK)
+                                            viewModel.loadRank()
+                                        },
+                                        onOpenDiagnostics = {
+                                            viewModel.openOverlay(AppOverlay.DIAGNOSTICS)
+                                            viewModel.runDiagnostics()
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -486,11 +492,11 @@ fun FlixvoraApp(
                     onPick = { key ->
                         centreOpen = false
                         when (key) {
-                            "search" -> overlay = AppOverlay.SEARCH
+                            "search" -> viewModel.openOverlay(AppOverlay.SEARCH)
                             "downloads" -> viewModel.selectTab(MainNavTab.DOWNLOADS)
-                            "watchlist" -> overlay = AppOverlay.WATCHLIST
-                            "history" -> overlay = AppOverlay.HISTORY
-                            "settings" -> overlay = AppOverlay.SETTINGS
+                            "watchlist" -> viewModel.openOverlay(AppOverlay.WATCHLIST)
+                            "history" -> viewModel.openOverlay(AppOverlay.HISTORY)
+                            "settings" -> viewModel.openOverlay(AppOverlay.SETTINGS)
                         }
                     }
                 )

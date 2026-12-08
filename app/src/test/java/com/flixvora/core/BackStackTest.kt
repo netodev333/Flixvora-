@@ -16,6 +16,7 @@ class BackStackTest {
         streamResolverOpen: Boolean = false,
         playerOpen: Boolean = false,
         detailOpen: Boolean = false,
+        overlayOpen: Boolean = false,
         browseOpen: Boolean = false,
         tabIsHome: Boolean = true,
         searchActive: Boolean = false,
@@ -26,6 +27,7 @@ class BackStackTest {
         streamResolverOpen = streamResolverOpen,
         playerOpen = playerOpen,
         detailOpen = detailOpen,
+        overlayOpen = overlayOpen,
         browseOpen = browseOpen,
         tabIsHome = tabIsHome,
         searchActive = searchActive,
@@ -65,6 +67,23 @@ class BackStackTest {
         assertEquals(BackLayer.WATCH_PARTY, layer(watchPartyOpen = true, streamResolverOpen = true, playerOpen = true))
         assertEquals(BackLayer.STREAM_RESOLVER, layer(streamResolverOpen = true, playerOpen = true))
         assertEquals(BackLayer.PLAYER, layer(playerOpen = true, detailOpen = true))
+    }
+
+    @Test
+    fun `detail pops before the overlay it was opened from`() {
+        assertEquals(BackLayer.DETAIL, layer(detailOpen = true, overlayOpen = true))
+    }
+
+    @Test
+    fun `overlay pops before browse and the tab`() {
+        assertEquals(BackLayer.OVERLAY, layer(overlayOpen = true, browseOpen = true, tabIsHome = false))
+    }
+
+    @Test
+    fun `dialogs and the player pop before an overlay`() {
+        assertEquals(BackLayer.PIN_DIALOG, layer(pinDialogOpen = true, overlayOpen = true))
+        assertEquals(BackLayer.STREAM_RESOLVER, layer(streamResolverOpen = true, overlayOpen = true))
+        assertEquals(BackLayer.PLAYER, layer(playerOpen = true, overlayOpen = true))
     }
 
     @Test

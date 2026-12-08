@@ -582,3 +582,52 @@ Orion is GPL-3.0, so shipping these clips means the combined work has to comply 
   grid 130, rail 140).
 - Verified against the published asset, not by ear: the shipped APK's 19 clips are identical
   to Orion's (md5 match on each), and every one decodes as mono 16-bit PCM.
+
+### Navigation: one owner, one order, saved state (v15.14)
+
+Three reports, one root cause each, all in navigation:
+
+1. **"Tap a show, come back, everything starts over."** `openDetail` used to clear `browseTabId`
+   and `browseItems`, because browse was drawn *above* detail and the title would have been
+   hidden. So back dropped the user on the tab root with the feed at the top. Detail is now
+   drawn above browse (`ScreenStack`), browse keeps its pages, and every screen keeps its own
+   scroll/chip state through `rememberSaveableStateHolder()` keyed by screen
+   (`tab:HOME`, `browse:12`, `detail:<id>`, `SETTINGS`, ...). `selectTab` also stopped forcing
+   `setCategory("Trending")`: returning to Movies no longer throws away the chip and the scroll.
+2. **"Tabs do nothing in Settings; the switch shows up after I back out."** The bar is drawn
+   over overlays, so a tap changed `activeTab` behind a full-screen Settings. `selectTab` now
+   clears the overlay in the same update, so the tap lands where it looks like it lands.
+3. **"A title opened from My list does nothing."** The overlay was drawn above detail, so the
+   detail screen existed but was never visible. Detail now resolves above every overlay, and
+   the overlay stays underneath, so back returns to the list the user came from.
+
+The rules live in two pure objects, both unit-tested:
+
+- `core/ScreenStack.kt` — `resolve(overlay, detailOpen, browseOpen)`: detail > overlay > browse >
+  tabs. This is what the UI draws.
+- `core/BackStack.kt` — `topLayer(...)`: pin dialog > watch party > resolver > player > detail >
+  overlay > browse > tab > home filters > root. This is what back pops, in the same order.
+
+`AppOverlay` moved out of `FlixvoraApp` into `core/ScreenStack.kt`, and the overlay state moved
+into `FlixvoraUiState`. The composable no longer holds navigation state, so rotation, back and
+the draw order all read the same field. When adding a screen: add it to `AppScreen` and
+`ScreenStack`, add a `BackLayer` if back must pop it, and give it a stable `screenKey`.
+
+### Haptics: shaped pulses, three strengths (v15.14)
+
+The old seven presets were single square blocks (a 50 ms buzz for a tap). `HapticPatterns` now
+builds each level as a short attack plus a decaying tail (12 ms + 6 ms at 55/255 for a tap), and
+the result patterns are countable multi-pulse shapes (success rises, error falls). Rules that
+must hold, and are tested in `HapticPatternsTest`:
+
+- timings and amplitudes are the same length, first amplitude 0, total under 400 ms;
+- `HapticStrength` (Light 0.55, Medium 1.0, Strong 1.35) scales amplitudes, clamped to 255, so
+  Heavy already sits at the ceiling on Medium and Strong only matches it there;
+- zero amplitude inside a waveform is a gap, not an error.
+
+On API 33+ the effect is sent with `VibrationAttributes.USAGE_TOUCH`, so a Do Not Disturb rule
+that keeps touch feedback keeps these too. The strength is stored in `sfx_haptic_strength` and
+chosen in Settings with three pills that buzz as they are picked; the row is hidden while
+haptics are off.
+
+Suite after this pass: 380 tests, 0 failures.

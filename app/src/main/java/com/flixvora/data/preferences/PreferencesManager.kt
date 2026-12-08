@@ -2,6 +2,7 @@ package com.flixvora.data.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.flixvora.core.sfx.HapticStrength
 import com.flixvora.core.sfx.SfxGroup
 import com.flixvora.core.sfx.SfxSettings
 
@@ -49,6 +50,7 @@ class PreferencesManager(context: Context) {
         const val KEY_SFX_VOLUME = "sfx_volume"
         const val KEY_SFX_RESPECT_SILENT = "sfx_respect_silent"
         const val KEY_SFX_HAPTICS = "sfx_haptics_enabled"
+        const val KEY_SFX_HAPTIC_STRENGTH = "sfx_haptic_strength"
         const val KEY_SFX_MUTED_GROUPS = "sfx_muted_groups"
     }
 
@@ -237,6 +239,7 @@ class PreferencesManager(context: Context) {
             volume = SfxSettings.sanitizeVolume(prefs.getFloat(KEY_SFX_VOLUME, SfxSettings.DEFAULT.volume)),
             respectSilent = prefs.getBoolean(KEY_SFX_RESPECT_SILENT, true),
             hapticsEnabled = prefs.getBoolean(KEY_SFX_HAPTICS, true),
+            hapticStrength = HapticStrength.parse(prefs.getString(KEY_SFX_HAPTIC_STRENGTH, null)),
             mutedGroups = SfxSettings.parseGroups(prefs.getString(KEY_SFX_MUTED_GROUPS, null)),
         )
         set(value) {
@@ -245,6 +248,7 @@ class PreferencesManager(context: Context) {
                 .putFloat(KEY_SFX_VOLUME, SfxSettings.sanitizeVolume(value.volume))
                 .putBoolean(KEY_SFX_RESPECT_SILENT, value.respectSilent)
                 .putBoolean(KEY_SFX_HAPTICS, value.hapticsEnabled)
+                .putString(KEY_SFX_HAPTIC_STRENGTH, value.hapticStrength.name)
                 .putString(KEY_SFX_MUTED_GROUPS, SfxSettings.encodeGroups(value.mutedGroups))
                 .apply()
         }

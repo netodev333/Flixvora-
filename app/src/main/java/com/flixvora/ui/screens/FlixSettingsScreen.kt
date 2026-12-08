@@ -82,6 +82,7 @@ import com.flixvora.data.ProfileType
 import com.flixvora.ui.design.AccentPill
 import com.flixvora.ui.components.FlixUpdateCard
 import com.flixvora.ui.design.FlixColor
+import com.flixvora.ui.design.GhostPill
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
@@ -96,6 +97,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.flixvora.core.ByteSize
 import com.flixvora.core.sfx.LocalFeedback
+import com.flixvora.core.sfx.HapticStrength
 import com.flixvora.core.sfx.Sfx
 import com.flixvora.core.sfx.toggle
 import com.flixvora.core.sfx.SfxGroup
@@ -147,6 +149,7 @@ fun FlixSettingsScreen(
     onSfxVolumeChange: (Float) -> Unit = {},
     onRespectSilentChange: (Boolean) -> Unit = {},
     onHapticsEnabledChange: (Boolean) -> Unit = {},
+    onHapticStrengthChange: (HapticStrength) -> Unit = {},
     onSfxGroupChange: (SfxGroup, Boolean) -> Unit = { _, _ -> },
     onPreviewSfx: (Sfx) -> Unit = {},
 ) {
@@ -374,6 +377,24 @@ fun FlixSettingsScreen(
                     checked = uiState.sfx.hapticsEnabled,
                     onCheckedChange = onHapticsEnabledChange,
                 )
+                // Three steps, each buzzing when picked: a strength you cannot feel before leaving
+                // Settings is a number, not a setting. Hidden while haptics are off, because
+                // there is nothing to feel and the buzz would not fire.
+                if (uiState.sfx.hapticsEnabled) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = FlixDimen.s1),
+                        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                    ) {
+                        HapticStrength.entries.forEach { strength ->
+                            GhostPill(
+                                text = strength.label,
+                                modifier = Modifier.weight(1f),
+                                selected = uiState.sfx.hapticStrength == strength,
+                                onClick = { onHapticStrengthChange(strength) },
+                            )
+                        }
+                    }
+                }
                 SettingsSwitchRow(
                     title = "Respect silent mode",
                     subtitle = "Stay quiet while the phone is on silent or Do Not Disturb",

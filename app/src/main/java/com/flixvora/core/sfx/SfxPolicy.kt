@@ -1,6 +1,24 @@
 package com.flixvora.core.sfx
 
 /**
+ * How hard the haptics hit. A phone with a weak linear motor needs [STRONG] to feel anything at
+ * all; a big one reads [MEDIUM] as already firm, which is why this is a user choice and not a
+ * constant.
+ */
+enum class HapticStrength(val label: String, val scale: Float) {
+    LIGHT("Light", 0.55f),
+    MEDIUM("Medium", 1.0f),
+    STRONG("Strong", 1.35f);
+
+    companion object {
+        val DEFAULT = MEDIUM
+
+        fun parse(name: String?): HapticStrength =
+            entries.firstOrNull { it.name.equals(name?.trim(), ignoreCase = true) } ?: DEFAULT
+    }
+}
+
+/**
  * User-facing sound/haptics configuration. [mutedGroups] holds the groups the user switched off,
  * so the default (an empty set) is everything on.
  */
@@ -9,6 +27,7 @@ data class SfxSettings(
     val volume: Float = 0.7f,
     val respectSilent: Boolean = true,
     val hapticsEnabled: Boolean = true,
+    val hapticStrength: HapticStrength = HapticStrength.DEFAULT,
     val mutedGroups: Set<SfxGroup> = emptySet()
 ) {
     /** A silent-but-enabled app still returns false: there is nothing to hear at zero volume. */

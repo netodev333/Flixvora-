@@ -12,6 +12,7 @@ enum class BackLayer {
     STREAM_RESOLVER,
     PLAYER,
     DETAIL,
+    OVERLAY,
     BROWSE,
     TAB,
     HOME_FILTERS,
@@ -26,6 +27,7 @@ object BackStack {
         streamResolverOpen: Boolean,
         playerOpen: Boolean,
         detailOpen: Boolean,
+        overlayOpen: Boolean = false,
         browseOpen: Boolean,
         tabIsHome: Boolean,
         searchActive: Boolean,
@@ -36,6 +38,7 @@ object BackStack {
         streamResolverOpen -> BackLayer.STREAM_RESOLVER
         playerOpen -> BackLayer.PLAYER
         detailOpen -> BackLayer.DETAIL
+        overlayOpen -> BackLayer.OVERLAY
         browseOpen -> BackLayer.BROWSE
         !tabIsHome -> BackLayer.TAB
         searchActive || homeFiltersActive -> BackLayer.HOME_FILTERS

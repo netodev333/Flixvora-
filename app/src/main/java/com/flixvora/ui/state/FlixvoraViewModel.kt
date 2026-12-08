@@ -17,6 +17,7 @@ import androidx.lifecycle.viewModelScope
 import com.flixvora.BuildConfig
 import com.flixvora.cast.CastController
 import com.flixvora.core.AutoDeletePolicy
+import com.flixvora.core.AppOverlay
 import com.flixvora.core.BackLayer
 import com.flixvora.core.BackStack
 import com.flixvora.core.CategoryFallback
@@ -30,6 +31,7 @@ import com.flixvora.core.PinAttemptLimiter
 import com.flixvora.core.PinPolicy
 import com.flixvora.core.sfx.DownloadFeedback
 import com.flixvora.core.sfx.FlixFeedback
+import com.flixvora.core.sfx.HapticStrength
 import com.flixvora.core.sfx.FlixHaptic
 import com.flixvora.core.sfx.Sfx
 import com.flixvora.core.sfx.SfxGroup
@@ -125,6 +127,8 @@ data class HistoryRow(
 
 data class FlixvoraUiState(
     val activeTab: MainNavTab = MainNavTab.HOME,
+    /** The full-screen layer drawn over the tabs, owned here so back and draw agree. */
+    val overlay: AppOverlay = AppOverlay.NONE,
     val selectedCategory: String = "Trending",
     val selectedGenre: String = "Trending",
     val selectedOtt: String = "All",
@@ -815,11 +819,13 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     // ---------------- Navigation / filters ----------------
 
     fun selectTab(tab: MainNavTab) {
-        // The browse screen is drawn over the tab content, so a tab tap has to take
-        // it down too; otherwise the tap changes a tab the user cannot see.
+        // A tab tap has to take down whatever is drawn over the tabs, or it changes a tab the
+        // user cannot see. It does not touch the tab's own data: coming back to Movies must
+        // land on the chip and the scroll position that were there, not on a fresh Trending feed.
         _uiState.update {
             it.copy(
                 activeTab = tab,
+                overlay = AppOverlay.NONE,
                 selectedDetail = null,
                 browseTabId = null,
                 browseItems = emptyList(),
@@ -828,7 +834,20 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 browseHasMore = false
             )
         }
-        if (tab == MainNavTab.HOME) setCategory("Trending")
+    }
+
+    fun openOverlay(overlay: AppOverlay) {
+        _uiState.update { it.copy(overlay = overlay) }
+    }
+
+    /** Leaving search drops the query with it, so the next back press cannot reopen it. */
+    fun closeOverlay() {
+        _uiState.update {
+            it.copy(
+                overlay = AppOverlay.NONE,
+                searchQuery = if (it.overlay == AppOverlay.SEARCH) "" else it.searchQuery
+            )
+        }
     }
 
     /**
@@ -1304,16 +1323,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             showToast("This title is hidden for the current profile")
             return
         }
+        // The browse list stays loaded underneath: the detail screen is drawn above it now, so
+        // back returns to the same category page, at the same scroll, instead of the tab root.
         _uiState.update {
             it.copy(
                 selectedDetail = item,
-                // The browse list is drawn above the tabs. Leaving it open kept the tapped title
-                // behind it, so tapping a card there looked like nothing happened.
-                browseTabId = null,
-                browseItems = emptyList(),
-                browsePage = 1,
-                browseLoading = false,
-                browseHasMore = false,
                 detailRecommendations = emptyList(),
                 detailQualities = emptyList(),
                 detailTiers = emptyList(),
@@ -1535,6 +1549,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             streamResolverOpen = state.showStreamResolver,
             playerOpen = state.activePlayerSession != null,
             detailOpen = state.selectedDetail != null,
+            overlayOpen = state.overlay != AppOverlay.NONE,
             browseOpen = state.browseTabId != null,
             tabIsHome = state.activeTab == MainNavTab.HOME,
             searchActive = state.searchQuery.isNotBlank(),
@@ -1549,6 +1564,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             BackLayer.STREAM_RESOLVER -> { setStreamResolverOpen(false); true }
             BackLayer.PLAYER -> { closePlayer(); true }
             BackLayer.DETAIL -> { closeDetail(); true }
+            BackLayer.OVERLAY -> { closeOverlay(); true }
             BackLayer.BROWSE -> { closeBrowse(); true }
             BackLayer.TAB -> { selectTab(MainNavTab.HOME); true }
             BackLayer.HOME_FILTERS -> { resetHomeFilters(); true }
@@ -3332,6 +3348,12 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     fun setHapticsEnabled(enabled: Boolean) {
         applySfx(_uiState.value.sfx.copy(hapticsEnabled = enabled))
         if (enabled) FlixFeedback.haptic(FlixHaptic.LIGHT)
+    }
+
+    /** Applies the new strength and buzzes at it, so the choice can be felt without leaving Settings. */
+    fun setHapticStrength(strength: HapticStrength) {
+        applySfx(_uiState.value.sfx.copy(hapticStrength = strength, hapticsEnabled = true))
+        FlixFeedback.haptic(FlixHaptic.MEDIUM)
     }
 
     fun setSfxGroupEnabled(group: SfxGroup, enabled: Boolean) {

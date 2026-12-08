@@ -52,6 +52,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -407,8 +408,9 @@ private fun CategoryGrid(
     onPlay: (MediaTitle) -> Unit,
 ) {
     // Keyed by chip: a new category starts at the top instead of inheriting the previous scroll,
-    // which also stopped the next page loading the moment the chip was tapped.
-    val gridState = remember(category) { LazyGridState() }
+    // which also stopped the next page loading the moment the chip was tapped. Saveable, so
+    // opening a title and coming back lands on the row the user left instead of the top.
+    val gridState = rememberSaveable(category, saver = LazyGridState.Saver) { LazyGridState() }
     GridScrollSound(gridState)
     // Last line of defence: whatever the feed handed back, a chip only ever renders its own kind.
     val visibleItems = remember(items, category) { CategoryFilter.apply(items, category) }
