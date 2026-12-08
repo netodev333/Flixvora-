@@ -2,6 +2,8 @@ package com.flixvora.data.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.flixvora.core.sfx.SfxGroup
+import com.flixvora.core.sfx.SfxSettings
 
 class PreferencesManager(context: Context) {
     val context: Context = context.applicationContext
@@ -43,6 +45,11 @@ class PreferencesManager(context: Context) {
         const val KEY_LAST_NOTIFIED_MESSAGE = "last_notified_message"
         const val KEY_APP_LANGUAGE = "app_language"
         const val KEY_INTRO_SEEN = "intro_seen"
+        const val KEY_SFX_SOUND = "sfx_sound_enabled"
+        const val KEY_SFX_VOLUME = "sfx_volume"
+        const val KEY_SFX_RESPECT_SILENT = "sfx_respect_silent"
+        const val KEY_SFX_HAPTICS = "sfx_haptics_enabled"
+        const val KEY_SFX_MUTED_GROUPS = "sfx_muted_groups"
     }
 
     // Both catalogues are merged into one feed, so there is no provider to
@@ -219,6 +226,32 @@ class PreferencesManager(context: Context) {
     var appLanguage: String
         get() = prefs.getString(KEY_APP_LANGUAGE, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_APP_LANGUAGE, value).apply()
+
+    /**
+     * Sound and haptics. Stored field by field rather than as a blob so a future key can be added
+     * without invalidating what a user already chose.
+     */
+    var sfxSettings: SfxSettings
+        get() = SfxSettings(
+            soundEnabled = prefs.getBoolean(KEY_SFX_SOUND, true),
+            volume = SfxSettings.sanitizeVolume(prefs.getFloat(KEY_SFX_VOLUME, SfxSettings.DEFAULT.volume)),
+            respectSilent = prefs.getBoolean(KEY_SFX_RESPECT_SILENT, true),
+            hapticsEnabled = prefs.getBoolean(KEY_SFX_HAPTICS, true),
+            mutedGroups = SfxSettings.parseGroups(prefs.getString(KEY_SFX_MUTED_GROUPS, null)),
+        )
+        set(value) {
+            prefs.edit()
+                .putBoolean(KEY_SFX_SOUND, value.soundEnabled)
+                .putFloat(KEY_SFX_VOLUME, SfxSettings.sanitizeVolume(value.volume))
+                .putBoolean(KEY_SFX_RESPECT_SILENT, value.respectSilent)
+                .putBoolean(KEY_SFX_HAPTICS, value.hapticsEnabled)
+                .putString(KEY_SFX_MUTED_GROUPS, SfxSettings.encodeGroups(value.mutedGroups))
+                .apply()
+        }
+
+    fun setSfxGroupEnabled(group: SfxGroup, enabled: Boolean) {
+        sfxSettings = sfxSettings.withGroup(group, enabled)
+    }
 
     /** Empty means "use the built-in host". */
     var apiHostOverride: String

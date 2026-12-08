@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
@@ -94,6 +95,10 @@ import com.flixvora.ui.theme.LocalAccentTheme
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.flixvora.core.ByteSize
+import com.flixvora.core.sfx.LocalFeedback
+import com.flixvora.core.sfx.Sfx
+import com.flixvora.core.sfx.toggle
+import com.flixvora.core.sfx.SfxGroup
 import com.flixvora.core.TextPlural
 
 private val QUALITY_OPTIONS = listOf("Auto", "480p", "720p", "1080p")
@@ -138,6 +143,12 @@ fun FlixSettingsScreen(
     onClearDownloads: () -> Unit = {},
     onClearSearchHistory: () -> Unit = {},
     onCountryChange: (String) -> Unit = {},
+    onSoundEnabledChange: (Boolean) -> Unit = {},
+    onSfxVolumeChange: (Float) -> Unit = {},
+    onRespectSilentChange: (Boolean) -> Unit = {},
+    onHapticsEnabledChange: (Boolean) -> Unit = {},
+    onSfxGroupChange: (SfxGroup, Boolean) -> Unit = { _, _ -> },
+    onPreviewSfx: (Sfx) -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val context = LocalContext.current
@@ -151,13 +162,14 @@ fun FlixSettingsScreen(
     val sectionIndex = remember {
         mapOf(
             "playback" to 3,
-            "downloads" to 4,
-            "storage" to 5,
-            "profile" to 6,
-            "appearance" to 7,
-            "language" to 8,
-            "privacy" to 9,
-            "about" to 10,
+            "sound" to 4,
+            "downloads" to 5,
+            "storage" to 6,
+            "profile" to 7,
+            "appearance" to 8,
+            "language" to 9,
+            "privacy" to 10,
+            "about" to 11,
         )
     }
     fun jumpTo(section: String) {
@@ -344,6 +356,81 @@ fun FlixSettingsScreen(
                             inactiveTrackColor = FlixColor.border,
                         ),
                     )
+                }
+            }
+        }
+
+        item("sound") {
+            SettingsSection("Sound and haptics", Icons.Filled.GraphicEq) {
+                SettingsSwitchRow(
+                    title = "Sound effects",
+                    subtitle = "Taps, swipes, downloads and alerts",
+                    checked = uiState.sfx.soundEnabled,
+                    onCheckedChange = onSoundEnabledChange,
+                )
+                SettingsSwitchRow(
+                    title = "Haptics",
+                    subtitle = "A short vibration on taps, saves and switches",
+                    checked = uiState.sfx.hapticsEnabled,
+                    onCheckedChange = onHapticsEnabledChange,
+                )
+                SettingsSwitchRow(
+                    title = "Respect silent mode",
+                    subtitle = "Stay quiet while the phone is on silent or Do Not Disturb",
+                    checked = uiState.sfx.respectSilent,
+                    onCheckedChange = onRespectSilentChange,
+                )
+                Column(Modifier.fillMaxWidth().padding(vertical = FlixDimen.s2)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Volume",
+                            color = FlixColor.textPrimary,
+                            fontSize = FlixType.bodyMd,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "${(uiState.sfx.volume * 100).roundToInt()}%",
+                            color = accent.primary,
+                            fontSize = FlixType.caption,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Slider(
+                        value = uiState.sfx.volume,
+                        onValueChange = onSfxVolumeChange,
+                        // Released, not dragged: previewing on every pixel would machine-gun the clip.
+                        onValueChangeFinished = { onPreviewSfx(Sfx.TAP) },
+                        valueRange = 0f..1f,
+                        steps = 19,
+                        colors = SliderDefaults.colors(
+                            thumbColor = accent.primary,
+                            activeTrackColor = accent.primary,
+                            inactiveTrackColor = FlixColor.border,
+                        ),
+                    )
+                }
+                Text(
+                    "What plays",
+                    color = FlixColor.textSecondary,
+                    fontSize = FlixType.caption,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = FlixDimen.s2, bottom = FlixDimen.s1),
+                )
+                SfxGroup.entries.forEach { group ->
+                    SettingsSwitchRow(
+                        title = group.label,
+                        subtitle = group.description,
+                        checked = uiState.sfx.isGroupEnabled(group),
+                        onCheckedChange = { enabled -> onSfxGroupChange(group, enabled) },
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = FlixDimen.s2),
+                    horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                ) {
+                    AccentPill(text = "Preview tap", icon = null, onClick = { onPreviewSfx(Sfx.TAP) })
+                    AccentPill(text = "Preview save", icon = null, onClick = { onPreviewSfx(Sfx.WISHLIST_ADD) })
+                    AccentPill(text = "Preview done", icon = null, onClick = { onPreviewSfx(Sfx.DOWNLOAD_DONE) })
                 }
             }
         }
@@ -715,6 +802,7 @@ private fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val accent = LocalAccentTheme.current
+    val feedback = LocalFeedback.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -724,7 +812,10 @@ private fun SettingsSwitchRow(
             .toggleable(
                 value = checked,
                 role = Role.Switch,
-                onValueChange = onCheckedChange,
+                onValueChange = { next ->
+                    feedback.toggle()
+                    onCheckedChange(next)
+                },
             )
             .padding(vertical = FlixDimen.s1),
         verticalAlignment = Alignment.CenterVertically,

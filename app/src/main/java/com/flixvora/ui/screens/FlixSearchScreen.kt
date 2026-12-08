@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +49,9 @@ import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixPosterCard
+import com.flixvora.core.sfx.FlixHaptic
+import com.flixvora.core.sfx.LocalFeedback
+import com.flixvora.core.sfx.Sfx
 import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
@@ -69,6 +73,7 @@ fun FlixSearchScreen(
 ) {
     val accent = LocalAccentTheme.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val feedback = LocalFeedback.current
     val query = uiState.searchQuery
     val results = uiState.safeSearchResults
     val trending = uiState.safeCatalog
@@ -84,7 +89,14 @@ fun FlixSearchScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FlixDimen.screenPadding)
-                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm)),
+                .glassControl(shape = RoundedCornerShape(FlixDimen.radiusSm))
+                .onFocusChanged { focus ->
+                    // Once per entry into the field: the ping marks "searching starts here".
+                    if (focus.isFocused) {
+                        feedback.play(Sfx.SEARCH_OPEN)
+                        feedback.haptic(FlixHaptic.SELECTION)
+                    }
+                },
             placeholder = { Text(stringResource(R.string.titles_genres_years), color = FlixColor.textTertiary, fontSize = FlixType.bodySm) },
             leadingIcon = {
                 Icon(Icons.Filled.Search, contentDescription = null, tint = FlixColor.textTertiary, modifier = Modifier.size(20.dp))
@@ -102,6 +114,7 @@ fun FlixSearchScreen(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = {
                 keyboard?.hide()
+                feedback.play(Sfx.SEARCH_OPEN)
                 onSearchSubmit(query)
             }),
             colors = OutlinedTextFieldDefaults.colors(

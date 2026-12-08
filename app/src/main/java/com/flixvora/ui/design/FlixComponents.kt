@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -105,7 +106,10 @@ fun FlixMediaRow(
             actionLabel = actionLabel,
             onAction = onAction,
         )
+        val railState = rememberLazyListState()
+        RailSwipeSound(railState)
         LazyRow(
+            state = railState,
             contentPadding = PaddingValues(horizontal = FlixDimen.screenPadding),
             horizontalArrangement = Arrangement.spacedBy(FlixDimen.cardGap),
         ) {
@@ -244,7 +248,10 @@ fun TopTenRow(
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) return
+    val railState = rememberLazyListState()
+    RailSwipeSound(railState)
     LazyRow(
+        state = railState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = FlixDimen.screenPadding),
         horizontalArrangement = Arrangement.spacedBy(FlixDimen.s1),

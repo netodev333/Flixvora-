@@ -6,6 +6,7 @@ import androidx.core.os.LocaleListCompat
 import com.flixvora.cast.CastController
 import com.flixvora.core.ServerLifecycle
 import com.flixvora.core.ServerReadiness
+import com.flixvora.core.sfx.FlixFeedback
 import com.flixvora.data.network.LocalMovieBoxServer
 import com.flixvora.data.network.UpstreamConfig
 import com.flixvora.data.preferences.PreferencesManager
@@ -59,6 +60,10 @@ class FlixvoraApplication : Application() {
         NotificationSyncWorker.schedule(this)
         applySavedLanguage()
         applyUpstreamOverrides()
+        // Decoding the clips costs a MediaCodec setup per file, so the engine starts now and
+        // preloads off the main thread instead of on the first tap.
+        FlixFeedback.applySettings(PreferencesManager(this).sfxSettings)
+        FlixFeedback.init(this)
         apiServer.acquire()
         CastController.attach(this)
     }

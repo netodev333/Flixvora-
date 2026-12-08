@@ -290,42 +290,58 @@ $ANDROID_HOME/emulator/emulator -avd flixvora33 -no-window -no-audio -no-boot-an
 
 ## REA (reverse-engineer-anything) install — what is actually on this box
 
-`rea` CLI 7.0.0 (`/workspace/npm-global/bin/rea`, wrapper `/workspace/tools/bin/rea` pins
-`JAVA_HOME=/workspace/jdk25`; set `REA_KEEP_JAVA_HOME=1` to keep the ambient JDK). Skill installed
-twice, byte-identical: `~/.agents/skills/reverse-engineer-anything` (managed by
-`rea setup --skill-client shared`) and `.agents/skills/reverse-engineer-anything` (project copy).
+`rea` CLI 7.0.0 (`/workspace/npm-global/bin/rea`; wrapper `/workspace/tools/bin/rea` pins
+`JAVA_HOME=/workspace/jdk25`, set `REA_KEEP_JAVA_HOME=1` to keep the ambient JDK). Skill v63
+(274 MCP tools) installed three times, byte-identical: `~/.agents/skills/reverse-engineer-anything`
+(managed by `rea setup --skill-client shared`), plus the project copies at
+`/workspace/project/.agents/skills/` and `.agents/skills/`. `rea doctor` reports
+`healthy: true`, `environment_healthy: true`, skill `aligned`.
 
-Engine/tool matrix, all verified on this machine:
+Engine/tool matrix, every row executed successfully on this machine (2026-11-27):
 
 | Need | Tool | Path |
 | --- | --- | --- |
-| Native decompile | Ghidra 12.2 (needs JDK 25) | `/workspace/tools/ghidra_12.2_PUBLIC` |
-| APK Java decompile | jadx 1.5.7 + jadx-headless-mcp 0.8.0 | `/workspace/tools/jadx/bin/jadx`, `/workspace/tools/jadx-headless-mcp-0.8.0-all.jar` |
-| APK resources | apktool 2.7.0 | `/workspace/tools/bin/apktool` |
-| Binary triage/rizin ops | rizin 0.9.1 | `/workspace/tools/bin/rz-*` |
-| Debugging | gdb, pwndbg | `/usr/bin/gdb` |
-| Runtime hooking | frida 17.30.0 | `/workspace/tools/venv-frida/bin` (symlinked into `/workspace/tools/bin`) |
-| Firmware | binwalk | `/workspace/tools/bin/binwalk` |
-| .NET | dotnet 10.0.404 + ilspycmd 11.2 | `/workspace/dotnet`, `/workspace/tools/bin/ilspycmd` |
-| Web capture | mitmproxy + Playwright Chromium 159 | `/workspace/tools/bin/mitmdump`, `~/.cache/ms-playwright` |
+| Native decompile | Ghidra 12.2 (JDK 25) | `/workspace/tools/ghidra_12.2_PUBLIC` |
+| APK Java decompile | jadx 1.5.7 + jadx-headless-mcp 0.8.0 (sha256 verified) | `/workspace/tools/jadx/bin/jadx`, `/workspace/tools/jadx-headless-mcp-0.8.0-all.jar` |
+| APK resources | apktool 3.0.3 (upstream jar; Debian 2.7.0 at `/usr/bin/apktool` as fallback) | `/workspace/tools/bin/apktool` |
+| Binary triage / rizin ops | rizin 0.9.1, binwalk 3.1.0, unblob 26.11.26 | `/workspace/tools/bin/` |
+| Debugging | gdb 16.3 + pwndbg (`REA_PWNDBG_GDBINIT=/workspace/tools/pwndbg.gdbinit`) | `/usr/bin/gdb` |
+| Runtime hooking | frida 17.31.0 (uv tool) | `/home/openhands/.local/bin/frida*` via wrappers in `/workspace/tools/bin` |
+| .NET | dotnet 10.0.404 + ilspycmd 11.2 (needs `DOTNET_ROOT=/workspace/dotnet` and `libicu-dev`) | `/workspace/dotnet`, `/workspace/tools/bin/ilspycmd` |
+| JS deobfuscation | wakaru 1.17.0, wabt 1.0.42 (`wasm2wat` etc.) | `/workspace/tools/bin/` |
+| Web capture | mitmproxy 12.3.1 + system Chromium 156 (`REA_BROWSER_EXECUTABLE=/usr/bin/chromium`; no Playwright cache here) | `/workspace/tools/bin/mitmdump` |
+| Scanners | yara 4.5.2, tshark/capinfos 4.4.19, sigrok-cli 0.7.2, zstd 1.5.7 | `/usr/bin/` |
+| AgentEnv bundles | agent-env 0.9.1681 (`REA_AGENT_ENV_COMMAND`; desktop-build needs Docker + a model key in `.agentenv/config.toml`, not configured here) | `/home/openhands/.local/bin/agent-env` |
+| Android runtime | adb 1.0.41 | `/workspace/android-sdk/platform-tools/adb` |
 
-Settings live in `~/.config/rea/rea.json` (`GHIDRA_INSTALL_DIR`, `REA_JADX_MCP_JAR`, `JAVA_HOME`).
-`rea doctor` reports `healthy: true`, `environment_healthy: true`. Deliberately absent: Hopper
-(macOS-only), IDA (`REA_IDA_MCP_CONFIG` needs a licensed install), Kuna (`REA_KUNA_COMMAND` is
-caller-supplied, REA never ships it).
+Settings live in `~/.config/rea/rea.json` — only the seven keys REA persists are accepted:
+`GHIDRA_INSTALL_DIR`, `JAVA_HOME`, `REA_JADX_MCP_JAR`, `REA_ILSPY_CMD_PATH` (IDA/NativeAOT/Hopper
+keys unused). Everything else is resolved from `PATH`, exported in `~/.bashrc` **and** `~/.profile`
+(the latter matters because `~/.bashrc` returns early for non-interactive shells).
 
-Smoke tests that passed: `rea inspect-artifact dist/flixvora/Flixvora.apk`,
-`rea analyze /bin/true` (Ghidra 12.2 provider), `rea inspect-android-class …Flixvora.apk
-com.flixvora.MainActivity` (jadx bridge `LOADED`), `rea decode-android-resources …Flixvora.apk`
-(apktool). MCP stdio server: `rea --mcp` answers `initialize` and lists 274 tools; a ready
-registration snippet sits at `/workspace/tools/rea-mcp.json` (OpenHands needs it pasted into the
-conversation's MCP settings — there is no file-based registration here).
+Two container quirks cost real time; keep the workarounds:
 
-Android runtime work still uses `adb` from `/workspace/android-sdk/platform-tools`; builds keep
-`JAVA_HOME=/workspace/jdk21`, which is why the `rea` wrapper pins 25 only for REA.
+- `LD_LIBRARY_PATH` is exported globally with `aarch64` paths first, which makes CPython's
+  `import ctypes` segfault. `frida*`, `mitmdump`/`mitmproxy`/`mitmweb` and `unblob` are therefore
+  shell wrappers that `exec env -u LD_LIBRARY_PATH …`. A bare `pip install`-style console script
+  will crash until it gets the same treatment.
+- `dotnet` needs `DOTNET_ROOT` and ICU; without `libicu-dev` the muxer dies in
+  `AutomaticEncodingRestorer`.
 
-Working agreement (tone, deliverable scope, security/fiction boundaries): see the
-"Working agreement" section of `/workspace/project/AGENTS.md`.
+Deliberately absent (nothing installable here): Hopper (macOS-only), IDA (`REA_IDA_MCP_CONFIG`
+needs a licensed install), Kuna (`REA_KUNA_COMMAND` is caller-supplied, REA never ships it).
+
+Smoke tests that passed: `rea inspect-artifact app-release-unsigned.apk` (APK, sha256 recorded),
+`rea analyze /bin/true` (Ghidra 12.2 `binary_overview`), `rea inspect-android-class …apk
+com.flixvora.MainActivity` (jadx bridge, 8 methods), `rea decode-android-resources …apk` (apktool,
+324 strings), `rea inspect-managed-artifact …Microsoft.DotNet.Cli.Utils.dll` (ILSpy PE view).
+MCP stdio server: `rea --mcp` answers `initialize` and lists 274 tools. A ready registration
+snippet (absolute paths + every tool env var) sits at `/workspace/tools/rea-mcp.json`; OpenHands
+needs it pasted into the conversation's MCP settings — there is no file-based registration here.
+
+Android builds keep `JAVA_HOME=/workspace/jdk21`, which is why the `rea` wrapper pins 25 only for
+REA. `ghidra.zip` (544 MB) was deleted after extraction to reclaim disk; re-download from the
+Ghidra 12.2 GitHub release if the tree ever needs a rebuild.
 
 ## Content scope guard (v15.2 → v15.3)
 
@@ -483,3 +499,41 @@ Rules that keep playback alive:
 - **Switching profiles purges the feed cache** (`clearFeedCaches` + `loadHome(force = true)`),
   otherwise rows dropped under the old rule stay hidden until the TTL.
 - Screenshots: `13-profile-safe.png`, `14-profile-adult.png` in `app/build/screens/`.
+
+### Sound and haptics: one engine, five groups (v15.11)
+
+- **One choke point.** `Modifier.bounceClickable` plays `Sfx.TAP` + `FlixHaptic.LIGHT` by default,
+  so cards, chips, rows and icon buttons are covered without touching each call site. A surface
+  that owns its feedback passes `sound = null, haptic = null` and fires its own: tab ticks, the
+  hero deck arrows, the poster remove chip, `PillTabs`. One touch must never make two sounds.
+- **`core/sfx` is the whole subsystem.** `Sfx` (19 events, each with a `minGapMs` floor and an
+  `SfxGroup`), `SfxGroup` (taps, scroll, actions, downloads, alerts), `FlixHaptic` (7 strengths),
+  `SfxPolicy` (debounce + tap suppression + haptic gap, with `nowMs` passed in so it is testable),
+  `DownloadFeedback` (transition detection), `FlixFeedback` (the engine), `RecordingFeedback`
+  (test double), `LocalFeedback` (CompositionLocal, defaults to the real engine).
+- **Clips** are 19 generated `.wav` files in `res/raw` (`tools/gen_sfx.py` regenerates them). They
+  are referenced from a `when` in `FlixFeedback.rawOf`, never by name, and `res/raw/keep.xml` pins
+  them: a release build kept all 19 after R8 (verified in the unsigned APK).
+- **SoundPool**: 4 streams, tap clips decoded at once and the rest after a 1.5 s pause, gain is
+  `volume^1.4` so the slider sounds linear, and a new tap-like clip stops the previous stream
+  instead of stacking into a buzz.
+- **Haptics use explicit amplitudes**, not predefined system effects: several OEM skins and a
+  disabled "touch feedback" setting silence the predefined ones, and the user then reports the app
+  as having no haptics. Waveforms live in `FlixFeedback.WAVEFORMS`; `vibrate(timings.sum())` is the
+  API 24-25 path.
+- **Respect silent mode** reads both `AudioManager.ringerMode` and the DND
+  `currentInterruptionFilter`, because either one alone misses a silenced phone.
+- **Downloads announce transitions, not states.** `DownloadFeedback.events(previous, next)` compares
+  two snapshots, so a list that already holds a completed task at launch does not chime again. The
+  update chime only fires for a background check; a manual check already ends in a toast.
+- **Settings**: master sound, haptics, respect silent, a volume slider (preview on release, not on
+  drag), five group switches and three preview pills, under a new "Sound and haptics" section.
+  Persisted field by field (`sfx_sound_enabled`, `sfx_volume`, `sfx_respect_silent`,
+  `sfx_haptics_enabled`, `sfx_muted_groups`) so a new key never invalidates an existing choice.
+  Every write goes through `FlixvoraViewModel.applySfx`, which sanitizes, stores and pushes to the
+  engine at once: the next tap obeys the new value.
+- **Robolectric has no SoundPool worth driving**, so `FlixFeedback.isRobolectric` short-circuits
+  both `play` and `haptic`; `FeedbackWiringTest` swaps in `RecordingFeedback` and asserts what a
+  gesture produced.
+- Tests: 26 new (`SfxPolicyTest` 11, `SfxResourceTest` 4, `DownloadFeedbackTest` 6,
+  `FeedbackWiringTest` 5); the whole suite is 361 tests, all green.

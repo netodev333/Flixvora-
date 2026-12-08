@@ -66,6 +66,9 @@ import com.flixvora.data.DownloadStatus
 import com.flixvora.data.DownloadTask
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.glassControl
+import com.flixvora.core.sfx.FlixHaptic
+import com.flixvora.core.sfx.LocalFeedback
+import com.flixvora.core.sfx.Sfx
 import com.flixvora.ui.design.bounceClickable
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
@@ -426,6 +429,7 @@ private fun DownloadCard(
     onToggle: () -> Unit,
 ) {
     val accent = LocalAccentTheme.current
+    val feedback = LocalFeedback.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -438,7 +442,18 @@ private fun DownloadCard(
                 if (selected) accent.primary else FlixColor.card,
                 RoundedCornerShape(FlixDimen.radiusMd),
             )
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(
+                onClick = {
+                    feedback.play(Sfx.TAP)
+                    feedback.haptic(FlixHaptic.LIGHT)
+                    onClick()
+                },
+                // Entering multi-select is a heavier, longer press: the buzz says so.
+                onLongClick = {
+                    feedback.haptic(FlixHaptic.HEAVY)
+                    onLongClick()
+                },
+            )
             .padding(FlixDimen.s2),
         verticalAlignment = Alignment.CenterVertically,
     ) {

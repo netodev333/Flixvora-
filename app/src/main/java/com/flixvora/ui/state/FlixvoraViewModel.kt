@@ -28,6 +28,12 @@ import com.flixvora.core.LiveMirrorOrder
 import com.flixvora.core.MetaLine
 import com.flixvora.core.PinAttemptLimiter
 import com.flixvora.core.PinPolicy
+import com.flixvora.core.sfx.DownloadFeedback
+import com.flixvora.core.sfx.FlixFeedback
+import com.flixvora.core.sfx.FlixHaptic
+import com.flixvora.core.sfx.Sfx
+import com.flixvora.core.sfx.SfxGroup
+import com.flixvora.core.sfx.SfxSettings
 import com.flixvora.core.PinRules
 import com.flixvora.core.ProfileSwitchPolicy
 import com.flixvora.core.ProfileVisibility
@@ -132,6 +138,8 @@ data class FlixvoraUiState(
     /** Title waiting on the parental PIN before it can play. */
     val pendingRestrictedPlay: MediaTitle? = null,
     val accentTheme: FlixvoraAccentTheme = FlixvoraAccentTheme.EMERALD_NEON,
+    /** Sound and haptics, as the Settings screen shows them. */
+    val sfx: SfxSettings = SfxSettings.DEFAULT,
     val autoplayNext: Boolean = true,
     val dataSaver: Boolean = false,
     val subtitleSizeSp: Int = 16,
@@ -374,6 +382,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             defaultDownloadQuality = prefs.defaultDownloadQuality,
             accentTheme = FlixvoraAccentTheme.entries.firstOrNull { it.id == prefs.accentThemeId }
                 ?: FlixvoraAccentTheme.EMERALD_NEON,
+            sfx = prefs.sfxSettings,
             // Always start in Safe mode: an unlocked adult profile that survives a restart is
             // not a lock. The PIN is asked again on the next launch.
             activeProfile = ProfileType.SAFE,
@@ -395,6 +404,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     init {
+        FlixFeedback.applySettings(prefs.sfxSettings)
         CastController.addListener(castStateListener)
         observeConnectivity()
         observeWatchlist()
@@ -753,7 +763,14 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             // times a second, which showed up as scroll jank on Home.
             DownloadService.snapshots.collect { snapshot ->
                 val mapped = snapshot.tasks.map { task -> mapDownload(task) }
-                if (mapped == _uiState.value.downloads) return@collect
+                val previous = _uiState.value.downloads
+                if (mapped == previous) return@collect
+                DownloadFeedback.events(previous, mapped).forEach { event ->
+                    FlixFeedback.play(event)
+                    FlixFeedback.haptic(
+                        if (event == Sfx.DOWNLOAD_DONE) FlixHaptic.SUCCESS else FlixHaptic.WARNING
+                    )
+                }
                 _uiState.update { it.copy(downloads = mapped) }
             }
         }
@@ -1622,16 +1639,30 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             withContext(Dispatchers.Main) {
-                if (result.isSuccess) {
-                    showToast(if (inList) "Removed from Watchlist" else "Saved to Watchlist")
-                } else {
-                    showToast(if (inList) "Could not remove from Watchlist" else "Could not save to Watchlist")
+                when {
+                    !result.isSuccess -> {
+                        FlixFeedback.play(Sfx.PIN_ERROR)
+                        FlixFeedback.haptic(FlixHaptic.ERROR)
+                        showToast(if (inList) "Could not remove from Watchlist" else "Could not save to Watchlist")
+                    }
+                    inList -> {
+                        FlixFeedback.play(Sfx.REMOVE)
+                        FlixFeedback.haptic(FlixHaptic.LIGHT)
+                        showToast("Removed from Watchlist")
+                    }
+                    else -> {
+                        FlixFeedback.play(Sfx.WISHLIST_ADD)
+                        FlixFeedback.haptic(FlixHaptic.SUCCESS)
+                        showToast("Saved to Watchlist")
+                    }
                 }
             }
         }
     }
 
     fun clearWatchlist() {
+        FlixFeedback.play(Sfx.REMOVE)
+        FlixFeedback.haptic(FlixHaptic.LIGHT)
         viewModelScope.launch(Dispatchers.IO) { repository.clearFavorites() }
         showToast("Cleared Watchlist")
     }
@@ -1796,6 +1827,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             )
         )
         val sub = liveSubtitle?.let { " · ${it.language} subs" }.orEmpty()
+        FlixFeedback.play(Sfx.DOWNLOAD_START)
+        FlixFeedback.haptic(FlixHaptic.LIGHT)
         showToast("Download started: ${session.title}$sub")
     }
 
@@ -1848,12 +1881,16 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             )
             withContext(Dispatchers.Main) {
                 val suffix = chosenSubtitle?.let { " · ${it.language} subs" }.orEmpty()
+                FlixFeedback.play(Sfx.DOWNLOAD_START)
+                FlixFeedback.haptic(FlixHaptic.LIGHT)
                 showToast("Download started: ${item.title} · $actualQuality$suffix")
             }
         }
     }
 
     fun removeHistoryEntry(id: String) {
+        FlixFeedback.play(Sfx.REMOVE)
+        FlixFeedback.haptic(FlixHaptic.LIGHT)
         viewModelScope.launch(Dispatchers.IO) {
             repository.deleteHistory(id)
             withContext(Dispatchers.Main) { showToast("Removed from history") }
@@ -1861,6 +1898,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun clearHistory() {
+        FlixFeedback.play(Sfx.REMOVE)
+        FlixFeedback.haptic(FlixHaptic.LIGHT)
         viewModelScope.launch(Dispatchers.IO) {
             repository.history.first().forEach { row -> repository.deleteHistory(row.id) }
             withContext(Dispatchers.Main) { showToast("History cleared") }
@@ -1870,6 +1909,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     fun toggleDownloadStatus(id: String) {
         val numeric = id.removePrefix("dl_").toLongOrNull() ?: return
         val current = _uiState.value.downloads.firstOrNull { it.id == id }
+        FlixFeedback.play(Sfx.TOGGLE)
+        FlixFeedback.haptic(FlixHaptic.LIGHT)
         if (current?.status == DownloadStatus.PAUSED || current?.status == DownloadStatus.FAILED) {
             DownloadService.resume(getApplication<Application>(), numeric)
         } else {
@@ -1901,11 +1942,15 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     fun removeDownload(id: String) {
         val numeric = id.removePrefix("dl_").toLongOrNull() ?: return
+        FlixFeedback.play(Sfx.REMOVE)
+        FlixFeedback.haptic(FlixHaptic.LIGHT)
         DownloadService.cancel(getApplication<Application>(), numeric)
         showToast("Download removed")
     }
 
     fun clearDownloads() {
+        FlixFeedback.play(Sfx.REMOVE)
+        FlixFeedback.haptic(FlixHaptic.LIGHT)
         _uiState.value.downloads.forEach { task ->
             task.id.removePrefix("dl_").toLongOrNull()?.let { DownloadService.cancel(getApplication<Application>(), it) }
         }
@@ -3028,6 +3073,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 // disk I/O and must not run on the main thread.
                 viewModelScope.launch(Dispatchers.IO) {
                     applyProfile(target)
+                    withContext(Dispatchers.Main) {
+                        FlixFeedback.play(Sfx.PROFILE_SWITCH)
+                        FlixFeedback.haptic(FlixHaptic.SUCCESS)
+                    }
                     showToast("Switched to ${target.label}")
                 }
             }
@@ -3055,6 +3104,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     fun createPinAndUnlockAdult(pin: String) {
         val target = _uiState.value.showPinDialogFor ?: return
         if (!PinRules.isValid(pin)) {
+            FlixFeedback.play(Sfx.PIN_ERROR)
+            FlixFeedback.haptic(FlixHaptic.ERROR)
             showToast("PIN must be 4-6 digits")
             return
         }
@@ -3064,6 +3115,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     private suspend fun finishUnlock(target: ProfileType) {
+        FlixFeedback.play(Sfx.PROFILE_SWITCH)
+        FlixFeedback.haptic(FlixHaptic.SUCCESS)
         prefs.unlockedProfiles = prefs.unlockedProfiles.apply { add(target.id) }
         prefs.adultContentEnabled = target == ProfileType.ADULT
         _uiState.update { it.copy(showPinDialogFor = null, pinSetupRequired = false) }
@@ -3082,10 +3135,14 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     private fun pinMatches(pin: String): Boolean {
         val stored = prefs.parentalPinHash ?: return false
         if (pinLimiter.isLocked()) {
+            FlixFeedback.play(Sfx.PIN_ERROR)
+            FlixFeedback.haptic(FlixHaptic.ERROR)
             showToast("Too many attempts. Try again in ${(pinLimiter.lockedForMs() / 1000) + 1} s")
             return false
         }
         if (!PinPolicy.verify(pin, stored)) {
+            FlixFeedback.play(Sfx.PIN_ERROR)
+            FlixFeedback.haptic(FlixHaptic.ERROR)
             val lock = pinLimiter.registerFailure()
             if (lock > 0L) showToast("Too many attempts. Try again in ${(lock / 1000) + 1} s")
             return false
@@ -3099,6 +3156,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     /** Sets or replaces the parental PIN. When a PIN already exists the old one must match. */
     fun setParentalPin(currentPin: String?, newPin: String): Boolean {
         if (!PinRules.isValid(newPin)) {
+            FlixFeedback.play(Sfx.PIN_ERROR)
+            FlixFeedback.haptic(FlixHaptic.ERROR)
             showToast("PIN must be 4-6 digits")
             return false
         }
@@ -3109,6 +3168,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
         prefs.parentalPinHash = PinPolicy.hash(newPin)
         _uiState.update { it.copy(hasParentalPin = true, pinSetupRequired = false) }
+        FlixFeedback.play(Sfx.PIN_OK)
+        FlixFeedback.haptic(FlixHaptic.SUCCESS)
         showToast("Parental PIN saved")
         return true
     }
@@ -3121,6 +3182,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         prefs.parentalPinHash = null
         prefs.unlockedProfiles = mutableSetOf()
         _uiState.update { it.copy(hasParentalPin = false) }
+        FlixFeedback.play(Sfx.REMOVE)
+        FlixFeedback.haptic(FlixHaptic.LIGHT)
         // Adult mode can never be reachable without a lock, so removing the PIN drops back to
         // Safe mode instead of leaving the 18+ catalogue open.
         viewModelScope.launch(Dispatchers.IO) {
@@ -3240,6 +3303,48 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // ---------------- Sound and haptics ----------------
+
+    /**
+     * Every change is written through to the engine immediately: the very next tap must already
+     * obey the new setting, not the one loaded at launch.
+     */
+    private fun applySfx(next: SfxSettings) {
+        val sanitized = next.copy(volume = SfxSettings.sanitizeVolume(next.volume))
+        prefs.sfxSettings = sanitized
+        FlixFeedback.applySettings(sanitized)
+        _uiState.update { it.copy(sfx = sanitized) }
+    }
+
+    fun setSoundEnabled(enabled: Boolean) {
+        applySfx(_uiState.value.sfx.copy(soundEnabled = enabled))
+        if (enabled) FlixFeedback.play(Sfx.TOGGLE)
+    }
+
+    fun setSfxVolume(volume: Float) {
+        applySfx(_uiState.value.sfx.copy(volume = volume))
+    }
+
+    fun setRespectSilent(respect: Boolean) {
+        applySfx(_uiState.value.sfx.copy(respectSilent = respect))
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        applySfx(_uiState.value.sfx.copy(hapticsEnabled = enabled))
+        if (enabled) FlixFeedback.haptic(FlixHaptic.LIGHT)
+    }
+
+    fun setSfxGroupEnabled(group: SfxGroup, enabled: Boolean) {
+        applySfx(_uiState.value.sfx.withGroup(group, enabled))
+        if (enabled) FlixFeedback.play(Sfx.TOGGLE)
+    }
+
+    /** Plays one clip at the current volume, so a switch can be heard before leaving Settings. */
+    fun previewSfx(event: Sfx) {
+        FlixFeedback.play(event)
+        if (event.isTapLike) FlixFeedback.haptic(FlixHaptic.LIGHT)
+    }
+
     fun setAccentTheme(theme: FlixvoraAccentTheme) {
         prefs.accentThemeId = theme.id
         _uiState.update { it.copy(accentTheme = theme, toastMessage = "Theme applied: ${theme.label}") }
@@ -3338,6 +3443,12 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                             forceUpdate = release.forceUpdate
                         )
                     )
+                }
+                // Only an unasked-for check is worth a chime: a manual check already ends in a toast
+                // and the user is looking at the screen.
+                if (newer && !isManual) {
+                    FlixFeedback.play(Sfx.UPDATE_AVAILABLE)
+                    FlixFeedback.haptic(FlixHaptic.WARNING)
                 }
                 if (isManual) showToast(message)
             }

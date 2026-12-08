@@ -35,8 +35,10 @@ import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +51,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.flixvora.core.sfx.FlixHaptic
+import com.flixvora.core.sfx.LocalFeedback
+import com.flixvora.core.sfx.Sfx
+import kotlinx.coroutines.flow.drop
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixType
@@ -90,6 +96,7 @@ fun FlixIntroScreen(
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalAccentTheme.current
+    val feedback = LocalFeedback.current
     val pagerState = rememberPagerState(pageCount = { INTRO_PAGES.size })
     val scope = rememberCoroutineScope()
     val lastPage = pagerState.currentPage == INTRO_PAGES.lastIndex
@@ -153,6 +160,16 @@ fun FlixIntroScreen(
                 }
             }
 
+            // The only pager in the app; a settled page gets a soft tick so the swipe is felt
+            // as well as seen.
+            LaunchedEffect(pagerState) {
+                snapshotFlow { pagerState.settledPage }
+                    .drop(1)
+                    .collect {
+                        feedback.play(Sfx.PAGE_SWIPE)
+                        feedback.haptic(FlixHaptic.SELECTION)
+                    }
+            }
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxWidth().weight(1f),

@@ -42,6 +42,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
+import com.flixvora.core.sfx.FlixHaptic
+import com.flixvora.core.sfx.LocalFeedback
+import com.flixvora.core.sfx.Sfx
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
@@ -143,12 +146,17 @@ fun FlixHistoryScreen(
 @Composable
 private fun HistoryCard(row: HistoryRow, onOpen: () -> Unit, onRemove: () -> Unit) {
     val accent = LocalAccentTheme.current
+    val feedback = LocalFeedback.current
     Row(
         Modifier
             .fillMaxWidth()
             .height(88.dp)
             .glassControl(shape = RoundedCornerShape(FlixDimen.radiusMd))
-            .clickable(onClick = onOpen)
+            .clickable {
+                feedback.play(Sfx.TAP)
+                feedback.haptic(FlixHaptic.LIGHT)
+                onOpen()
+            }
             .padding(FlixDimen.s2),
         verticalAlignment = Alignment.CenterVertically,
     ) {

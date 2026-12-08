@@ -73,6 +73,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.flixvora.core.sfx.FlixHaptic
+import com.flixvora.core.sfx.LocalFeedback
+import com.flixvora.core.sfx.Sfx
+import com.flixvora.core.sfx.selection
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.theme.LocalAccentTheme
 import java.util.concurrent.atomic.AtomicBoolean
@@ -122,6 +126,7 @@ fun PillTabs(
 ) {
     val accent = LocalAccentTheme.current
     val haze = LocalFlixHaze.current
+    val feedback = LocalFeedback.current
     val pill = RoundedCornerShape(FlixDimen.pill)
     Row(
         modifier = modifier
@@ -153,7 +158,10 @@ fun PillTabs(
                     }
                     .clip(RoundedCornerShape(FlixDimen.pill))
                     .background(pillColor)
-                    .bounceClickable(pressedScale = 0.94f) { onSelect(index) }
+                    .bounceClickable(pressedScale = 0.94f, sound = null, haptic = null) {
+                        feedback.selection()
+                        onSelect(index)
+                    }
                     .padding(vertical = 8.dp, horizontal = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -227,6 +235,8 @@ fun AccentPill(
     text: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = Icons.Filled.PlayArrow,
+    sound: Sfx? = Sfx.TAP,
+    haptic: FlixHaptic? = FlixHaptic.LIGHT,
     onClick: () -> Unit,
 ) {
     val accent = LocalAccentTheme.current
@@ -234,7 +244,7 @@ fun AccentPill(
         modifier = modifier
             .clip(RoundedCornerShape(FlixDimen.pill))
             .background(accent.primary)
-            .bounceClickable(pressedScale = 0.93f, onClick = onClick)
+            .bounceClickable(pressedScale = 0.93f, sound = sound, haptic = haptic, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -253,6 +263,8 @@ fun GhostPill(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     selected: Boolean = false,
+    sound: Sfx? = Sfx.TAP,
+    haptic: FlixHaptic? = FlixHaptic.LIGHT,
     onClick: () -> Unit,
 ) {
     val accent = LocalAccentTheme.current
@@ -260,7 +272,7 @@ fun GhostPill(
         modifier = modifier
             .clip(RoundedCornerShape(FlixDimen.pill))
             .background(if (selected) accent.primary else FlixColor.card)
-            .bounceClickable(pressedScale = 0.93f, onClick = onClick)
+            .bounceClickable(pressedScale = 0.93f, sound = sound, haptic = haptic, onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -432,7 +444,7 @@ fun PosterCard(
                         .size(24.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.55f))
-                        .bounceClickable(pressedScale = 0.85f, onClick = onRemove),
+                        .bounceClickable(pressedScale = 0.85f, sound = null, haptic = null, onClick = onRemove),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -537,6 +549,7 @@ fun HeroDeck(
 ) {
     if (items.isEmpty()) return
     val accent = LocalAccentTheme.current
+    val feedback = LocalFeedback.current
     val scope = rememberCoroutineScope()
     // Keyed by the cards on show, not by list size: a grid that pages in more titles must not
     // throw the deck back to its first card.
@@ -573,6 +586,8 @@ fun HeroDeck(
         fun step(delta: Int) {
             if (items.size < 2) return
             manualTick++
+            feedback.play(Sfx.CARD_SWIPE)
+            feedback.haptic(FlixHaptic.LIGHT)
             scope.launch { animateStep(delta) }
         }
 
@@ -664,7 +679,7 @@ fun HeroDeck(
                             rotationZ = -7f
                         }
                         .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                        .bounceClickable(pressedScale = 0.9f) { step(-1) },
+                        .bounceClickable(pressedScale = 0.9f, sound = null, haptic = null) { step(-1) },
                 ) {
                     DeckArt(left, Modifier.fillMaxSize(), dim = 0.34f)
                 }
@@ -681,7 +696,7 @@ fun HeroDeck(
                             rotationZ = 7f
                         }
                         .clip(RoundedCornerShape(FlixDimen.radiusSm))
-                        .bounceClickable(pressedScale = 0.9f) { step(1) },
+                        .bounceClickable(pressedScale = 0.9f, sound = null, haptic = null) { step(1) },
                 ) {
                     DeckArt(right, Modifier.fillMaxSize(), dim = 0.34f)
                 }
@@ -879,6 +894,7 @@ fun ShufflerNavBar(
 ) {
     val accent = LocalAccentTheme.current
     val haze = LocalFlixHaze.current
+    val feedback = LocalFeedback.current
     // Odd counts (three tabs) split as 1 + 2 so the raised button stays near the middle.
     val left = entries.take((entries.size + 1) / 2)
     val right = entries.drop((entries.size + 1) / 2)
@@ -900,7 +916,11 @@ fun ShufflerNavBar(
     ) {
         left.forEach { entry ->
             val i = entries.indexOf(entry)
-            NavIcon(entry, i == selected) { onSelect(i) }
+            NavIcon(entry, i == selected) {
+                // Tabs get their own tick and detent, not the card click.
+                feedback.selection()
+                onSelect(i)
+            }
         }
         Box(
             modifier = Modifier
@@ -914,7 +934,10 @@ fun ShufflerNavBar(
         }
         right.forEach { entry ->
             val i = entries.indexOf(entry)
-            NavIcon(entry, i == selected) { onSelect(i) }
+            NavIcon(entry, i == selected) {
+                feedback.selection()
+                onSelect(i)
+            }
         }
     }
 }
@@ -933,7 +956,8 @@ private fun NavIcon(entry: NavEntry, active: Boolean, onClick: () -> Unit) {
                     Modifier
                 }
             )
-            .bounceClickable(pressedScale = 0.86f, onClick = onClick),
+            // The caller plays the tab tick and its detent; the generic click would double both.
+            .bounceClickable(pressedScale = 0.86f, sound = null, haptic = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

@@ -277,7 +277,13 @@ fun FlixvoraApp(
                         onClearHistory = { viewModel.clearHistory() },
                         onClearDownloads = { viewModel.clearDownloads() },
                         onClearSearchHistory = { viewModel.clearRecentSearches() },
-                        onCountryChange = { viewModel.setCountry(it) }
+                        onCountryChange = { viewModel.setCountry(it) },
+                        onSoundEnabledChange = { viewModel.setSoundEnabled(it) },
+                        onSfxVolumeChange = { viewModel.setSfxVolume(it) },
+                        onRespectSilentChange = { viewModel.setRespectSilent(it) },
+                        onHapticsEnabledChange = { viewModel.setHapticsEnabled(it) },
+                        onSfxGroupChange = { group, enabled -> viewModel.setSfxGroupEnabled(group, enabled) },
+                        onPreviewSfx = { viewModel.previewSfx(it) }
                     )
 
 

@@ -42,6 +42,7 @@ import com.flixvora.data.MediaTitle
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixStateMessage
+import com.flixvora.ui.design.GridScrollSound
 import com.flixvora.ui.design.FlixType
 import com.flixvora.R
 import com.flixvora.ui.design.PosterCard
@@ -68,6 +69,7 @@ fun FlixBrowseScreen(
 ) {
     val accent = LocalAccentTheme.current
     val gridState = rememberLazyGridState()
+    GridScrollSound(gridState)
 
     var showFilters by remember { mutableStateOf(false) }
     var genreFilter by remember { mutableStateOf<String?>(null) }

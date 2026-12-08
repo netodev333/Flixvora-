@@ -14,6 +14,9 @@ import com.flixvora.core.PlaybackSpinner
 import com.flixvora.core.PlayerControls
 import com.flixvora.core.PlayerOrientation
 import com.flixvora.core.PlayerOrientationPolicy
+import com.flixvora.core.sfx.FlixHaptic
+import com.flixvora.core.sfx.LocalFeedback
+import com.flixvora.core.sfx.Sfx
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -214,6 +217,7 @@ fun FlixPlayerOverlay(
     // audio kept going. Latch it instead of trusting the latest snapshot.
     var sawVideoTrack by remember(session.streamUrl) { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(true) }
+    val feedback = LocalFeedback.current
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var controlsVisible by remember { mutableStateOf(true) }
@@ -709,6 +713,8 @@ fun FlixPlayerOverlay(
                         }
                         IconButton(
                             onClick = {
+                                feedback.play(if (player.isPlaying) Sfx.PAUSE else Sfx.PLAY_START)
+                                feedback.haptic(FlixHaptic.MEDIUM)
                                 if (player.isPlaying) player.pause() else player.play()
                             },
                             modifier = Modifier
@@ -999,6 +1005,8 @@ fun FlixPlayerOverlay(
                         Text(stringResource(R.string.lbl_10), color = FlixColor.textPrimary, fontSize = FlixType.bodySm, fontWeight = FontWeight.Bold)
                     }
                     CircleControl(size = 64.dp, filled = true, onClick = {
+                        feedback.play(if (player.isPlaying) Sfx.PAUSE else Sfx.PLAY_START)
+                        feedback.haptic(FlixHaptic.MEDIUM)
                         if (player.isPlaying) player.pause() else player.play()
                         interactionTick++
                     }) {

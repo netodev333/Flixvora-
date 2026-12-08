@@ -14,17 +14,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import com.flixvora.core.sfx.FlixHaptic
+import com.flixvora.core.sfx.LocalFeedback
+import com.flixvora.core.sfx.Sfx
 
 /**
  * The app's press feedback: the surface shrinks under the finger and springs back with one
  * visible overshoot. The ripple is kept so both cues agree.
+ *
+ * The click sound and the light haptic live here because this modifier is what almost every
+ * tappable surface in the app uses: one call site covers cards, chips, rows and icon buttons.
+ * A surface that owns its feedback (a tab tick, a save that is announced once the write lands)
+ * passes its own [sound]/[haptic], or null for neither, so one touch never makes two sounds.
  */
 @Composable
 fun Modifier.bounceClickable(
     enabled: Boolean = true,
     pressedScale: Float = 0.94f,
+    sound: Sfx? = Sfx.TAP,
+    haptic: FlixHaptic? = FlixHaptic.LIGHT,
     onClick: () -> Unit,
 ): Modifier {
+    val feedback = LocalFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -48,7 +59,11 @@ fun Modifier.bounceClickable(
             interactionSource = interaction,
             indication = LocalIndication.current,
             enabled = enabled,
-            onClick = onClick,
+            onClick = {
+                sound?.let { feedback.play(it) }
+                haptic?.let { feedback.haptic(it) }
+                onClick()
+            },
         )
 }
 

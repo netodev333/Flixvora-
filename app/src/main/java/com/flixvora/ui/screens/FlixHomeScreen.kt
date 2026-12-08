@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -75,7 +76,9 @@ import com.flixvora.ui.design.FlixMediaRow
 import com.flixvora.ui.design.FlixPosterTriplet
 import com.flixvora.ui.design.FlixRowLayout
 import com.flixvora.ui.design.FlixSkeletonRow
+import com.flixvora.ui.design.FeedScrollSound
 import com.flixvora.ui.design.FlixStateMessage
+import com.flixvora.ui.design.GridScrollSound
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.design.HeroDeck
 import com.flixvora.ui.design.LandscapeCard
@@ -243,7 +246,10 @@ fun FlixHomeScreen(
             }
 
             else -> {
+                val feedState = rememberLazyListState()
+                FeedScrollSound(feedState)
                 LazyColumn(
+                    state = feedState,
                     contentPadding = PaddingValues(
                         top = HomeTopBarSpace,
                         bottom = bottomSpace + 96.dp,
@@ -403,6 +409,7 @@ private fun CategoryGrid(
     // Keyed by chip: a new category starts at the top instead of inheriting the previous scroll,
     // which also stopped the next page loading the moment the chip was tapped.
     val gridState = remember(category) { LazyGridState() }
+    GridScrollSound(gridState)
     // Last line of defence: whatever the feed handed back, a chip only ever renders its own kind.
     val visibleItems = remember(items, category) { CategoryFilter.apply(items, category) }
     // Every chip opens with its own deck, even before the first page lands.

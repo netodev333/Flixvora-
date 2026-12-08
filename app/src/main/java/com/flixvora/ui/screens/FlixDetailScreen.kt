@@ -99,6 +99,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import com.flixvora.R
 import com.flixvora.core.ByteSize
+import com.flixvora.core.sfx.FlixHaptic
+import com.flixvora.core.sfx.Sfx
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -292,6 +294,8 @@ fun FlixDetailScreen(
                 AccentPill(
                     text = if (resumePercent != null && resumePercent > 0) "Resume $resumePercent%" else "Play",
                     modifier = Modifier.weight(1f),
+                    sound = Sfx.PLAY_START,
+                    haptic = FlixHaptic.MEDIUM,
                     onClick = onPlay,
                 )
                 Spacer(Modifier.width(FlixDimen.s2))
@@ -299,6 +303,8 @@ fun FlixDetailScreen(
                     icon = if (inWatchlist) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
                     label = "My list",
                     active = inWatchlist,
+                    sound = null,
+                    haptic = null,
                     onClick = onToggleWatchlist,
                 )
                 FlixActionIcon(
@@ -330,6 +336,8 @@ fun FlixDetailScreen(
                     text = if (inWatchlist) "In My list" else "Add to My list",
                     icon = if (inWatchlist) Icons.Filled.Check else Icons.Filled.Add,
                     selected = inWatchlist,
+                    sound = null,
+                    haptic = null,
                     onClick = onToggleWatchlist,
                 )
                 Spacer(Modifier.width(FlixDimen.s2))
@@ -1004,6 +1012,8 @@ private fun FlixActionIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     active: Boolean = false,
+    sound: Sfx? = Sfx.TAP,
+    haptic: FlixHaptic? = FlixHaptic.LIGHT,
     onClick: () -> Unit,
 ) {
     val accent = LocalAccentTheme.current
@@ -1011,7 +1021,7 @@ private fun FlixActionIcon(
         Modifier
             .width(64.dp)
             .clip(RoundedCornerShape(FlixDimen.radiusSm))
-            .bounceClickable(pressedScale = 0.9f, onClick = onClick)
+            .bounceClickable(pressedScale = 0.9f, sound = sound, haptic = haptic, onClick = onClick)
             .padding(vertical = FlixDimen.s1),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
