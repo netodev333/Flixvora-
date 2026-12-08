@@ -13,10 +13,11 @@ class SfxPolicyTest {
     @Test
     fun `the same event is rate limited by its own gap`() {
         val policy = SfxPolicy()
+        val gap = Sfx.RAIL_SWIPE.minGapMs
         assertTrue(policy.canPlay(Sfx.RAIL_SWIPE, 1_000, settings, phoneQuiet = false))
         policy.recordPlay(Sfx.RAIL_SWIPE, 1_000)
-        assertFalse("inside the 130 ms rail gap", policy.canPlay(Sfx.RAIL_SWIPE, 1_100, settings, false))
-        assertTrue(policy.canPlay(Sfx.RAIL_SWIPE, 1_130, settings, phoneQuiet = false))
+        assertFalse("inside the ${gap}ms rail gap", policy.canPlay(Sfx.RAIL_SWIPE, 1_000 + gap - 10, settings, false))
+        assertTrue(policy.canPlay(Sfx.RAIL_SWIPE, 1_000 + gap, settings, phoneQuiet = false))
     }
 
     @Test

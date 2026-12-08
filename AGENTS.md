@@ -562,3 +562,23 @@ the clips are already loudness-matched and the old curve did nothing until the t
 
 `SfxResourceTest` now also asserts 44.1 kHz, silent edges and an audible peak, so a broken
 regeneration fails in CI instead of shipping. Suite: 363 tests.
+
+### The sounds are Orion Store's, not ours (v15.13)
+
+The v15.12 set was synthesised and it was wrong for a simple reason: the product is meant to
+sound like Orion Store. The 19 clips in `res/raw` are now Orion's own assets, copied byte for
+byte from `RookieEnough/Orion-Store` release `3.5.6` (`app-release.apk`, `res/raw`), and
+renamed to Flixvora's event names. `SOUNDS.md` holds the mapping table, and the licence note:
+Orion is GPL-3.0, so shipping these clips means the combined work has to comply with it.
+
+- `tools/gen_sfx.py` is gone. Nothing generates these files; they are imported, and a
+  replacement set only has to be mono 16-bit PCM that decodes in SoundPool.
+- **Do not "improve" them.** Every measurable property is now a contract with the product
+  owner, and `SfxResourceTest` pins the ones that break playback: 44.1/48 kHz, 16-bit mono,
+  20-1200 ms, peak <= 0.85, exact silence at both edges, DC under 400.
+- The engine matches Orion's as well: `USAGE_MEDIA` + `CONTENT_TYPE_MUSIC` (so screen
+  recorders capture the sounds and the media volume drives them), gain `volume^1.4`, default
+  volume 0.7, and the same per-event gaps (tap 95 ms, tab 45, toggle 65, card row 115,
+  grid 130, rail 140).
+- Verified against the published asset, not by ear: the shipped APK's 19 clips are identical
+  to Orion's (md5 match on each), and every one decodes as mono 16-bit PCM.

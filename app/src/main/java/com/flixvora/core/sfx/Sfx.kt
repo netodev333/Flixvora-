@@ -7,25 +7,25 @@ package com.flixvora.core.sfx
  */
 enum class Sfx(val group: SfxGroup, val minGapMs: Long) {
     /** Opening a card, a chip, a row. The most repeated sound in the app. */
-    TAP(SfxGroup.TAPS, 90),
+    TAP(SfxGroup.TAPS, 95),
 
     /** Bottom-bar tab change: shorter and higher than [TAP] so it does not sound like opening a title. */
     TAB_TICK(SfxGroup.TAPS, 45),
 
     /** Switches and chips inside a settings card. */
-    TOGGLE(SfxGroup.TAPS, 60),
+    TOGGLE(SfxGroup.TAPS, 65),
 
     /** A poster rail stepped by one card. */
-    RAIL_SWIPE(SfxGroup.SCROLL, 130),
+    RAIL_SWIPE(SfxGroup.SCROLL, 140),
 
     /** The hero deck stepped by one card. */
-    CARD_SWIPE(SfxGroup.SCROLL, 150),
+    CARD_SWIPE(SfxGroup.SCROLL, 115),
 
     /** A pager (browse pages, search tabs) settled on a new page. */
     PAGE_SWIPE(SfxGroup.SCROLL, 160),
 
     /** A grid scrolled by one row. Deliberately the quietest clip in the set. */
-    GRID_SCROLL(SfxGroup.SCROLL, 140),
+    GRID_SCROLL(SfxGroup.SCROLL, 130),
 
     /** The search field took focus or a query was submitted. */
     SEARCH_OPEN(SfxGroup.ACTIONS, 250),
