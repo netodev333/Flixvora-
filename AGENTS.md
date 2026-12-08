@@ -537,3 +537,28 @@ Rules that keep playback alive:
   gesture produced.
 - Tests: 26 new (`SfxPolicyTest` 11, `SfxResourceTest` 4, `DownloadFeedbackTest` 6,
   `FeedbackWiringTest` 5); the whole suite is 361 tests, all green.
+
+### Sound design pass: loudness-matched, 44.1 kHz, no hiss (v15.12)
+
+The first set was synthesised at 22.05 kHz with naive additive sines, so harmonics above 11 kHz
+folded back into the audible band and every clip sounded metallic. Taps were also peak-normalised
+next to a 400 ms chime, which is why they vanished on a phone speaker. `tools/gen_sfx.py` now:
+
+- **Renders at 44.1 kHz** and drops any partial above `0.42 * SR`, so nothing aliases.
+- **Builds a tap from two layers**: a 3-6 ms band-passed noise click plus a pitched body that falls
+  in pitch as it decays. A pure sine reads as a test tone; the drop is what reads as a tap.
+- **Shapes tone, not just level**: high-pass 90 Hz -> low-pass 7.5 kHz -> soft saturation. The
+  low-pass is what removed the hiss (clips went from 15-34% of their energy above 6 kHz to 0-7%).
+- **Normalises to loudness, not peak.** `master()` measures K-weighted loudness over a 400 ms
+  window (BS.1770 shelf + high-pass, implemented in `loudness_lufs`) and hits a per-group target:
+  taps -25 LUFS, scroll -28, actions -22, notifications -21. The peak ceiling (0.46, i.e. -6.7
+  dBFS) still wins, so the shortest ticks land a couple of dB under target rather than clipping.
+- **Fades proportionally**: 4 ms at each edge, capped at 12% of the clip. A fixed 4 ms fade ate a
+  quarter of a 30 ms tick and left it dull.
+- Clips are mono 16-bit, 30-550 ms, every one starting and ending at exact silence.
+
+App side: default volume is 0.7 and the gain curve is `volume^1.2` (was 0.6 and `^1.4`), because
+the clips are already loudness-matched and the old curve did nothing until the top third.
+
+`SfxResourceTest` now also asserts 44.1 kHz, silent edges and an audible peak, so a broken
+regeneration fails in CI instead of shipping. Suite: 363 tests.

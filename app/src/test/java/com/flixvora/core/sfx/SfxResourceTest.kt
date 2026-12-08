@@ -29,6 +29,8 @@ class SfxResourceTest {
         val frames: Int,
         val peak: Int,
         val dcOffset: Int,
+        val firstSample: Int,
+        val lastSample: Int,
     ) {
         val durationMs: Long get() = frames * 1_000L / sampleRate
     }
@@ -78,7 +80,16 @@ class SfxResourceTest {
             sum += sample
             frames++
         }
-        return Wav(channels, sampleRate, bits, frames, peak, (sum / frames).toInt())
+        return Wav(
+            channels = channels,
+            sampleRate = sampleRate,
+            bitsPerSample = bits,
+            frames = frames,
+            peak = peak,
+            dcOffset = (sum / frames).toInt(),
+            firstSample = buffer.getShort(dataStart).toInt(),
+            lastSample = buffer.getShort(dataStart + (samples - 1) * 2).toInt(),
+        )
     }
 
     @Test
@@ -97,7 +108,9 @@ class SfxResourceTest {
             val wav = read(event)
             assertEquals("${event.name} must be mono", 1, wav.channels)
             assertEquals("${event.name} must be 16-bit", 16, wav.bitsPerSample)
-            assertTrue("${event.name} sample rate is ${wav.sampleRate}", wav.sampleRate in 22_050..48_000)
+            // 44.1 kHz on purpose: at 22.05 kHz the harmonics of a bright tick folded back into
+            // the audible band and the whole set sounded metallic.
+            assertEquals("${event.name} sample rate is ${wav.sampleRate}", 44_100, wav.sampleRate)
         }
     }
 
@@ -120,6 +133,27 @@ class SfxResourceTest {
         listOf(Sfx.TAP, Sfx.TAB_TICK, Sfx.TOGGLE).forEach { event ->
             val duration = read(event).durationMs
             assertTrue("${event.name} is ${duration}ms", duration <= 90)
+        }
+    }
+
+    @Test
+    fun `clips start and end at silence`() {
+        // A clip that begins or ends mid-waveform clicks on every play. The generator fades both
+        // edges; this is the check that keeps a hand-edited or truncated file out of a release.
+        Sfx.entries.forEach { event ->
+            val wav = read(event)
+            assertTrue("${event.name} starts at ${wav.firstSample}", kotlin.math.abs(wav.firstSample) < 200)
+            assertTrue("${event.name} ends at ${wav.lastSample}", kotlin.math.abs(wav.lastSample) < 200)
+        }
+    }
+
+    @Test
+    fun `every clip is loud enough to hear`() {
+        // Peak, not RMS: these are clicks and chimes, and a clip normalised so low that the phone
+        // speaker cannot reproduce it is worse than no sound at all.
+        Sfx.entries.forEach { event ->
+            val wav = read(event)
+            assertTrue("${event.name} peak ${wav.peak} is inaudible", wav.peak >= 3_000)
         }
     }
 }

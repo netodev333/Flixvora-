@@ -167,7 +167,9 @@ object FlixFeedback : Feedback {
         val sampleId = soundIds[event.ordinal] ?: return
         if (sampleId !in loadedIds) return
         // Volume is applied as a curve, not linearly: at 0.5 the clip should already sound quiet.
-        val gain = Math.pow(snapshot.volume.toDouble(), 1.4).toFloat().coerceIn(0f, 1f)
+        // The exponent stays mild (1.2) because the clips are already loudness-matched, and a
+        // steeper curve left the slider doing nothing until the top third.
+        val gain = Math.pow(snapshot.volume.toDouble(), 1.2).toFloat().coerceIn(0f, 1f)
         runCatching {
             if (event.isTapLike) {
                 // Two quick taps must not overlap into a buzz.

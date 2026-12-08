@@ -6,7 +6,7 @@ package com.flixvora.core.sfx
  */
 data class SfxSettings(
     val soundEnabled: Boolean = true,
-    val volume: Float = 0.6f,
+    val volume: Float = 0.7f,
     val respectSilent: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val mutedGroups: Set<SfxGroup> = emptySet()
@@ -24,7 +24,7 @@ data class SfxSettings(
         val DEFAULT = SfxSettings()
 
         /** Volume is a fraction; anything else in storage is clamped rather than trusted. */
-        fun sanitizeVolume(value: Float): Float = if (value.isNaN()) 0.6f else value.coerceIn(0f, 1f)
+        fun sanitizeVolume(value: Float): Float = if (value.isNaN()) 0.7f else value.coerceIn(0f, 1f)
 
         fun parseGroups(csv: String?): Set<SfxGroup> =
             csv.orEmpty().split(',').mapNotNull { name ->

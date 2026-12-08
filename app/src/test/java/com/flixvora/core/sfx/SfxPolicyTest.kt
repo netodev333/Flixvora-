@@ -87,7 +87,7 @@ class SfxPolicyTest {
     fun `volume is clamped instead of trusted`() {
         assertEquals(0f, SfxSettings.sanitizeVolume(-3f))
         assertEquals(1f, SfxSettings.sanitizeVolume(9f))
-        assertEquals(0.6f, SfxSettings.sanitizeVolume(Float.NaN))
+        assertEquals(SfxSettings.DEFAULT.volume, SfxSettings.sanitizeVolume(Float.NaN))
         assertEquals(0.25f, SfxSettings.sanitizeVolume(0.25f))
     }
 
