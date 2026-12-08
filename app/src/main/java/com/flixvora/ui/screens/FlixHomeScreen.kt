@@ -71,10 +71,11 @@ import com.flixvora.ui.design.glassAccent
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.glassPanel
 import com.flixvora.ui.design.FlixFilterChips
-import com.flixvora.ui.design.chromeReflection
 import com.flixvora.ui.design.FlixHeroCarousel
-import com.flixvora.ui.design.rememberArtworkColors
-import com.flixvora.ui.design.rememberBlurredArtwork
+import com.flixvora.ui.design.glassLightFraction
+import com.flixvora.ui.design.glassLightTracking
+import com.flixvora.ui.design.liquidGlass
+import com.flixvora.ui.design.rememberLiquidGlass
 import com.flixvora.ui.design.FlixMediaRow
 import com.flixvora.ui.design.FlixPosterTriplet
 import com.flixvora.ui.design.FlixRowLayout
@@ -148,20 +149,13 @@ fun FlixHomeScreen(
     val accent = LocalAccentTheme.current
     val catalog = if (uiState.searchQuery.isNotBlank()) uiState.safeSearchResults else uiState.safeCatalog
     val hero = remember(catalog) { catalog.take(5) }
-    // The bar wears the colours of the title behind it: the hero card on the feed, or the first
-    // title of the chip that is open.
     var heroCard by remember(hero) { mutableStateOf(hero.firstOrNull()) }
-    val chromeItem = when {
-        uiState.searchQuery.isNotBlank() -> uiState.safeSearchResults.firstOrNull()
-        uiState.selectedCategory != "Trending" -> uiState.safeCategoryItems.firstOrNull()
-        else -> heroCard ?: hero.firstOrNull()
+    // Live backdrop blur behind the bar: whatever scrolls under it is sampled and blurred.
+    val topGlass = rememberLiquidGlass(enabled = uiState.barGradient)
+    LaunchedEffect(topGlass, uiState.selectedCategory) {
+        val index = HOME_CATEGORIES.indexOf(uiState.selectedCategory)
+        topGlass.glideLightTo(glassLightFraction(index, HOME_CATEGORIES.size))
     }
-    val chromeGlow = rememberArtworkColors(
-        url = chromeItem?.posterUrl,
-        seed = chromeItem?.id ?: "home",
-    )
-    // The same poster, decoded tiny: the bar sits on its blurred reflection, not on a colour wash.
-    val chromeArtwork = rememberBlurredArtwork(chromeItem?.posterUrl)
     val continueWatching = remember(catalog, uiState.historyRows) {
         // Recency, not percent: the title watched an hour ago belongs first.
         ContinueWatchingOrder.byRecency(
@@ -390,14 +384,15 @@ fun FlixHomeScreen(
         }
         }
 
-        // The reflection is sized by the bar itself (matchParentSize), so it can never be taller
-        // than the chrome it belongs to.
+        // The glass is sized by the bar itself (matchParentSize), so it can never be taller than
+        // the chrome it belongs to.
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
             if (uiState.barGradient) {
                 Box(
                     Modifier
                         .matchParentSize()
-                        .chromeReflection(artwork = chromeArtwork, colors = chromeGlow)
+                        .liquidGlass(topGlass, TopBarGlassShape, TopBarGlassRadius)
+                        .glassLightTracking(topGlass)
                 )
             }
             FlixTopBar(
@@ -410,6 +405,9 @@ fun FlixHomeScreen(
         }
     }
 }
+
+private val TopBarGlassRadius = 22.dp
+private val TopBarGlassShape = RoundedCornerShape(bottomStart = TopBarGlassRadius, bottomEnd = TopBarGlassRadius)
 
 /**
  * The complete list for one content chip (Movies, Anime, Web Series).

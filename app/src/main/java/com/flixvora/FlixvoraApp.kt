@@ -45,8 +45,7 @@ import com.flixvora.core.UpdatePromptPolicy
 import com.flixvora.data.*
 import com.flixvora.ui.components.*
 import com.flixvora.ui.design.CentreEntry
-import com.flixvora.ui.design.rememberArtworkColors
-import com.flixvora.ui.design.rememberBlurredArtwork
+import com.flixvora.ui.design.rememberLiquidGlass
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.LocalFlixHaze
@@ -85,16 +84,8 @@ fun FlixvoraApp(
     val screenStateHolder = rememberSaveableStateHolder()
     // The bars wear the colours of the title on screen, so the chrome belongs to the film instead
     // of to the app.
-    val barItem = uiState.safeBrowseItems.firstOrNull()
-        ?: uiState.safeCategoryItems.firstOrNull()
-        ?: uiState.safeSearchResults.firstOrNull()
-        ?: uiState.safeCatalog.firstOrNull()
-    val barGlow = if (uiState.barGradient) {
-        rememberArtworkColors(url = barItem?.posterUrl, seed = barItem?.id ?: uiState.activeTab.name)
-    } else {
-        null
-    }
-    val barArtwork = if (uiState.barGradient) rememberBlurredArtwork(barItem?.posterUrl) else null
+    // The bar blurs whatever is behind it, so it needs nothing from the feed but the window.
+    val navGlass = rememberLiquidGlass(enabled = uiState.barGradient)
 
     // System back pops one layer (player, detail, filters, tab) before exiting.
     BackHandler {
@@ -208,8 +199,7 @@ fun FlixvoraApp(
                                     }
                                 )
                             },
-                            glow = barGlow,
-                            reflection = barArtwork,
+                            glass = navGlass.takeIf { uiState.barGradient },
                             onCentre = { centreOpen = true }
                         )
                     }

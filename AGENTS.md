@@ -639,15 +639,19 @@ Artwork colour is now derived once and reused everywhere:
 - `core/ArtworkPalette.kt` turns a poster's pixels (or, when no bitmap has loaded, a deterministic
   colour from the title id) into `ArtworkColors` — primary, secondary, a readable `onPrimary` and a
   darkened background. Pure Kotlin, no Compose types, covered by `ArtworkPaletteTest`.
-- `ui/design/ArtworkGlow.kt` exposes `rememberArtworkColors(title)` (loads the artwork with Coil at a
-  small size and caches the result per url) and `Modifier.chromeReflection(...)` — the poster decoded
-  at 32px, box-blurred in software, drawn over the bar and clipped to it. The reflection is sized by
-  the bar itself (`matchParentSize` on the home bar, the pill's own bounds on the nav bar), so the
-  chrome never paints a band taller than the tab it belongs to.
-- Home: `ShufflerUi.HeroDeck` reports the hero on screen through `onCurrentChange`; `FlixHomeScreen`
-  feeds that title into the top-bar glow, and `FlixvoraApp` feeds the first on-screen browse/category
-  item into `barItem` for the nav glow. Both are gated by preferences (`player_gradient`,
-  `bar_gradient`) and toggleable in Settings → Appearance.
+- `ui/design/LiquidGlass.kt` is the bar effect, ported from the bisnor app's `GlassView`: on every
+  pre-draw the window is drawn into a bitmap an eighth of the bar's size, box-blurred three times,
+  saturation-boosted, then tinted with a sheen, a rim and a specular spot. `rememberLiquidGlass()`
+  owns the capture and attaches the listener only while enabled; `Modifier.liquidGlass(state, shape,
+  radius)` draws it inside the bar's own bounds, `glassLightTracking` moves the spot under the
+  finger, `glassLightFraction(selected, count)` parks it over the active tab. The capture keeps a
+  pixel checksum and only invalidates the draw when the backdrop actually changed, so an idle screen
+  idles - without that guard Compose tests never settle. Pure helpers (`boxBlur`,
+  `averageLuminance`, `glassLightFraction`) are covered by `LiquidGlassTest`.
+- `ui/design/ArtworkGlow.kt` still holds `rememberArtworkColors(title)` for the player's side glow.
+- The home top bar wears the glass via `matchParentSize()` on its own row, the nav pill via its own
+  bounds, so neither can paint outside the tab it belongs to. Both are gated by the `bar_gradient`
+  preference, relabelled in Settings → Appearance as "Liquid glass bars".
 - Player: `FlixPlayerOverlay` draws `AmbientSideGlow` on both edges above the video and below the
   controls, so the light never covers a control. Off by default only when the toggle is off.
 

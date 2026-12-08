@@ -58,11 +58,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -79,7 +79,6 @@ import com.flixvora.core.sfx.FlixHaptic
 import com.flixvora.core.sfx.LocalFeedback
 import com.flixvora.core.sfx.Sfx
 import com.flixvora.core.sfx.selection
-import com.flixvora.core.ArtworkColors
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.theme.LocalAccentTheme
 import java.util.concurrent.atomic.AtomicBoolean
@@ -907,10 +906,8 @@ fun ShufflerNavBar(
     onSelect: (Int) -> Unit,
     onCentre: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Colours of what is on screen; the bar floats on their light. */
-    glow: ArtworkColors? = null,
-    /** The poster on screen, decoded tiny: its blurred reflection sits inside the bar. */
-    reflection: ImageBitmap? = null,
+    /** Live backdrop blur inside the pill; null falls back to the plain glass panel. */
+    glass: LiquidGlassState? = null,
 ) {
     val accent = LocalAccentTheme.current
     val haze = LocalFlixHaze.current
@@ -918,32 +915,24 @@ fun ShufflerNavBar(
     // Odd counts (three tabs) split as 1 + 2 so the raised button stays near the middle.
     val left = entries.take((entries.size + 1) / 2)
     val right = entries.drop((entries.size + 1) / 2)
+    val pill = RoundedCornerShape(FlixDimen.pill)
+    // The spot of light rests over the selected tab and follows the finger from there.
+    LaunchedEffect(glass, selected, entries.size) {
+        glass?.glideLightTo(glassLightFraction(selected, entries.size))
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp)
+            .then(if (glass != null) Modifier.glassLightTracking(glass) else Modifier)
             .then(
-                if (haze != null) {
-                    Modifier.flixFrosted(haze, RoundedCornerShape(FlixDimen.pill))
-                } else {
-                    Modifier.glassPanel(shape = RoundedCornerShape(FlixDimen.pill), elevation = 10)
-                }
-            )
-            // Drawn over the glass, never outside it: the poster's reflection tints the bar and
-            // stops at the pill's edge, so nothing bleeds onto the screen behind.
-            .then(
-                if (glow != null) {
-                    Modifier.chromeReflection(
-                        artwork = reflection,
-                        colors = glow,
-                        shape = RoundedCornerShape(FlixDimen.pill),
-                        fadeBottom = false,
-                        tintAlpha = 0.12f,
-                        alpha = 0.42f,
-                    )
-                } else {
-                    Modifier
+                when {
+                    glass != null -> Modifier
+                        .shadow(10.dp, pill, clip = false)
+                        .liquidGlass(glass, pill, FlixDimen.pill)
+                    haze != null -> Modifier.flixFrosted(haze, pill)
+                    else -> Modifier.glassPanel(shape = pill, elevation = 10)
                 }
             )
             .padding(horizontal = 6.dp, vertical = 6.dp),

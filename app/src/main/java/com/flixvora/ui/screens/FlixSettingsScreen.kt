@@ -626,8 +626,8 @@ fun FlixSettingsScreen(
                                 onCheckedChange = onPlayerGradientChange,
                             )
                             SettingsSwitchRow(
-                                title = "Bar gradient",
-                                subtitle = "Tint the category chips and the bottom bar with the title on screen",
+                                title = "Liquid glass bars",
+                                subtitle = "Blur whatever is behind the top and bottom bars, live",
                                 checked = uiState.barGradient,
                                 onCheckedChange = onBarGradientChange,
                             )
