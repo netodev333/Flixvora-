@@ -6,8 +6,6 @@ import android.view.ViewTreeObserver
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -33,113 +31,105 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Live backdrop blur behind a bar, the same trick the bisnor app uses for its floating tab bar.
+ * Liquid glass, ported from the bisnor app's `GlassView`.
  *
- * Android has no backdrop-blur API, so the window is drawn into a bitmap an eighth of the bar's
- * size on every pre-draw, box-blurred three times, saturation-boosted, then tinted with a sheen, a
- * rim and a specular spot. The bitmap is small enough (a 360x64dp bar is ~2k pixels) that the whole
- * cycle costs less than a frame.
- *
- * The capture reads the previous frame, which is invisible on a bar: the content behind it moves at
- * most a few pixels per frame.
+ * Android has no backdrop-blur API, so the window is drawn into a bitmap an eighth of its size on
+ * every pre-draw, box-blurred three times and saturation-boosted; each glass element then draws its
+ * own crop of that bitmap with a tint, a sheen, a rim and a specular spot. One capture serves every
+ * element on screen, so a header with three glass buttons still costs a single window draw per frame.
  */
 @Stable
-class LiquidGlassState internal constructor(
-    private val tint: Color,
-    private val sheen: Color,
-    private val rimTop: Color,
-    private val rimBottom: Color,
-    private val glow: Color,
-    private val night: Boolean,
-) {
-    internal var enabled: Boolean = true
+class GlassFrame internal constructor() {
 
-    /** Where the specular spot sits, 0..1 across the bar. Animated by [rememberLiquidGlass]. */
-    var lightTarget by mutableFloatStateOf(0.5f)
+    internal var image: ImageBitmap? = null
+        private set
+    internal var capturing = false
         private set
 
-    internal var light by mutableFloatStateOf(0.5f)
+    /** Bumped when the sampled frame changed; every element reads it, so all redraw together. */
+    var version by mutableIntStateOf(0)
+        private set
 
-    /** Bumped by every capture so the draw that reads it is invalidated. */
-    private var version by mutableIntStateOf(0)
-
-    private var tintAlpha = tint.alpha
-    private var bitmap: Bitmap? = null
-    private var image: ImageBitmap? = null
+    // The window is sampled into a scratch bitmap and only copied into [display] once blurred, so
+    // elements can keep drawing the previous frame while a capture is in flight.
+    private var display: Bitmap? = null
+    private var scratchBitmap: Bitmap? = null
     private var pixels = IntArray(0)
     private var scratch = IntArray(0)
-    private var bounds: Rect? = null
-    private var capturing = false
-    private var lastChecksum = Int.MIN_VALUE
+    private var windowWidth = 0
+    private var windowHeight = 0
     private var root: View? = null
-
-    private val saturation = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(SATURATION) })
+    private var users = 0
+    private var lastChecksum = Int.MIN_VALUE
+    private var captureCostNanos = 0L
+    private var lastCaptureAt = 0L
 
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
-        if (enabled) capture()
+        capture()
         true
     }
 
-    internal fun attach(view: View) {
-        val window = view.rootView
-        if (root === window) return
-        detach()
+    internal fun retain(window: View) {
+        if (users++ > 0) return
         root = window
         window.viewTreeObserver.addOnPreDrawListener(preDraw)
     }
 
-    internal fun detach() {
+    internal fun release() {
+        if (users == 0) return
+        if (--users > 0) return
         root?.viewTreeObserver?.removeOnPreDrawListener(preDraw)
         root = null
     }
 
-    /** Called on every layout pass; the bitmap is only rebuilt when the bar changes size. */
-    internal fun updateBounds(rect: Rect) {
-        bounds = rect
-        val width = max(1, (rect.width / DOWNSCALE).toInt())
-        val height = max(1, (rect.height / DOWNSCALE).toInt())
-        if (bitmap?.width == width && bitmap?.height == height) return
-        bitmap?.recycle()
-        val fresh = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bitmap = fresh
-        image = fresh.asImageBitmap()
-        pixels = IntArray(width * height)
-        scratch = IntArray(width * height)
-    }
-
-    /** Jumps the spot to [fraction] of the bar without animating, for a finger that is already there. */
-    fun jumpLightTo(fraction: Float) {
-        lightTarget = fraction.coerceIn(0f, 1f)
-        light = lightTarget
-    }
-
-    /** Glides the spot to [fraction] of the bar, like light catching a lens. */
-    fun glideLightTo(fraction: Float) {
-        lightTarget = fraction.coerceIn(0f, 1f)
-    }
-
     private fun capture() {
         val window = root ?: return
-        val target = bitmap ?: return
-        val rect = bounds ?: return
-        if (rect.width <= 0f || rect.height <= 0f || !window.isShown) return
+        if (!window.isShown) return
+        // Self-throttling: the sample may never eat more than half a frame. On a weak phone the
+        // blur then simply updates every other frame instead of dropping the whole UI.
+        val started = System.nanoTime()
+        if (started - lastCaptureAt < captureCostNanos * 2) return
+        lastCaptureAt = started
+        val width = window.width
+        val height = window.height
+        if (width <= 0 || height <= 0) return
 
-        val canvas = android.graphics.Canvas(target)
-        target.eraseColor(android.graphics.Color.BLACK)
-        canvas.scale(target.width / rect.width, target.height / rect.height)
-        canvas.translate(-rect.left, -rect.top)
+        val bw = max(1, width / DOWNSCALE)
+        val bh = max(1, height / DOWNSCALE)
+        if (display?.width != bw || display?.height != bh) {
+            display?.recycle()
+            scratchBitmap?.recycle()
+            val fresh = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            display = fresh
+            scratchBitmap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            image = fresh.asImageBitmap()
+            pixels = IntArray(bw * bh)
+            scratch = IntArray(bw * bh)
+            windowWidth = width
+            windowHeight = height
+            lastChecksum = Int.MIN_VALUE
+        }
+        val sampled = scratchBitmap ?: return
+        val shown = display ?: return
+
+        val canvas = android.graphics.Canvas(sampled)
+        sampled.eraseColor(BACKGROUND)
+        canvas.scale(bw / width.toFloat(), bh / height.toFloat())
         capturing = true
         try {
             window.draw(canvas)
@@ -149,21 +139,67 @@ class LiquidGlassState internal constructor(
             capturing = false
         }
 
-        target.getPixels(pixels, 0, target.width, 0, 0, target.width, target.height)
-        repeat(BLUR_PASSES) { boxBlur(pixels, scratch, target.width, target.height, BLUR_RADIUS) }
-        adaptTint(averageLuminance(pixels))
+        sampled.getPixels(pixels, 0, bw, 0, 0, bw, bh)
+        repeat(BLUR_PASSES) { boxBlur(pixels, scratch, bw, bh, BLUR_RADIUS) }
 
         // Only a changed backdrop is worth a redraw. Bumping the counter unconditionally would
-        // re-invalidate the bar every frame of an idle screen - and leave the UI never idle.
-        val changed = checksum(pixels) != lastChecksum
-        lastChecksum = checksum(pixels)
-        if (!changed) return
+        // re-invalidate every glass element on an idle screen, and the UI would never settle.
+        val sum = checksum(pixels)
+        if (sum == lastChecksum) return
+        lastChecksum = sum
+        shown.setPixels(pixels, 0, bw, 0, 0, bw, bh)
+        version++
+        captureCostNanos = System.nanoTime() - started
+    }
 
-        target.setPixels(pixels, 0, target.width, 0, 0, target.width, target.height)
+    /** Preview/test hook: pretends a capture just landed, so the glass can be rendered off-device. */
+    internal fun seedBackdrop(source: Bitmap, windowWidth: Int, windowHeight: Int) {
+        display?.recycle()
+        scratchBitmap?.recycle()
+        display = source.copy(Bitmap.Config.ARGB_8888, true)
+        scratchBitmap = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        image = display?.asImageBitmap()
+        pixels = IntArray(source.width * source.height)
+        scratch = IntArray(source.width * source.height)
+        display?.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+        this.windowWidth = windowWidth
+        this.windowHeight = windowHeight
+        lastChecksum = Int.MIN_VALUE
         version++
     }
 
-    /** Cheap fingerprint of the sampled pixels; two every-eighth-pixel sums are enough to tell frames apart. */
+    /** The part of the blurred frame that sits under [rect], in bitmap pixels. */
+    internal fun cropOf(rect: Rect): Pair<IntOffset, IntSize> {
+        val source = image ?: return IntOffset.Zero to IntSize(1, 1)
+        val sx = source.width / windowWidth.toFloat().coerceAtLeast(1f)
+        val sy = source.height / windowHeight.toFloat().coerceAtLeast(1f)
+        val left = (rect.left * sx).toInt().coerceIn(0, source.width - 1)
+        val top = (rect.top * sy).toInt().coerceIn(0, source.height - 1)
+        val w = (rect.width * sx).roundToInt().coerceIn(1, source.width - left)
+        val h = (rect.height * sy).roundToInt().coerceIn(1, source.height - top)
+        return IntOffset(left, top) to IntSize(w, h)
+    }
+
+    /** Mean luminance of the blurred crop, sampled sparsely; drives the adaptive tint. */
+    internal fun luminance(crop: Pair<IntOffset, IntSize>): Float {
+        val source = image ?: return 0f
+        val (offset, size) = crop
+        var sum = 0L
+        var count = 0
+        var y = offset.y
+        while (y < offset.y + size.height) {
+            var x = offset.x
+            while (x < offset.x + size.width) {
+                val c = pixels[y * source.width + x]
+                sum += (((c shr 16) and 0xFF) * 299 + ((c shr 8) and 0xFF) * 587 + (c and 0xFF) * 114) / 1000
+                count++
+                x += 2
+            }
+            y += 2
+        }
+        return if (count == 0) 0f else sum / (count * 255f)
+    }
+
     private fun checksum(px: IntArray): Int {
         var hash = 1
         var i = 0
@@ -174,31 +210,97 @@ class LiquidGlassState internal constructor(
         return hash
     }
 
-    /**
-     * Dark glass gets denser over bright content and lighter over dark content, so the icons keep
-     * their contrast on whatever scrolls underneath.
-     */
-    private fun adaptTint(luminance: Float) {
-        val swing = if (night) (luminance - 0.35f) else (0.6f - luminance)
-        tintAlpha = (tint.alpha * (1f + swing * 0.9f)).coerceIn(0.08f, 0.92f)
+    private companion object {
+        const val DOWNSCALE = 8
+        const val BLUR_RADIUS = 3
+        const val BLUR_PASSES = 3
+
+        /** Painted under the window sample, so unpainted areas read as the app background. */
+        const val BACKGROUND = 0xFF07090A.toInt()
+    }
+}
+
+/** One glass element: its tint, its light position and the frame it samples. */
+@Stable
+class LiquidGlassState internal constructor(
+    private val frame: GlassFrame,
+    private val tint: Color,
+    private val sheen: Color,
+    private val rimTop: Color,
+    private val rimBottom: Color,
+    private val glow: Color,
+    private val night: Boolean,
+) {
+    internal var enabled: Boolean = true
+    internal var density: Float = 1f
+
+    /** Where the specular spot sits, 0..1 across the element. */
+    var lightTarget by mutableFloatStateOf(0.5f)
+        private set
+
+    internal var light by mutableFloatStateOf(0.5f)
+
+    private var bounds: Rect? = null
+    private var tintAlpha = tint.alpha
+    private var retained = false
+
+    private val saturation = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(SATURATION) })
+
+    internal fun seedBackdrop(source: Bitmap, windowWidth: Int, windowHeight: Int) =
+        frame.seedBackdrop(source, windowWidth, windowHeight)
+
+    internal fun updateBounds(rect: Rect) {
+        bounds = rect
+    }
+
+    internal fun retain(window: View) {
+        if (retained) return
+        retained = true
+        frame.retain(window)
+    }
+
+    internal fun release() {
+        if (!retained) return
+        retained = false
+        frame.release()
+    }
+
+    /** Jumps the spot under a finger that is already there. */
+    fun jumpLightTo(fraction: Float) {
+        lightTarget = fraction.coerceIn(0f, 1f)
+        light = lightTarget
+    }
+
+    /** Glides the spot across, like light catching a lens. */
+    fun glideLightTo(fraction: Float) {
+        lightTarget = fraction.coerceIn(0f, 1f)
     }
 
     internal fun drawGlass(scope: DrawScope, cornerRadiusPx: Float) {
-        @Suppress("UNUSED_EXPRESSION") version
-        if (capturing) return
+        @Suppress("UNUSED_EXPRESSION") frame.version
+        // While the window is being sampled the bars must paint nothing, or the sample would
+        // contain the previous frame's glass and every capture would feed the next one.
+        if (frame.capturing) return
 
-        val image = image
         val width = scope.size.width
         val height = scope.size.height
-        if (image != null) {
+        val rect = bounds
+        val image = frame.image
+
+        if (rect != null && image != null) {
+            val crop = frame.cropOf(rect)
+            adaptTint(frame.luminance(crop))
             scope.drawImage(
                 image = image,
+                srcOffset = crop.first,
+                srcSize = crop.second,
+                dstOffset = IntOffset.Zero,
                 dstSize = IntSize(width.roundToInt(), height.roundToInt()),
                 filterQuality = FilterQuality.Low,
                 colorFilter = saturation,
             )
         } else {
-            scope.drawRect(tint.copy(alpha = 0.5f))
+            scope.drawRect(tint.copy(alpha = 0.35f))
         }
 
         scope.drawRect(tint.copy(alpha = tintAlpha))
@@ -219,35 +321,120 @@ class LiquidGlassState internal constructor(
 
         val stroke = max(1f, 1.1f * density)
         val inset = stroke / 2f
+        val corner = CornerRadius(max(0f, cornerRadiusPx - inset))
         scope.drawRoundRect(
             brush = Brush.verticalGradient(listOf(rimTop, rimBottom)),
             topLeft = Offset(inset, inset),
             size = Size(width - stroke, height - stroke),
-            cornerRadius = CornerRadius(max(0f, cornerRadiusPx - inset)),
+            cornerRadius = corner,
             style = Stroke(stroke),
         )
+        // The rim catches the light: brighter right where the spot is.
         scope.drawRoundRect(
             brush = Brush.radialGradient(
-                colors = listOf(Color.White.copy(alpha = 0.5f), Color.Transparent),
+                colors = listOf(Color.White, Color.Transparent),
                 center = Offset(light * width, 0f),
                 radius = max(width * 0.35f, 1f),
             ),
             topLeft = Offset(inset, inset),
             size = Size(width - stroke, height - stroke),
-            cornerRadius = CornerRadius(max(0f, cornerRadiusPx - inset)),
+            cornerRadius = corner,
             style = Stroke(stroke * 1.3f),
         )
     }
 
-    internal var density: Float = 1f
+    /**
+     * Glass gets denser over bright content and lighter over dark content, so whatever sits on it
+     * keeps its contrast.
+     */
+    private fun adaptTint(luminance: Float) {
+        val swing = if (night) (luminance - 0.35f) else (0.6f - luminance)
+        tintAlpha = (tint.alpha * (1f + swing * 0.9f)).coerceIn(0.06f, 0.92f)
+    }
 
     private companion object {
-        const val DOWNSCALE = 8
-        const val BLUR_RADIUS = 3
-        const val BLUR_PASSES = 3
         const val SATURATION = 1.7f
     }
 }
+
+/**
+ * Creates one glass element and keeps the shared frame capture alive while [enabled]. Turning the
+ * flag off releases the listener, so a disabled bar costs nothing per frame.
+ */
+@Composable
+fun rememberLiquidGlass(
+    enabled: Boolean = true,
+    night: Boolean = true,
+    tint: Color = LiquidGlassDefaults.tint,
+    sheen: Color = LiquidGlassDefaults.sheen,
+    rimTop: Color = LiquidGlassDefaults.rimTop,
+    rimBottom: Color = LiquidGlassDefaults.rimBottom,
+    glow: Color = LiquidGlassDefaults.glow,
+): LiquidGlassState {
+    val view = LocalView.current
+    val density = LocalDensity.current.density
+    val frame = remember(view) { GlassFrames.of(view.rootView) }
+    val state = remember(frame, tint, sheen, rimTop, rimBottom, glow, night) {
+        LiquidGlassState(frame, tint, sheen, rimTop, rimBottom, glow, night).also { it.density = density }
+    }
+    state.enabled = enabled
+    DisposableEffect(state, enabled) {
+        if (enabled) state.retain(view.rootView) else state.release()
+        onDispose { state.release() }
+    }
+    val light by animateFloatAsState(
+        targetValue = state.lightTarget,
+        animationSpec = tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)),
+        label = "glassLight",
+    )
+    state.light = light
+    return state
+}
+
+private object GlassFrames {
+    private val frames = java.util.WeakHashMap<View, GlassFrame>()
+
+    fun of(window: View): GlassFrame = frames.getOrPut(window) { GlassFrame() }
+}
+
+object LiquidGlassDefaults {
+    /** The reference app's night palette, which is what a dark app wants: smoked glass, not milk. */
+    val tint = Color(0x73141416)
+    val sheen = Color(0x26FFFFFF)
+    val rimTop = Color(0x80FFFFFF)
+    val rimBottom = Color(0x14FFFFFF)
+    val glow = Color(0x4DFFFFFF)
+}
+
+/** Draws the glass behind whatever the element paints, clipped to [shape]. */
+@Composable
+fun Modifier.liquidGlass(state: LiquidGlassState, shape: Shape, cornerRadius: Dp): Modifier {
+    val radiusPx = with(LocalDensity.current) { cornerRadius.toPx() }
+    return this
+        .clip(shape)
+        .onGloballyPositioned { state.updateBounds(it.boundsInWindow()) }
+        .drawBehind { state.drawGlass(this, radiusPx) }
+}
+
+/**
+ * Moves the specular spot under the finger, the way the reference app does. The Initial pass runs
+ * parent-first and consumes nothing, so taps still reach the tabs inside the bar.
+ */
+fun Modifier.glassLightTracking(state: LiquidGlassState): Modifier = pointerInput(state) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull() ?: continue
+            val moved = event.type == PointerEventType.Press ||
+                (event.type == PointerEventType.Move && change.pressed)
+            if (moved && size.width > 0) state.jumpLightTo(change.position.x / size.width)
+        }
+    }
+}
+
+/** Where the spot rests for an element of [count] slots with [selected] active. */
+fun glassLightFraction(selected: Int, count: Int): Float =
+    if (count <= 0) 0.5f else ((selected.coerceIn(0, count - 1) + 0.5f) / count).coerceIn(0f, 1f)
 
 /** Mean perceived luminance (0..1) of ARGB pixels, sampling every fourth one. */
 internal fun averageLuminance(pixels: IntArray): Float {
@@ -307,71 +494,3 @@ private fun pass(src: IntArray, dst: IntArray, width: Int, height: Int, radius: 
         }
     }
 }
-
-/**
- * Creates the glass for one bar and keeps it attached to the window while [enabled]. Turn the flag
- * off and the listener is removed, so a bar with the effect disabled costs nothing per frame.
- */
-@Composable
-fun rememberLiquidGlass(
-    enabled: Boolean = true,
-    night: Boolean = true,
-    tint: Color = LiquidGlassDefaults.tint,
-    sheen: Color = LiquidGlassDefaults.sheen,
-    rimTop: Color = LiquidGlassDefaults.rimTop,
-    rimBottom: Color = LiquidGlassDefaults.rimBottom,
-    glow: Color = LiquidGlassDefaults.glow,
-): LiquidGlassState {
-    val view = LocalView.current
-    val density = LocalDensity.current.density
-    val state = remember(tint, sheen, rimTop, rimBottom, glow, night) {
-        LiquidGlassState(tint, sheen, rimTop, rimBottom, glow, night).also { it.density = density }
-    }
-    state.enabled = enabled
-    DisposableEffect(state, view, enabled) {
-        if (enabled) state.attach(view) else state.detach()
-        onDispose { state.detach() }
-    }
-    val light by animateFloatAsState(
-        targetValue = state.lightTarget,
-        animationSpec = tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)),
-        label = "glassLight",
-    )
-    state.light = light
-    return state
-}
-
-object LiquidGlassDefaults {
-    /** Warm near-black: the app is dark, so the tint darkens rather than milks the backdrop. */
-    val tint = Color(0x8C0B0F0D)
-    val sheen = Color(0x33FFFFFF)
-    val rimTop = Color(0xE6FFFFFF)
-    val rimBottom = Color(0x26FFFFFF)
-    val glow = Color(0x4DFFFFFF)
-}
-
-/** Draws the glass behind whatever the bar paints, clipped to [shape]. */
-@Composable
-fun Modifier.liquidGlass(state: LiquidGlassState, shape: Shape, cornerRadius: Dp): Modifier {
-    val radiusPx = with(LocalDensity.current) { cornerRadius.toPx() }
-    return this
-        .clip(shape)
-        .onGloballyPositioned { state.updateBounds(it.boundsInWindow()) }
-        .drawBehind { state.drawGlass(this, radiusPx) }
-}
-
-/** Moves the specular spot under the finger, the way the reference app does. */
-fun Modifier.glassLightTracking(state: LiquidGlassState): Modifier = this
-    .pointerInput(state) {
-        detectTapGestures(onPress = { state.jumpLightTo(it.x / size.width) })
-    }
-    .pointerInput(state) {
-        detectDragGestures(
-            onDragStart = { state.jumpLightTo(it.x / size.width) },
-            onDrag = { change, _ -> state.jumpLightTo(change.position.x / size.width) },
-        )
-    }
-
-/** Where the spot rests for a bar of [count] slots with [selected] active. */
-fun glassLightFraction(selected: Int, count: Int): Float =
-    if (count <= 0) 0.5f else ((selected.coerceIn(0, count - 1) + 0.5f) / count).coerceIn(0f, 1f)

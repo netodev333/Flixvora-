@@ -74,6 +74,7 @@ import com.flixvora.ui.design.FlixFilterChips
 import com.flixvora.ui.design.FlixHeroCarousel
 import com.flixvora.ui.design.glassLightFraction
 import com.flixvora.ui.design.glassLightTracking
+import com.flixvora.ui.design.LiquidGlassState
 import com.flixvora.ui.design.liquidGlass
 import com.flixvora.ui.design.rememberLiquidGlass
 import com.flixvora.ui.design.FlixMediaRow
@@ -150,11 +151,13 @@ fun FlixHomeScreen(
     val catalog = if (uiState.searchQuery.isNotBlank()) uiState.safeSearchResults else uiState.safeCatalog
     val hero = remember(catalog) { catalog.take(5) }
     var heroCard by remember(hero) { mutableStateOf(hero.firstOrNull()) }
-    // Live backdrop blur behind the bar: whatever scrolls under it is sampled and blurred.
-    val topGlass = rememberLiquidGlass(enabled = uiState.barGradient)
-    LaunchedEffect(topGlass, uiState.selectedCategory) {
+    // Live backdrop blur: the profile button, the category pill and search each wear their own glass.
+    val profileGlass = rememberLiquidGlass(enabled = uiState.barGradient)
+    val tabsGlass = rememberLiquidGlass(enabled = uiState.barGradient)
+    val searchGlass = rememberLiquidGlass(enabled = uiState.barGradient)
+    LaunchedEffect(tabsGlass, uiState.selectedCategory) {
         val index = HOME_CATEGORIES.indexOf(uiState.selectedCategory)
-        topGlass.glideLightTo(glassLightFraction(index, HOME_CATEGORIES.size))
+        tabsGlass.glideLightTo(glassLightFraction(index, HOME_CATEGORIES.size))
     }
     val continueWatching = remember(catalog, uiState.historyRows) {
         // Recency, not percent: the title watched an hour ago belongs first.
@@ -384,30 +387,19 @@ fun FlixHomeScreen(
         }
         }
 
-        // The glass is sized by the bar itself (matchParentSize), so it can never be taller than
-        // the chrome it belongs to.
-        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
-            if (uiState.barGradient) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .liquidGlass(topGlass, TopBarGlassShape, TopBarGlassRadius)
-                        .glassLightTracking(topGlass)
-                )
-            }
-            FlixTopBar(
-                categories = HOME_CATEGORIES,
-                selectedCategory = uiState.selectedCategory,
-                onSelectCategory = onSelectCategory,
-                onOpenSearch = onOpenSearch,
-                onOpenProfile = onOpenProfile,
-            )
-        }
+        FlixTopBar(
+            categories = HOME_CATEGORIES,
+            selectedCategory = uiState.selectedCategory,
+            onSelectCategory = onSelectCategory,
+            onOpenSearch = onOpenSearch,
+            onOpenProfile = onOpenProfile,
+            profileGlass = profileGlass.takeIf { uiState.barGradient },
+            tabsGlass = tabsGlass.takeIf { uiState.barGradient },
+            searchGlass = searchGlass.takeIf { uiState.barGradient },
+        )
     }
 }
 
-private val TopBarGlassRadius = 22.dp
-private val TopBarGlassShape = RoundedCornerShape(bottomStart = TopBarGlassRadius, bottomEnd = TopBarGlassRadius)
 
 /**
  * The complete list for one content chip (Movies, Anime, Web Series).
@@ -598,6 +590,9 @@ private fun FlixTopBar(
     onSelectCategory: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenProfile: () -> Unit,
+    profileGlass: LiquidGlassState? = null,
+    tabsGlass: LiquidGlassState? = null,
+    searchGlass: LiquidGlassState? = null,
 ) {
     val accent = LocalAccentTheme.current
     Row(
@@ -606,10 +601,17 @@ private fun FlixTopBar(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Each control wears its own glass, the way the reference app's header does.
         Box(
             Modifier
                 .size(42.dp)
-                .glassAccent(accent.primary, shape = CircleShape)
+                .then(
+                    if (profileGlass != null) {
+                        Modifier.liquidGlass(profileGlass, CircleShape, 21.dp)
+                    } else {
+                        Modifier.glassAccent(accent.primary, shape = CircleShape)
+                    }
+                )
                 .clickable(onClick = onOpenProfile),
             contentAlignment = Alignment.Center,
         ) {
@@ -622,12 +624,19 @@ private fun FlixTopBar(
             onSelect = { onSelectCategory(categories[it]) },
             modifier = Modifier.weight(1f),
             frosted = true,
+            glass = tabsGlass,
         )
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
                 .size(42.dp)
-                .glassControl(shape = CircleShape)
+                .then(
+                    if (searchGlass != null) {
+                        Modifier.liquidGlass(searchGlass, CircleShape, 21.dp)
+                    } else {
+                        Modifier.glassControl(shape = CircleShape)
+                    }
+                )
                 .clickable(onClick = onOpenSearch),
             contentAlignment = Alignment.Center,
         ) {

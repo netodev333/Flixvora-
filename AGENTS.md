@@ -639,19 +639,26 @@ Artwork colour is now derived once and reused everywhere:
 - `core/ArtworkPalette.kt` turns a poster's pixels (or, when no bitmap has loaded, a deterministic
   colour from the title id) into `ArtworkColors` — primary, secondary, a readable `onPrimary` and a
   darkened background. Pure Kotlin, no Compose types, covered by `ArtworkPaletteTest`.
-- `ui/design/LiquidGlass.kt` is the bar effect, ported from the bisnor app's `GlassView`: on every
-  pre-draw the window is drawn into a bitmap an eighth of the bar's size, box-blurred three times,
-  saturation-boosted, then tinted with a sheen, a rim and a specular spot. `rememberLiquidGlass()`
-  owns the capture and attaches the listener only while enabled; `Modifier.liquidGlass(state, shape,
-  radius)` draws it inside the bar's own bounds, `glassLightTracking` moves the spot under the
-  finger, `glassLightFraction(selected, count)` parks it over the active tab. The capture keeps a
-  pixel checksum and only invalidates the draw when the backdrop actually changed, so an idle screen
-  idles - without that guard Compose tests never settle. Pure helpers (`boxBlur`,
-  `averageLuminance`, `glassLightFraction`) are covered by `LiquidGlassTest`.
-- `ui/design/ArtworkGlow.kt` still holds `rememberArtworkColors(title)` for the player's side glow.
-- The home top bar wears the glass via `matchParentSize()` on its own row, the nav pill via its own
-  bounds, so neither can paint outside the tab it belongs to. Both are gated by the `bar_gradient`
-  preference, relabelled in Settings → Appearance as "Liquid glass bars".
+- `ui/design/LiquidGlass.kt` is the liquid glass, ported from the bisnor app's `GlassView`. One
+  `GlassFrame` per window draws the window into a bitmap an eighth of its size on every pre-draw,
+  box-blurs it three times, boosts saturation, and hands each element a crop of it. Elements draw
+  that crop plus a tint, a top sheen, a rim and a specular spot, all inside their own bounds.
+- Colours come from the reference app's *night* palette (`LiquidGlassDefaults`: smoked `#73141416`
+  tint, faint sheen, `#80FFFFFF`→`#14FFFFFF` rim, `#4DFFFFFF` glow) because Flixvora is dark. The
+  tint alpha adapts to the luminance of the crop, so labels keep contrast over bright posters.
+- `rememberLiquidGlass()` returns one element's state and keeps the shared capture alive while
+  enabled; `Modifier.liquidGlass(state, shape, radius)` draws it, `glassLightTracking` moves the spot
+  under the finger on the Initial pointer pass (so taps still reach the tabs),
+  `glassLightFraction(selected, count)` parks it over the active tab.
+- Two invariants keep it cheap and stable. The capture is double-buffered and skips drawing the bars
+  while sampling (`frame.capturing`), otherwise each frame would sample the previous frame's glass and
+  feed itself. And it only bumps `version` when a pixel checksum changed, so an idle screen idles;
+  without that Compose tests never settle. The capture also throttles itself to half a frame.
+- Where the glass goes: the home top bar's avatar circle, the category `PillTabs` and the search
+  circle each get their own element (the reference app's header), and the nav pill gets one too. All
+  gated by the `bar_gradient` preference, relabelled in Settings → Appearance as "Liquid glass bars".
+- Pure helpers (`boxBlur`, `averageLuminance`, `glassLightFraction`) are covered by `LiquidGlassTest`;
+  the crop/luminance maths by `LiquidGlassFrameTest`.
 - Player: `FlixPlayerOverlay` draws `AmbientSideGlow` on both edges above the video and below the
   controls, so the light never covers a control. Off by default only when the toggle is off.
 

@@ -125,6 +125,7 @@ fun PillTabs(
     modifier: Modifier = Modifier,
     accentSelected: Boolean = false,
     frosted: Boolean = false,
+    glass: LiquidGlassState? = null,
 ) {
     val accent = LocalAccentTheme.current
     val haze = LocalFlixHaze.current
@@ -132,9 +133,13 @@ fun PillTabs(
     val pill = RoundedCornerShape(FlixDimen.pill)
     Row(
         modifier = modifier
+            .then(if (glass != null) Modifier.glassLightTracking(glass) else Modifier)
             .then(
-                if (frosted && haze != null) Modifier.flixFrosted(haze, pill)
-                else Modifier.glassControl(shape = pill)
+                when {
+                    glass != null -> Modifier.liquidGlass(glass, pill, FlixDimen.pill)
+                    frosted && haze != null -> Modifier.flixFrosted(haze, pill)
+                    else -> Modifier.glassControl(shape = pill)
+                }
             )
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
