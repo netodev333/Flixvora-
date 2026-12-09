@@ -23,7 +23,10 @@ import com.flixvora.ui.player.formatPlayerSpeed
 import com.flixvora.ui.player.PlayerModePolicy
 import com.flixvora.ui.player.PlayerSettingsSheet
 import com.flixvora.ui.player.PlayerSheetState
+import com.flixvora.ui.player.PlayerEpisodeOption
+import com.flixvora.ui.player.PlayerSeasonOption
 import com.flixvora.ui.player.PlayerTrackOption
+import com.flixvora.ui.player.ambient.AmbientSpill
 import com.flixvora.ui.player.ambient.VideoAmbientBackground
 import com.flixvora.ui.player.ambient.rememberAmbientFrame
 import com.flixvora.ui.design.rememberArtworkColors
@@ -49,6 +52,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -839,6 +843,7 @@ fun FlixPlayerOverlay(
                         videoWidth.toFloat() / videoHeight
                     } else null,
                     modifier = Modifier.fillMaxSize(),
+                    bands = fullscreen,
                 )
             }
             AndroidView(
@@ -973,7 +978,6 @@ fun FlixPlayerOverlay(
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(Modifier.fillMaxSize()) {
-                // The stage is a short frame, so its scrims are bands rather than a full-screen wash.
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -984,12 +988,12 @@ fun FlixPlayerOverlay(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .fillMaxHeight(if (fullscreen) 0.36f else 0.55f)
+                        .fillMaxHeight(if (fullscreen) 0.36f else 0.42f)
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)))),
                 )
 
-                // Top row. The stage keeps it to four controls; the rest of the player's actions
-                // live in the strip below and in the settings sheet, so nothing is stacked twice.
+                // Back, title, settings, fullscreen. Every other control lives inside the settings
+                // sheet, so the chrome stays four things wide on any screen.
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -1027,15 +1031,6 @@ fun FlixPlayerOverlay(
                                 fontSize = FlixType.caption,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    if (fullscreen && onDownload != null) {
-                        IconButton(onClick = onDownload, modifier = Modifier.size(FlixDimen.minTouch)) {
-                            Icon(
-                                Icons.Filled.Download,
-                                contentDescription = "Download this video",
-                                tint = FlixColor.textPrimary,
                             )
                         }
                     }
@@ -1107,26 +1102,26 @@ fun FlixPlayerOverlay(
                             )
                         }
                     }
-                } else if (fullscreen) {
-                    // The stage has no centre transport: its picture is short and the strip below
-                    // already carries play, seek and every option.
+                } else {
                     Row(
                         Modifier.align(Alignment.Center),
-                        horizontalArrangement = Arrangement.spacedBy(FlixDimen.s6),
+                        horizontalArrangement = Arrangement.spacedBy(if (fullscreen) FlixDimen.s6 else FlixDimen.s4),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CircleControl(label = "Rewind 10 seconds", onClick = {
-                            player.seekTo((player.currentPosition - SEEK_STEP_MS).coerceAtLeast(0))
-                            interactionTick++
-                        }) {
-                            Text(
-                                stringResource(R.string.lbl_10),
-                                color = FlixColor.textPrimary,
-                                fontSize = FlixType.bodySm,
-                                fontWeight = FontWeight.Bold,
-                            )
+                        if (fullscreen) {
+                            CircleControl(size = 52.dp, label = "Rewind 10 seconds", onClick = {
+                                player.seekTo((player.currentPosition - SEEK_STEP_MS).coerceAtLeast(0))
+                                interactionTick++
+                            }) {
+                                Text(
+                                    stringResource(R.string.lbl_10),
+                                    color = FlixColor.textPrimary,
+                                    fontSize = FlixType.bodySm,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
-                        CircleControl(size = 64.dp, filled = true, onClick = {
+                        CircleControl(size = if (fullscreen) 64.dp else 48.dp, filled = true, onClick = {
                             feedback.play(if (player.isPlaying) Sfx.PAUSE else Sfx.PLAY_START)
                             feedback.haptic(FlixHaptic.MEDIUM)
                             if (player.isPlaying) player.pause() else player.play()
@@ -1136,19 +1131,21 @@ fun FlixPlayerOverlay(
                                 imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = if (isPlaying) "Pause" else "Play",
                                 tint = accent.onPrimary,
-                                modifier = Modifier.size(30.dp),
+                                modifier = Modifier.size(if (fullscreen) 30.dp else 22.dp),
                             )
                         }
-                        CircleControl(label = "Forward 10 seconds", onClick = {
-                            player.seekTo(player.currentPosition + SEEK_STEP_MS)
-                            interactionTick++
-                        }) {
-                            Text(
-                                stringResource(R.string.lbl_10_2),
-                                color = FlixColor.textPrimary,
-                                fontSize = FlixType.bodySm,
-                                fontWeight = FontWeight.Bold,
-                            )
+                        if (fullscreen) {
+                            CircleControl(size = 52.dp, label = "Forward 10 seconds", onClick = {
+                                player.seekTo(player.currentPosition + SEEK_STEP_MS)
+                                interactionTick++
+                            }) {
+                                Text(
+                                    stringResource(R.string.lbl_10_2),
+                                    color = FlixColor.textPrimary,
+                                    fontSize = FlixType.bodySm,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
                 }
@@ -1157,8 +1154,6 @@ fun FlixPlayerOverlay(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        // The stage is not at the bottom of the window, so the gesture-bar inset
-                        // belongs to fullscreen only.
                         .then(if (fullscreen) Modifier.navigationBarsPadding() else Modifier)
                         .padding(
                             start = if (fullscreen) FlixDimen.screenPadding else FlixDimen.s2,
@@ -1228,105 +1223,6 @@ fun FlixPlayerOverlay(
                                     .padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                             Spacer(Modifier.weight(1f))
-                        }
-                    }
-                    // One strip of actions. It scrolls, so a narrow stage can never push a control
-                    // off the edge or wrap the row onto the picture.
-                    val stripIcon = if (fullscreen) 40.dp else 36.dp
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = if (fullscreen) Arrangement.End else Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (!fullscreen) {
-                            PlayerIconButton(
-                                if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                if (isPlaying) "Pause" else "Play",
-                                size = stripIcon,
-                            ) {
-                                feedback.play(if (player.isPlaying) Sfx.PAUSE else Sfx.PLAY_START)
-                                if (player.isPlaying) player.pause() else player.play()
-                                interactionTick++
-                            }
-                            PlayerIconButton(Icons.Filled.FastRewind, "Rewind 10 seconds", size = stripIcon) {
-                                player.seekTo((player.currentPosition - SEEK_STEP_MS).coerceAtLeast(0))
-                                interactionTick++
-                            }
-                            PlayerIconButton(Icons.Filled.FastForward, "Forward 10 seconds", size = stripIcon) {
-                                player.seekTo(player.currentPosition + SEEK_STEP_MS)
-                                interactionTick++
-                            }
-                        }
-                        if (!fullscreen && speed != 1f) {
-                            Text(
-                                "${formatPlayerSpeed(speed)}x",
-                                color = accent.primary,
-                                fontSize = FlixType.micro,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(FlixDimen.pill))
-                                    .background(accent.primary.copy(alpha = 0.18f))
-                                    .clickable {
-                                        showSheet = true
-                                        interactionTick++
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                            )
-                        }
-                        if (nextEpisode != null) {
-                            PlayerIconButton(Icons.Filled.SkipNext, "Next episode", size = stripIcon) {
-                                onPlayEpisode(nextEpisode.first, nextEpisode.second)
-                            }
-                        }
-                        if (title?.seasons?.isNotEmpty() == true) {
-                            PlayerIconButton(Icons.Filled.ViewList, "Episodes", size = stripIcon) {
-                                showSheet = true
-                                interactionTick++
-                            }
-                        }
-                        if (session.audioTracks.size > 1) {
-                            PlayerIconButton(Icons.Filled.VolumeUp, "Audio language", size = stripIcon) {
-                                showSheet = true
-                                interactionTick++
-                            }
-                        }
-                        PlayerIconButton(Icons.Filled.Subtitles, "Subtitles", size = stripIcon) {
-                            showSheet = true
-                            interactionTick++
-                        }
-                        if (sources.isNotEmpty()) {
-                            PlayerIconButton(Icons.Filled.Tune, "Quality", size = stripIcon) {
-                                showSheet = true
-                                interactionTick++
-                            }
-                        }
-                        if (fullscreen) {
-                            PlayerIconButton(Icons.Filled.Speed, "Playback speed", size = stripIcon) {
-                                showSheet = true
-                                interactionTick++
-                            }
-                            PlayerIconButton(
-                                Icons.Filled.AspectRatio,
-                                "Aspect ratio: ${PlayerOrientationPolicy.resizeModeLabel(resizeMode)}",
-                                size = stripIcon,
-                            ) {
-                                resizeMode = PlayerOrientationPolicy.nextResizeMode(resizeMode)
-                                interactionTick++
-                            }
-                        }
-                        IconButton(
-                            onClick = {
-                                locked = true
-                                controlsVisible = false
-                            },
-                            modifier = Modifier.size(stripIcon),
-                        ) {
-                            Icon(
-                                Icons.Filled.LockOpen,
-                                contentDescription = "Lock controls",
-                                tint = FlixColor.textPrimary,
-                                modifier = Modifier.size(20.dp),
-                            )
                         }
                     }
                 }
@@ -1407,6 +1303,17 @@ fun FlixPlayerOverlay(
                 Icon(Icons.Filled.Lock, contentDescription = "Unlock controls", tint = FlixColor.textPrimary)
             }
         }
+
+        // Stage only: the light leaves the mini player and lands on the page below it.
+        if (!fullscreen && ambientGradient && !audioOnly) {
+            AmbientSpill(
+                frame = ambientFrame.frame,
+                height = STAGE_SPILL_HEIGHT,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = STAGE_SPILL_HEIGHT),
+            )
+        }
     }
 
     if (showResumeNotice) {
@@ -1458,7 +1365,8 @@ fun FlixPlayerOverlay(
     if (showSheet) {
         ModalBottomSheet(
             onDismissRequest = { showSheet = false },
-            sheetState = rememberModalBottomSheetState(),
+            // Fully expanded: the episode list is long and half a sheet made it feel cut off.
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = FlixColor.card,
         ) {
             PlayerSettingsSheet(
@@ -1484,6 +1392,18 @@ fun FlixPlayerOverlay(
                     episode = session.episode,
                     hasEpisodes = (title?.seasons?.sumOf { it.episodes.size } ?: 0) > 0,
                     canDownload = onDownload != null,
+                    // The whole show, so the picker can list every episode instead of a window.
+                    seasons = title?.seasons.orEmpty().map { season ->
+                        PlayerSeasonOption(
+                            number = season.seasonNumber,
+                            label = season.label,
+                            episodes = season.episodes.map { episode ->
+                                PlayerEpisodeOption(episode.number, episode.title, episode.duration)
+                            },
+                        )
+                    },
+                    locked = locked,
+                    hasNextEpisode = nextEpisode != null,
                 ),
                 onDismiss = { showSheet = false },
                 onSpeedChange = {
@@ -1546,10 +1466,18 @@ fun FlixPlayerOverlay(
                     onEnterPip()
                 },
                 onDownload = onDownload,
+                onLock = { locked = it },
+                onNextEpisode = {
+                    showSheet = false
+                    nextEpisode?.let { onPlayEpisode(it.first, it.second) }
+                },
             )
         }
     }
 }
+
+/** How far the stage's light reaches below the mini player. */
+private val STAGE_SPILL_HEIGHT = 240.dp
 
 @Composable
 private fun PlayerIconButton(

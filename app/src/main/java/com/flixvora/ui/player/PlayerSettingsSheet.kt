@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PictureInPicture
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.SkipNext
@@ -77,6 +78,23 @@ data class PlayerSheetState(
     val episode: Int = 0,
     val hasEpisodes: Boolean = false,
     val canDownload: Boolean = false,
+    /** Every season the title has, so the picker can list all of them, not a window around now. */
+    val seasons: List<PlayerSeasonOption> = emptyList(),
+    val locked: Boolean = false,
+    val hasNextEpisode: Boolean = false,
+)
+
+/** One episode as the picker shows it. */
+data class PlayerEpisodeOption(
+    val number: Int,
+    val title: String = "",
+    val runtime: String = "",
+)
+
+data class PlayerSeasonOption(
+    val number: Int,
+    val label: String = "",
+    val episodes: List<PlayerEpisodeOption> = emptyList(),
 )
 
 /** A track the current manifest carries, as the pickers show it. */
@@ -89,7 +107,7 @@ data class PlayerTrackOption(
 enum class PlayerSettingsPage { MAIN, QUALITY, SPEED, AUDIO, SUBTITLES, EPISODES }
 
 /** What tapping a row on the index does. */
-enum class PlayerSettingsAction { RESIZE, AMBIENT, AUTOPLAY, SUBTITLES, MODE, PIP, DOWNLOAD }
+enum class PlayerSettingsAction { RESIZE, AMBIENT, AUTOPLAY, SUBTITLES, MODE, PIP, DOWNLOAD, LOCK, NEXT_EPISODE }
 
 enum class PlayerSettingsRowKind { NAV, SWITCH }
 
@@ -155,6 +173,14 @@ fun playerSettingsSections(state: PlayerSheetState): List<PlayerSettingsSection>
             checked = state.autoplayNext,
         ),
     )
+    if (state.hasNextEpisode) {
+        playback += PlayerSettingsRow(
+            title = "Next episode",
+            value = "Play the next one",
+            kind = PlayerSettingsRowKind.NAV,
+            action = PlayerSettingsAction.NEXT_EPISODE,
+        )
+    }
     if (state.hasEpisodes) {
         playback += PlayerSettingsRow(
             title = "Episodes",
@@ -195,6 +221,13 @@ fun playerSettingsSections(state: PlayerSheetState): List<PlayerSettingsSection>
     )
 
     val display = mutableListOf(
+        PlayerSettingsRow(
+            title = "Lock controls",
+            value = if (state.locked) "On" else "Off",
+            kind = PlayerSettingsRowKind.SWITCH,
+            action = PlayerSettingsAction.LOCK,
+            checked = state.locked,
+        ),
         PlayerSettingsRow(
             title = "Player",
             value = PlayerModePolicy.label(state.mode),
@@ -240,7 +273,56 @@ private fun iconFor(row: PlayerSettingsRow): ImageVector = when {
         PlayerSettingsAction.MODE -> Icons.Filled.Fullscreen
         PlayerSettingsAction.PIP -> Icons.Filled.PictureInPicture
         PlayerSettingsAction.DOWNLOAD -> Icons.Filled.Download
+        PlayerSettingsAction.LOCK -> Icons.Filled.Lock
+        PlayerSettingsAction.NEXT_EPISODE -> Icons.Filled.SkipNext
         null -> Icons.Filled.AspectRatio
+    }
+}
+
+/** One line of the episode picker. */
+data class PlayerEpisodeRow(
+    val season: Int,
+    val episode: Int,
+    val title: String,
+    val subtitle: String?,
+    val selected: Boolean,
+    /** Header to print before this row, on the first episode of each season. */
+    val seasonHeader: String? = null,
+)
+
+/**
+ * Every episode of every season, in order.
+ *
+ * The picker used to show a five-episode window around whatever was playing, so a twelve-episode
+ * season was mostly unreachable. This is the whole show, and it is the only place that decides it.
+ */
+fun playerEpisodeRows(state: PlayerSheetState): List<PlayerEpisodeRow> = buildList {
+    state.seasons.forEach { season ->
+        season.episodes.forEachIndexed { index, episode ->
+            val playing = season.number == state.season && episode.number == state.episode
+            add(
+                PlayerEpisodeRow(
+                    season = season.number,
+                    episode = episode.number,
+                    title = if (episode.title.isBlank()) {
+                        "Episode ${episode.number}"
+                    } else {
+                        "E${episode.number} · ${episode.title}"
+                    },
+                    subtitle = when {
+                        playing -> "Playing now"
+                        episode.runtime.isNotBlank() -> episode.runtime
+                        else -> null
+                    },
+                    selected = playing,
+                    seasonHeader = if (index == 0) {
+                        season.label.ifBlank { "Season ${season.number}" }
+                    } else {
+                        null
+                    },
+                )
+            )
+        }
     }
 }
 
@@ -266,6 +348,8 @@ fun PlayerSettingsSheet(
     onPlayEpisode: (Int, Int) -> Unit,
     onPip: () -> Unit,
     onDownload: (() -> Unit)? = null,
+    onLock: (Boolean) -> Unit = {},
+    onNextEpisode: () -> Unit = {},
 ) {
     var page by remember { mutableStateOf(PlayerSettingsPage.MAIN) }
 
@@ -278,6 +362,8 @@ fun PlayerSettingsSheet(
             PlayerSettingsAction.MODE -> onModeChange(PlayerModePolicy.next(state.mode))
             PlayerSettingsAction.PIP -> onPip()
             PlayerSettingsAction.DOWNLOAD -> onDownload?.invoke()
+            PlayerSettingsAction.LOCK -> onLock(!state.locked)
+            PlayerSettingsAction.NEXT_EPISODE -> onNextEpisode()
             null -> row.page?.let { page = it }
         }
     }
@@ -356,6 +442,7 @@ fun PlayerSettingsSheet(
                                         PlayerSettingsAction.AMBIENT -> onAmbientChange(checked)
                                         PlayerSettingsAction.AUTOPLAY -> onAutoplayChange(checked)
                                         PlayerSettingsAction.SUBTITLES -> onSubtitlesToggle(checked)
+                                        PlayerSettingsAction.LOCK -> onLock(checked)
                                         else -> Unit
                                     }
                                 },
@@ -456,18 +543,19 @@ fun PlayerSettingsSheet(
             }
 
             PlayerSettingsPage.EPISODES -> ChoicePage {
-                if (!state.hasEpisodes) {
+                val episodes = playerEpisodeRows(state)
+                if (episodes.isEmpty()) {
                     EmptyNote("This title has no episodes.")
                 } else {
-                    val season = state.season.coerceAtLeast(1)
-                    val from = (state.episode - 2).coerceAtLeast(1)
-                    val to = state.episode + 2
-                    (from..to).forEach { number ->
+                    episodes.forEach { row ->
+                        row.seasonHeader?.let { header ->
+                            SectionLabel(if (row.season == state.season) "$header · playing" else header)
+                        }
                         ChoiceRow(
-                            title = "Episode $number",
-                            subtitle = if (number == state.episode) "Playing now" else null,
-                            selected = number == state.episode,
-                            onClick = { onPlayEpisode(season, number) },
+                            title = row.title,
+                            subtitle = row.subtitle,
+                            selected = row.selected,
+                            onClick = { onPlayEpisode(row.season, row.episode) },
                         )
                     }
                 }

@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -14,7 +15,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.flixvora.data.MediaCategory
 import com.flixvora.data.MediaTitle
 import com.flixvora.data.PlayerSession
@@ -96,12 +100,12 @@ class PlayerSurfaceGalleryTest {
     @Test
     fun stage() = render(PlayerMode.STAGE, "player-stage")
 
-    /** A 2.39:1 picture inside the stage: the bands are the only place the glow can show. */
+    /** A 2.39:1 picture inside the stage: the light lands on the page under the frame. */
     @Test
     fun ambient() {
         compose.setContent {
             FlixvoraTheme {
-                Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                Column(Modifier.fillMaxSize().background(Color(0xFF0E0E12))) {
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -111,6 +115,7 @@ class PlayerSurfaceGalleryTest {
                             frame = warmFrame(),
                             videoAspect = 2.39f,
                             modifier = Modifier.matchParentSize(),
+                            bands = false,
                         )
                         Box(
                             Modifier
@@ -120,6 +125,10 @@ class PlayerSurfaceGalleryTest {
                                 .background(Color(0xFF1B2A38)),
                         )
                     }
+                    com.flixvora.ui.player.ambient.AmbientSpill(
+                        frame = warmFrame(),
+                        height = 240.dp,
+                    )
                 }
             }
         }

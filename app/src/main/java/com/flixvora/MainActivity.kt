@@ -104,7 +104,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
         WindowInsetsControllerCompat(window, window.decorView).apply {
+            // The bars stay visible for good: the app fills the display edge to edge, and a swipe
+            // must not leave the status bar hidden behind a full-screen picture.
             show(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
         }

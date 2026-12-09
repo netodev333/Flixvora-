@@ -6,6 +6,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,15 +16,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -90,6 +97,8 @@ fun VideoAmbientBackground(
     frame: ImageBitmap?,
     videoAspect: Float?,
     modifier: Modifier = Modifier,
+    /** False draws the picture only: the stage puts its light below the frame instead. */
+    bands: Boolean = true,
 ) {
     Box(
         modifier = modifier
@@ -112,10 +121,12 @@ fun VideoAmbientBackground(
                     .graphicsLayer { alpha = reveal },
             )
         }
-        AmbientEdgeMask(
-            videoAspect = videoAspect,
-            modifier = Modifier.matchParentSize(),
-        )
+        if (bands) {
+            AmbientEdgeMask(
+                videoAspect = videoAspect,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
     }
 }
 
@@ -164,4 +175,59 @@ private fun AmbientEdgeMask(videoAspect: Float?, modifier: Modifier = Modifier) 
             }
         },
     )
+}
+
+/**
+ * The stage's light, spilling out of the bottom of the mini player onto the page below.
+ *
+ * The frame is cropped and faded downwards, so the page it lands on stays readable while the
+ * colour still follows the scene. It is drawn outside the player's bounds on purpose: the mini
+ * player is a small frame, and the light belongs on the page under it, not inside the picture.
+ */
+@Composable
+fun AmbientSpill(
+    frame: ImageBitmap?,
+    modifier: Modifier = Modifier,
+    height: Dp = 240.dp,
+) {
+    if (frame == null) return
+    val reveal by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 420),
+        label = "ambientSpill",
+    )
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(height),
+    ) {
+        Image(
+            bitmap = frame,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            filterQuality = FilterQuality.Low,
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    alpha = 0.55f * reveal
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+                .drawWithContent {
+                    drawContent()
+                    // Fade down and out at the sides, so the light has no edge of its own.
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            listOf(Color.Black, Color.Black.copy(alpha = 0.55f), Color.Transparent),
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            listOf(Color.Transparent, Color.Black, Color.Black, Color.Transparent),
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+        )
+    }
 }

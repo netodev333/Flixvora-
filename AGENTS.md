@@ -814,3 +814,21 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   - the resume notice was pinned to the window, so in the stage it floated over the page below the
     player; it now matches the player frame;
   - the next-episode card only exists in fullscreen, where there is room for it.
+
+## v1.0.4 - one settings icon, every episode, light under the mini player
+
+- Both surfaces now carry four top controls only: back, title, settings, fullscreen. Every option
+  (quality, aspect, ambient, speed, autoplay, next episode, episodes, audio, subtitles + size,
+  lock, mode, PiP, download) lives in `PlayerSettingsSheet`. The old strip of ten icons is gone;
+  the stage keeps a centre play/pause and a thin seek row, fullscreen keeps -10/play/+10.
+- `playerEpisodeRows(state)` is the single source for the episode picker and it returns *every*
+  episode of *every* season. The picker used to build a five-episode window around the current
+  one, so a twelve-episode season was mostly unreachable. The sheet also opens fully expanded
+  (`skipPartiallyExpanded = true`); at half height the list looked cut off.
+- Stage ambient moved out of the frame: `VideoAmbientBackground(bands = false)` in the stage, and
+  `AmbientSpill` hangs `STAGE_SPILL_HEIGHT` (240dp) off the bottom edge of the mini player, faded
+  down and at the sides, over the page it was opened from. Fullscreen keeps the in-frame bands.
+- Window: theme sets `windowLayoutInDisplayCutoutMode=shortEdges`, draws system bar backgrounds
+  and turns off the status/navigation bar contrast scrims; `applySystemBars` pins
+  `systemBarsBehavior = BEHAVIOR_DEFAULT` so a swipe can never leave the status bar hidden. Bars
+  stay visible over the player; content is padded by the Scaffold's window insets.
