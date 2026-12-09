@@ -795,3 +795,22 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   Because the index is data, `PlayerSettingsSheetTest` asserts coverage without a Compose harness.
 - `AmbientPipelineTest` pins the numeric passes: linear-light decimation, energy-preserving blur,
   the filter converging and then parking, change detection, and a lossless sRGB round trip.
+
+## v1.0.3 - only the picture glows, and the stage is a real mini player
+
+- The tint the user saw as "red that is not in the show" was the poster glow (`AmbientSideGlow`)
+  still drawn under the live frame at 0.3. The player now draws *only* the sampled frame; the
+  poster glow survives for audio-only playback, where there is nothing to sample.
+- Ambient look: chroma is pushed 1.22x away from luma before the 0.27 gain (a plain average reads
+  grey), the band mask has four stops so the light falls away from the picture edge instead of
+  ending in a line, and the glow fades in over 420 ms when the first frame lands.
+- Stage chrome rebuilt for a 231dp frame: top row is back + title + settings + fullscreen only;
+  the seek row uses a 4dp custom track (`SliderDefaults.Track`) because the stock 16dp pill ate
+  the frame; the action strip is one evenly spaced row of 36dp buttons (transport, episodes, audio,
+  subtitles, quality, lock) instead of a right-aligned row that overflowed the width.
+- Bugs found by looking at the rendered surface (`PlayerSurfaceGalleryTest`):
+  - a VOD showed a **LIVE** chip whenever the duration was not known yet - the chip is now gated on
+    `session.isLive`, and an unloaded VOD shows 0:00 with a disabled track;
+  - the resume notice was pinned to the window, so in the stage it floated over the page below the
+    player; it now matches the player frame;
+  - the next-episode card only exists in fullscreen, where there is room for it.

@@ -59,7 +59,7 @@ private const val CONVERGENCE_EPS = 0.0015f
 private const val BLUR_RADIUS_PX = 2
 private const val BLUR_PASSES = 3
 
-private const val AMBIENT_GAIN = 0.28f
+private const val AMBIENT_GAIN = 0.27f
 
 /**
  * Below this mean per-channel delta (0..255, sRGB) the frame is treated as unchanged and the
@@ -344,15 +344,24 @@ private fun blurAxisLinear(
     }
 }
 
-internal fun encodeToPixels(grid: FloatArray, out: IntArray, gain: Float = 0.28f) {
+internal fun encodeToPixels(grid: FloatArray, out: IntArray, gain: Float = 0.30f) {
     for (i in out.indices) {
         val o = i * 3
+        val r = grid[o]
+        val g = grid[o + 1]
+        val b = grid[o + 2]
+        // Push chroma away from luma before dimming: a plain average of a scene reads as grey,
+        // and the whole point of the glow is that it looks like the picture it came from.
+        val lum = 0.2126f * r + 0.7152f * g + 0.0722f * b
         out[i] = (0xFF shl 24) or
-            (linearToSrgb(grid[o] * gain) shl 16) or
-            (linearToSrgb(grid[o + 1] * gain) shl 8) or
-            linearToSrgb(grid[o + 2] * gain)
+            (linearToSrgb((lum + (r - lum) * AMBIENT_SATURATION) * gain) shl 16) or
+            (linearToSrgb((lum + (g - lum) * AMBIENT_SATURATION) * gain) shl 8) or
+            linearToSrgb((lum + (b - lum) * AMBIENT_SATURATION) * gain)
     }
 }
+
+/** Chroma boost applied before the gain. 1 keeps the sampled colour, 2 doubles its saturation. */
+internal const val AMBIENT_SATURATION = 1.22f
 
 /**
  * Rounds rather than truncates into the table. Flooring costs up to a full table step, which near

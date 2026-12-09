@@ -1,0 +1,146 @@
+package com.flixvora.ui.player
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import com.flixvora.data.MediaCategory
+import com.flixvora.data.MediaTitle
+import com.flixvora.data.PlayerSession
+import com.flixvora.ui.components.FlixPlayerOverlay
+import com.flixvora.ui.theme.FlixvoraTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Renders the two player surfaces so the chrome can be eyeballed and diffed. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class PlayerSurfaceGalleryTest {
+
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val session = PlayerSession(
+        title = "Kalki 2898 AD",
+        subtitle = "Hindi · 2024 · 3h 1m",
+        backdropUrl = "",
+        durationSeconds = 10_000,
+        tmdbId = 1,
+        audioTracks = emptyList(),
+        streamUrl = "",
+        subjectId = "1",
+        season = 1,
+        episode = 1,
+    )
+
+    private val title = MediaTitle(
+        id = "1",
+        tmdbId = 1,
+        title = "Kalki 2898 AD",
+        editorialTagline = "",
+        category = MediaCategory.MOVIE,
+        year = 2024,
+        duration = "3h 1m",
+        rating = "8.0",
+        ageRating = "13+",
+        quality = "1080p",
+        genres = listOf("Sci-Fi"),
+        ottProvider = "NF",
+        synopsis = "",
+        posterUrl = "",
+        backdropUrl = "",
+    )
+
+    private fun render(mode: PlayerMode, name: String) {
+        compose.setContent {
+            FlixvoraTheme {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF101014))
+                        .then(if (mode == PlayerMode.STAGE) Modifier.statusBarsPadding() else Modifier),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    FlixPlayerOverlay(
+                        session = session,
+                        title = title,
+                        mode = mode,
+                        onClose = {},
+                        onEnterPip = {},
+                        onNotify = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screens/$name.png")
+    }
+
+    @Test
+    fun stage() = render(PlayerMode.STAGE, "player-stage")
+
+    /** A 2.39:1 picture inside the stage: the bands are the only place the glow can show. */
+    @Test
+    fun ambient() {
+        compose.setContent {
+            FlixvoraTheme {
+                Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f),
+                    ) {
+                        com.flixvora.ui.player.ambient.VideoAmbientBackground(
+                            frame = warmFrame(),
+                            videoAspect = 2.39f,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        Box(
+                            Modifier
+                                .align(Alignment.Center)
+                                .fillMaxWidth()
+                                .aspectRatio(2.39f)
+                                .background(Color(0xFF1B2A38)),
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screens/player-ambient.png")
+    }
+
+    private fun warmFrame(): ImageBitmap {
+        val w = 32
+        val h = 18
+        val pixels = IntArray(w * h)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val r = (0xC0 + x * 3).coerceAtMost(255)
+                val g = (0x60 + y * 4).coerceAtMost(255)
+                pixels[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or 0x40
+            }
+        }
+        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+
+    @Test
+    fun fullscreen() = render(PlayerMode.FULLSCREEN, "player-fullscreen")
+}

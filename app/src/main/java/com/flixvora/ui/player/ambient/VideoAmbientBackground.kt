@@ -1,5 +1,7 @@
 package com.flixvora.ui.player.ambient
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.lifecycle.Lifecycle
@@ -74,8 +77,9 @@ fun rememberAmbientFrame(
     return state
 }
 
-private const val AMBIENT_EDGE_ALPHA = 0.82f
-private const val AMBIENT_EDGE_KNEE = 0.30f
+private const val AMBIENT_EDGE_ALPHA = 0.72f
+private const val AMBIENT_EDGE_KNEE = 0.34f
+private const val AMBIENT_EDGE_TAIL = 0.74f
 
 /**
  * The glow itself: the sampled frame cropped to the whole stage, with a scrim that fades the
@@ -92,13 +96,20 @@ fun VideoAmbientBackground(
             .fillMaxSize()
             .background(FlixColor.bg),
     ) {
+        val reveal by animateFloatAsState(
+            targetValue = if (frame != null) 1f else 0f,
+            animationSpec = tween(durationMillis = 420),
+            label = "ambientReveal",
+        )
         if (frame != null) {
             Image(
                 bitmap = frame,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 filterQuality = FilterQuality.Low,
-                modifier = Modifier.matchParentSize(),
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = reveal },
             )
         }
         AmbientEdgeMask(
@@ -127,10 +138,18 @@ private fun AmbientEdgeMask(videoAspect: Float?, modifier: Modifier = Modifier) 
             val top = (h - vh) / 2f
             val bottom = top + vh
 
+            // Four stops instead of three: the light has to fall away from the picture edge, not
+            // end in a visible line where the band meets the frame.
             val edge = scrim.copy(alpha = AMBIENT_EDGE_ALPHA)
-            val knee = scrim.copy(alpha = AMBIENT_EDGE_ALPHA * 0.5f)
-            val outIn = arrayOf(0f to edge, AMBIENT_EDGE_KNEE to knee, 1f to Color.Transparent)
-            val inOut = arrayOf(0f to Color.Transparent, 1f - AMBIENT_EDGE_KNEE to knee, 1f to edge)
+            val knee = scrim.copy(alpha = AMBIENT_EDGE_ALPHA * 0.62f)
+            val tail = scrim.copy(alpha = AMBIENT_EDGE_ALPHA * 0.18f)
+            val outIn = arrayOf(0f to edge, AMBIENT_EDGE_KNEE to knee, AMBIENT_EDGE_TAIL to tail, 1f to Color.Transparent)
+            val inOut = arrayOf(
+                0f to Color.Transparent,
+                1f - AMBIENT_EDGE_TAIL to tail,
+                1f - AMBIENT_EDGE_KNEE to knee,
+                1f to edge,
+            )
 
             val leftBrush = if (left > 0f) Brush.horizontalGradient(*outIn, startX = 0f, endX = left) else null
             val rightBrush = if (right < w) Brush.horizontalGradient(*inOut, startX = right, endX = w) else null
