@@ -708,3 +708,22 @@ The box was rebuilt between passes: `/workspace/tools/**` survived but `~/.agent
 matrix (inspect-artifact on the release APK, jadx class summary, apktool resources, Ghidra
 `analyze /bin/true`, ILSpy PE view, `rea --mcp` → 274 tools) all pass. MCP registration still has to
 be pasted from `/workspace/tools/rea-mcp.json`.
+
+## v15.19 — monochrome OLED theme system
+
+- `ui/theme/FlixPalette.kt` holds the neutral surfaces (`bg`, `card`, `raised`, `border`, the three
+  text tones, `selectedFill`/`onSelected`, `oled`) and `FlixvoraAccentTheme.palette(forceOled)`.
+  `FlixvoraTheme` provides it through `LocalFlixPalette`, and `FlixColor`'s neutral members are now
+  `@Composable get()` reads of that local - so every screen follows the theme without touching it.
+  The price: modifier factories that read them (`glassPanel`, `glassControl`, `glassAccent`,
+  `flixFrosted`) are `@Composable` too.
+- Themes: `MONO_VOID` (pure white on #000000) and `MONO_GRAPHITE` (soft grey) plus the eight colour
+  accents, grouped in the Appearance picker (`ThemePicker`/`ThemeCard`, previews each canvas).
+  `MONO_VOID` is the default for new installs (`prefs.accentThemeId` default `mono-void`).
+- "Pure black (OLED)" (`prefs.oledBlack`) forces #000000 surfaces on any theme, keeping the accent.
+- Selection is always the inverted fill: `PillTabs` and `NavIcon` paint `FlixColor.selected` (white)
+  with `FlixColor.onSelected` (near-black) ink, in every theme. The nav's centre action is a circle
+  so it never reads as a selected tab. `PillTabs` lost its `accentSelected` flag - nothing used it.
+- `FlixPaletteTest` pins the contract: mono canvases are #000000, surfaces lift in order, every theme
+  inverts its selection. `ScreenGalleryTest` shoots the default mono theme, plus `18-themes` (the
+  picker) and `19-chrome` (both bars).

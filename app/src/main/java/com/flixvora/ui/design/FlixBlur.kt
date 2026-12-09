@@ -42,20 +42,24 @@ fun Modifier.flixBlurSource(state: HazeState): Modifier = hazeSource(state)
  * Below Android 12 there is no blur available, and haze falls back to [fallbackTint] — a near-opaque
  * fill, never a see-through bar.
  */
+@Composable
 fun Modifier.flixFrosted(
     state: HazeState,
     shape: Shape,
     blurRadius: Dp = 22.dp,
-): Modifier = this
+): Modifier {
+    val bg = FlixColor.bg
+    return this
     .clip(shape)
     .hazeEffect(state) {
         style = HazeStyle(
             backgroundColor = Color.Transparent,
-            tints = listOf(HazeTint(FlixColor.bg.copy(alpha = 0.66f))),
+            tints = listOf(HazeTint(bg.copy(alpha = 0.66f))),
             blurRadius = blurRadius,
             noiseFactor = 0.02f,
-            fallbackTint = HazeTint(FlixColor.bg.copy(alpha = 0.95f)),
+            fallbackTint = HazeTint(bg.copy(alpha = 0.95f)),
         )
         alpha = 1f
     }
     .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+}

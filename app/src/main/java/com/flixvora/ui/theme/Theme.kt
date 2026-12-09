@@ -9,7 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
 
-val LocalAccentTheme = staticCompositionLocalOf { FlixvoraAccentTheme.EMERALD_NEON }
+val LocalAccentTheme = staticCompositionLocalOf { FlixvoraAccentTheme.MONO_VOID }
 
 val FlixvoraShapes = Shapes(
     small = RoundedCornerShape(10.dp),
@@ -20,9 +20,11 @@ val FlixvoraShapes = Shapes(
 
 @Composable
 fun FlixvoraTheme(
-    accentTheme: FlixvoraAccentTheme = FlixvoraAccentTheme.EMERALD_NEON,
+    accentTheme: FlixvoraAccentTheme = FlixvoraAccentTheme.MONO_VOID,
+    oledBlack: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val palette = accentTheme.palette(oledBlack)
     val scheme = darkColorScheme(
         primary = accentTheme.primary,
         onPrimary = accentTheme.onPrimary,
@@ -30,18 +32,21 @@ fun FlixvoraTheme(
         onPrimaryContainer = accentTheme.bright,
         secondary = BgElevated,
         onSecondary = TextPrimary,
-        background = accentTheme.canvas,
+        background = palette.bg,
         onBackground = TextPrimary,
-        surface = accentTheme.surface,
+        surface = palette.card,
         onSurface = TextPrimary,
-        surfaceVariant = BgElevated,
+        surfaceVariant = palette.raised,
         onSurfaceVariant = TextSecondary,
         outline = BorderHairline,
         error = LiveCrimson,
         onError = TextPrimary
     )
 
-    CompositionLocalProvider(LocalAccentTheme provides accentTheme) {
+    CompositionLocalProvider(
+        LocalAccentTheme provides accentTheme,
+        LocalFlixPalette provides palette,
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             typography = FlixvoraTypography,

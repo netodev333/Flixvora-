@@ -2,9 +2,13 @@ package com.flixvora.ui.design
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.flixvora.ui.theme.LocalAccentTheme
+import com.flixvora.ui.theme.LocalFlixPalette
 
 /**
  * Design tokens for the Flixvora interface system.
@@ -27,17 +31,22 @@ object FlixColor {
     val gradStart = Color(0xFF1CB7FF)
     val gradEnd = Color(0xFF2FF58B)
 
-    val bg = Color(0xFF0B0D0C)
-    val card = Color(0xFF16191B)
-    val raised = Color(0xFF1F2427)
+    // Neutral surfaces follow the theme, so a monochrome or OLED theme reaches every screen.
+    val bg: Color @Composable @ReadOnlyComposable get() = LocalFlixPalette.current.bg
+    val card: Color @Composable @ReadOnlyComposable get() = LocalFlixPalette.current.card
+    val raised: Color @Composable @ReadOnlyComposable get() = LocalFlixPalette.current.raised
     val scrim = Color(0xCC000000)
 
-    val textPrimary = Color(0xFFFFFFFF)
-    val textSecondary = Color(0xFF9AA3A9)
-    val textTertiary = Color(0xFF6B7378)
-    val onBrand = Color(0xFF04150C)
+    val textPrimary: Color @Composable @ReadOnlyComposable get() = LocalFlixPalette.current.textPrimary
+    val textSecondary: Color @Composable @ReadOnlyComposable get() = LocalFlixPalette.current.textSecondary
+    val textTertiary: Color @Composable @ReadOnlyComposable get() = LocalFlixPalette.current.textTertiary
+    val onBrand: Color @Composable @ReadOnlyComposable get() = LocalAccentTheme.current.onPrimary
 
-    val border = Color(0xFF2A3033)
+    /** Fill of a selected tab, segment or chip; always inverted against the canvas. */
+    val selected: Color @Composable @ReadOnlyComposable get() = LocalFlixPalette.current.selectedFill
+    val onSelected: Color @Composable @ReadOnlyComposable get() = LocalFlixPalette.current.onSelected
+
+    val border: Color @Composable @ReadOnlyComposable get() = LocalFlixPalette.current.border
     val warning = Color(0xFFF59E0B)
     val error = Color(0xFFF87171)
     val info = Color(0xFF38BDF8)

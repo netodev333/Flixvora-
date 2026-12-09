@@ -30,7 +30,29 @@ enum class FlixvoraAccentTheme(
     val primary: Color,
     val bright: Color,
     val onPrimary: Color,
+    /** Built on pure black: the canvas goes #000000 and every surface is a grey lift. */
+    val mono: Boolean = false,
 ) {
+    MONO_VOID(
+        id = "mono-void",
+        label = "Void",
+        canvas = Color(0xFF000000),
+        surface = Color(0xFF0A0A0A),
+        primary = Color(0xFFFFFFFF),
+        bright = Color(0xFFE8E8E8),
+        onPrimary = Color(0xFF000000),
+        mono = true,
+    ),
+    MONO_GRAPHITE(
+        id = "mono-graphite",
+        label = "Graphite",
+        canvas = Color(0xFF000000),
+        surface = Color(0xFF121212),
+        primary = Color(0xFFD4D4D4),
+        bright = Color(0xFFF5F5F5),
+        onPrimary = Color(0xFF000000),
+        mono = true,
+    ),
     EMERALD_NEON(
         id = "emerald-neon",
         label = "Emerald Neon",

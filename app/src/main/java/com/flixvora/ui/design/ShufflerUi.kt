@@ -123,7 +123,6 @@ fun PillTabs(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    accentSelected: Boolean = false,
     frosted: Boolean = false,
     glass: LiquidGlassState? = null,
 ) {
@@ -148,11 +147,7 @@ fun PillTabs(
             val active = index == selected
             val activeScale = bouncySelectedScale(active, selectedScale = 1.05f)
             val pillColor by animateColorAsState(
-                targetValue = when {
-                    !active -> Color.Transparent
-                    accentSelected -> accent.primary
-                    else -> Color.White
-                },
+                targetValue = if (active) FlixColor.selected else Color.Transparent,
                 animationSpec = tween(FlixMotion.fast),
                 label = "pillColor",
             )
@@ -174,11 +169,7 @@ fun PillTabs(
             ) {
                 Text(
                     text = label,
-                    color = when {
-                        !active -> FlixColor.textSecondary
-                        accentSelected -> accent.onPrimary
-                        else -> Color(0xFF0B0D0C)
-                    },
+                    color = if (active) FlixColor.onSelected else FlixColor.textSecondary,
                     fontSize = if (items.size > 3) 10.sp else FlixType.bodySm,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
@@ -952,10 +943,11 @@ fun ShufflerNavBar(
                 onSelect(i)
             }
         }
+        // Round, so the primary action never reads as the selected tab (both are accent-filled).
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(FlixDimen.radiusMd))
+                .clip(CircleShape)
                 .background(accent.primary)
                 .bounceClickable(pressedScale = 0.88f, onClick = onCentre),
             contentAlignment = Alignment.Center,
@@ -974,14 +966,17 @@ fun ShufflerNavBar(
 
 @Composable
 private fun NavIcon(entry: NavEntry, active: Boolean, onClick: () -> Unit) {
-    val accent = LocalAccentTheme.current
     val scale = bouncySelectedScale(active, selectedScale = 1.12f)
+    val shape = RoundedCornerShape(FlixDimen.radiusSm)
     Box(
         modifier = Modifier
             .size(40.dp)
             .then(
                 if (active) {
-                    Modifier.glassAccent(accent.primary, shape = RoundedCornerShape(FlixDimen.radiusSm))
+                    Modifier
+                        .clip(shape)
+                        .background(FlixColor.selected)
+                        .border(1.dp, Color.White.copy(alpha = 0.45f), shape)
                 } else {
                     Modifier
                 }
@@ -993,7 +988,7 @@ private fun NavIcon(entry: NavEntry, active: Boolean, onClick: () -> Unit) {
         Icon(
             entry.icon,
             contentDescription = entry.label,
-            tint = if (active) accent.primary else FlixColor.textSecondary,
+            tint = if (active) FlixColor.onSelected else FlixColor.textSecondary,
             modifier = Modifier
                 .size(22.dp)
                 .graphicsLayer {

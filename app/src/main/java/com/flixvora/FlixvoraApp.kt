@@ -135,7 +135,7 @@ fun FlixvoraApp(
         }
     }
 
-    FlixvoraTheme(accentTheme = uiState.accentTheme) {
+    FlixvoraTheme(accentTheme = uiState.accentTheme, oledBlack = uiState.oledBlack) {
         val accent = LocalAccentTheme.current
         // The catalogue tabs let their feed run under the bars; every other screen keeps the bars
         // solid and reserves their space, because nothing scrolls behind them there.
@@ -285,6 +285,7 @@ fun FlixvoraApp(
                             onAutoDeleteChange = { viewModel.updateAutoDeleteWatched(it) },
                             onBackgroundAudioChange = { viewModel.toggleBackgroundAudio() },
                             onAccentTheme = { viewModel.setAccentTheme(it) },
+                            onOledBlackChange = { viewModel.setOledBlack(it) },
                             onProfileSwitch = { viewModel.switchProfile(it) },
                             onSetPin = { current, next -> viewModel.setParentalPin(current, next) },
                             onRemovePin = { viewModel.removeParentalPin(it) },

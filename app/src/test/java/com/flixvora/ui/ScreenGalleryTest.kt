@@ -1,6 +1,27 @@
 package com.flixvora.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.flixvora.ui.design.NavEntry
+import com.flixvora.ui.design.PillTabs
+import com.flixvora.ui.design.ShufflerNavBar
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -72,9 +93,12 @@ class ScreenGalleryTest {
 
   @get:Rule val compose = createComposeRule()
 
+  /** The gallery shoots the shipped default: the monochrome OLED theme. */
+  private val GALLERY_THEME = FlixvoraAccentTheme.MONO_VOID
+
   private fun capture(name: String, content: @Composable () -> Unit) {
     compose.setContent {
-      FlixvoraTheme(accentTheme = FlixvoraAccentTheme.EMERALD_NEON) {
+      FlixvoraTheme(accentTheme = GALLERY_THEME) {
         Box(Modifier.fillMaxSize().background(FlixColor.bg)) { content() }
       }
     }
@@ -89,7 +113,7 @@ class ScreenGalleryTest {
     openBox: String? = null,
   ) {
     compose.setContent {
-      FlixvoraTheme(accentTheme = FlixvoraAccentTheme.EMERALD_NEON) {
+      FlixvoraTheme(accentTheme = GALLERY_THEME) {
         Box(Modifier.fillMaxSize().background(FlixColor.bg)) { content() }
       }
     }
@@ -240,6 +264,76 @@ class ScreenGalleryTest {
       onUpdateNow = {},
       onLater = {},
     )
+  }
+
+  @Test
+  fun themes() = captureScrolled(
+    name = "18-themes",
+    scrollTo = "Pure black (OLED)",
+    openBox = "Appearance",
+    content = {
+    FlixSettingsScreen(
+      uiState = state(),
+      onBack = {},
+      onAutoplayChange = {},
+      onDataSaverChange = {},
+      onSubtitleSizeChange = {},
+      onSubtitleLanguageChange = {},
+      onStreamQualityChange = {},
+      onDownloadQualityChange = {},
+      onWifiOnlyChange = {},
+      onAutoDeleteChange = {},
+      onBackgroundAudioChange = {},
+      onAccentTheme = {},
+      onProfileSwitch = {},
+      onSetPin = { _, _ -> },
+      onRemovePin = {},
+      onClearCache = {},
+      onRefreshCache = {},
+      onCheckUpdates = {},
+      onClearHistory = {},
+      onClearDownloads = {},
+      onClearSearchHistory = {},
+    )
+    },
+  )
+
+  /** The chrome on its own: both bars, so a selection or glass change is visible in one shot. */
+  @Test
+  fun chrome() = capture("19-chrome") {
+    Column(Modifier.fillMaxSize()) {
+      Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Box(
+          Modifier.size(42.dp).clip(CircleShape).background(FlixColor.card),
+          contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Profile", tint = FlixColor.textPrimary) }
+        PillTabs(
+          items = listOf("Trending", "Movies", "Anime", "Web Series"),
+          selected = 2,
+          onSelect = {},
+          modifier = Modifier.weight(1f),
+        )
+        Box(
+          Modifier.size(42.dp).clip(CircleShape).background(FlixColor.card),
+          contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Search, contentDescription = "Search", tint = FlixColor.textPrimary) }
+      }
+      Spacer(Modifier.weight(1f))
+      ShufflerNavBar(
+        entries = listOf(
+          NavEntry("Movies", Icons.Filled.Movie),
+          NavEntry("Downloads", Icons.Filled.Download),
+          NavEntry("Me", Icons.Filled.Person),
+        ),
+        selected = 1,
+        onSelect = {},
+        onCentre = {},
+      )
+    }
   }
 
   @Test

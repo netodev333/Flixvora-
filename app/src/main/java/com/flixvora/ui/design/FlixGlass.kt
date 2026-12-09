@@ -8,6 +8,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shape
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.dp
  */
 
 /** A raised bar, sheet or card. */
+@Composable
 fun Modifier.glassPanel(
     shape: Shape = RoundedCornerShape(FlixDimen.radiusMd),
     tint: Float = 0.09f,
@@ -66,12 +68,14 @@ fun Modifier.glassPanel(
 }
 
 /** A small control (icon button, chip, field): same solid base, lighter tint. */
+@Composable
 fun Modifier.glassControl(
     shape: Shape = RoundedCornerShape(FlixDimen.radiusSm),
     tint: Float = 0.10f,
 ): Modifier = glassPanel(shape = shape, tint = tint, sheen = false)
 
 /** A glass fill for a control that is also tinted by the accent. Blended, never see-through. */
+@Composable
 fun Modifier.glassAccent(
     color: Color,
     shape: Shape = RoundedCornerShape(FlixDimen.pill),

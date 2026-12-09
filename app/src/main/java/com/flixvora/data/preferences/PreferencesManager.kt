@@ -33,6 +33,7 @@ class PreferencesManager(context: Context) {
         const val KEY_DATA_SAVER = "data_saver"
         const val KEY_SUBTITLE_SIZE = "subtitle_size_sp"
         const val KEY_ACCENT_THEME = "accent_theme_id"
+    private const val KEY_OLED_BLACK = "oled_black"
         const val KEY_LAST_PROFILE = "last_profile"
         const val KEY_PROFILE_UNLOCKS = "profile_unlocks"
         const val KEY_RECENT_SEARCHES = "recent_searches"
@@ -204,8 +205,13 @@ class PreferencesManager(context: Context) {
         set(value) = prefs.edit().putInt(KEY_SUBTITLE_SIZE, value.coerceIn(12, 28)).apply()
 
     var accentThemeId: String
-        get() = prefs.getString(KEY_ACCENT_THEME, "emerald-neon") ?: "emerald-neon"
+        get() = prefs.getString(KEY_ACCENT_THEME, "mono-void") ?: "mono-void"
         set(value) = prefs.edit().putString(KEY_ACCENT_THEME, value).apply()
+
+    /** Pure black surfaces on top of whichever theme is selected. */
+    var oledBlack: Boolean
+        get() = prefs.getBoolean(KEY_OLED_BLACK, false)
+        set(value) = prefs.edit().putBoolean(KEY_OLED_BLACK, value).apply()
 
     var lastProfileId: String
         get() = prefs.getString(KEY_LAST_PROFILE, "main") ?: "main"

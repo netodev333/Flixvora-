@@ -82,6 +82,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.flixvora.BuildConfig
 import com.flixvora.R
@@ -100,6 +101,7 @@ import com.flixvora.ui.design.SectionHeader
 import com.flixvora.ui.design.TileCard
 import com.flixvora.ui.state.FlixvoraUiState
 import com.flixvora.ui.theme.FlixvoraAccentTheme
+import com.flixvora.ui.theme.palette
 import com.flixvora.ui.theme.LocalAccentTheme
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -160,6 +162,7 @@ fun FlixSettingsScreen(
     onAutoDeleteChange: (Boolean) -> Unit,
     onBackgroundAudioChange: () -> Unit,
     onAccentTheme: (FlixvoraAccentTheme) -> Unit,
+    onOledBlackChange: (Boolean) -> Unit = {},
     onProfileSwitch: (ProfileType) -> Unit,
     onSetPin: (String?, String) -> Unit,
     onRemovePin: (String) -> Unit,
@@ -582,43 +585,18 @@ fun FlixSettingsScreen(
                 SettingsSectionId.APPEARANCE -> {
                     item("appearance") {
                         SettingsSection {
-                            // A plain Row clipped the last accents on narrow screens; chips wrap.
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-                                verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-                            ) {
-                                FlixvoraAccentTheme.entries.forEach { theme ->
-                                    val selected = uiState.accentTheme == theme
-                                    Row(
-                                        Modifier
-                                            .clip(RoundedCornerShape(FlixDimen.pill))
-                                            .background(if (selected) theme.primary else FlixColor.raised)
-                                            .border(
-                                                1.dp,
-                                                if (selected) theme.primary else FlixColor.border,
-                                                RoundedCornerShape(FlixDimen.pill),
-                                            )
-                                            .clickable { onAccentTheme(theme) }
-                                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            Modifier
-                                                .size(10.dp)
-                                                .clip(RoundedCornerShape(FlixDimen.pill))
-                                                .background(if (selected) theme.onPrimary else theme.primary),
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            theme.label,
-                                            color = if (selected) theme.onPrimary else FlixColor.textSecondary,
-                                            fontSize = FlixType.caption,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                    }
-                                }
-                            }
+                            ThemePicker(
+                                selectedTheme = uiState.accentTheme,
+                                oled = uiState.oledBlack,
+                                onSelect = onAccentTheme,
+                            )
                             Spacer(Modifier.height(FlixDimen.s2))
+                            SettingsSwitchRow(
+                                title = "Pure black (OLED)",
+                                subtitle = "Drop every surface to #000000. Saves power on AMOLED panels",
+                                checked = uiState.oledBlack,
+                                onCheckedChange = onOledBlackChange,
+                            )
                             SettingsSwitchRow(
                                 title = "Player gradient",
                                 subtitle = "Spill the title's own colours onto both edges of the player",
@@ -1070,3 +1048,106 @@ fun FlixSettingsScreen(
             ),
         )
     }
+
+/**
+ * The theme gallery. Each card previews the theme's own canvas, the inverted selection pill and the
+ * accent, so the choice is made by looking rather than by reading a name.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemePicker(
+    selectedTheme: FlixvoraAccentTheme,
+    oled: Boolean,
+    onSelect: (FlixvoraAccentTheme) -> Unit,
+) {
+    val groups = listOf(
+        "Monochrome" to FlixvoraAccentTheme.entries.filter { it.mono },
+        "Colour" to FlixvoraAccentTheme.entries.filterNot { it.mono },
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+        groups.forEach { (title, themes) ->
+            if (themes.isEmpty()) return@forEach
+            Text(
+                title.uppercase(),
+                color = FlixColor.textTertiary,
+                fontSize = FlixType.micro,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+            ) {
+                themes.forEach { theme ->
+                    ThemeCard(
+                        theme = theme,
+                        selected = theme == selectedTheme,
+                        oled = oled,
+                        onClick = { onSelect(theme) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeCard(
+    theme: FlixvoraAccentTheme,
+    selected: Boolean,
+    oled: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = theme.palette(oled)
+    val previewShape = RoundedCornerShape(FlixDimen.radiusSm)
+    Column(
+        modifier = Modifier
+            .width(84.dp)
+            .clip(RoundedCornerShape(FlixDimen.radiusMd))
+            .clickable(onClick = onClick)
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(previewShape)
+                .background(palette.bg)
+                .border(
+                    width = if (selected) 2.dp else 1.dp,
+                    color = if (selected) FlixColor.textPrimary else palette.border,
+                    shape = previewShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .width(30.dp)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(FlixDimen.pill))
+                        .background(palette.selectedFill),
+                )
+                Box(
+                    Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(theme.primary),
+                )
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            theme.label,
+            color = if (selected) FlixColor.textPrimary else FlixColor.textTertiary,
+            fontSize = FlixType.micro,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

@@ -147,7 +147,9 @@ data class FlixvoraUiState(
     val pinSetupRequired: Boolean = false,
     /** Title waiting on the parental PIN before it can play. */
     val pendingRestrictedPlay: MediaTitle? = null,
-    val accentTheme: FlixvoraAccentTheme = FlixvoraAccentTheme.EMERALD_NEON,
+    val accentTheme: FlixvoraAccentTheme = FlixvoraAccentTheme.MONO_VOID,
+    /** Pure black surfaces, on top of the selected theme. */
+    val oledBlack: Boolean = false,
     /** Sound and haptics, as the Settings screen shows them. */
     val sfx: SfxSettings = SfxSettings.DEFAULT,
     val autoplayNext: Boolean = true,
@@ -394,7 +396,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             defaultStreamQuality = prefs.defaultStreamQuality,
             defaultDownloadQuality = prefs.defaultDownloadQuality,
             accentTheme = FlixvoraAccentTheme.entries.firstOrNull { it.id == prefs.accentThemeId }
-                ?: FlixvoraAccentTheme.EMERALD_NEON,
+                ?: FlixvoraAccentTheme.MONO_VOID,
+            oledBlack = prefs.oledBlack,
             sfx = prefs.sfxSettings,
             // Always start in Safe mode: an unlocked adult profile that survives a restart is
             // not a lock. The PIN is asked again on the next launch.
@@ -3395,6 +3398,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     fun setAccentTheme(theme: FlixvoraAccentTheme) {
         prefs.accentThemeId = theme.id
         _uiState.update { it.copy(accentTheme = theme, toastMessage = "Theme applied: ${theme.label}") }
+    }
+
+    fun setOledBlack(enabled: Boolean) {
+        prefs.oledBlack = enabled
+        _uiState.update { it.copy(oledBlack = enabled) }
     }
 
     fun toggleBackgroundAudio() {
