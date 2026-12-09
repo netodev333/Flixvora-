@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
+import com.flixvora.ui.design.LocalLiquidGlassEnabled
 
 val LocalAccentTheme = staticCompositionLocalOf { FlixvoraAccentTheme.MONO_VOID }
 
@@ -22,6 +23,7 @@ val FlixvoraShapes = Shapes(
 fun FlixvoraTheme(
     accentTheme: FlixvoraAccentTheme = FlixvoraAccentTheme.MONO_VOID,
     oledBlack: Boolean = false,
+    glassBars: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val palette = accentTheme.palette(oledBlack)
@@ -46,6 +48,7 @@ fun FlixvoraTheme(
     CompositionLocalProvider(
         LocalAccentTheme provides accentTheme,
         LocalFlixPalette provides palette,
+        LocalLiquidGlassEnabled provides glassBars,
     ) {
         MaterialTheme(
             colorScheme = scheme,

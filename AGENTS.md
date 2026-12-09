@@ -727,3 +727,24 @@ be pasted from `/workspace/tools/rea-mcp.json`.
 - `FlixPaletteTest` pins the contract: mono canvases are #000000, surfaces lift in order, every theme
   inverts its selection. `ScreenGalleryTest` shoots the default mono theme, plus `18-themes` (the
   picker) and `19-chrome` (both bars).
+
+## v15.20 - liquid glass, upgraded and everywhere
+
+- Optics (`ui/design/LiquidGlass.kt`): the window is sampled at 1/7 (was 1/8) and box-blurred three
+  times at radius 4, then drawn with cubic (`FilterQuality.High`) sampling - bilinear left the blur
+  visibly blocky on a wide bar. The backdrop gets a vibrancy matrix (saturation 1.85 + 6% contrast),
+  and each pane adds a bottom inner shade, a light streak that follows the specular spot, and a rim
+  whose brightness falls as the content behind it brightens.
+- Legibility: the night tint is now *smoked* - `tintAlpha = tint.alpha * (0.9 + luminance * 1.15)`,
+  clamped 0.34..0.86 - so light labels keep their contrast over a bright poster instead of washing
+  out. The specular glow scales down on small controls (`glowScale`), so a 42dp circle no longer
+  reads as a headlight.
+- Reach: `LocalLiquidGlassEnabled` (provided by `FlixvoraTheme(glassBars = ...)` from
+  `uiState.barGradient`) means any surface can wear glass without prop drilling. `FlixScreenBar`
+  (every inner screen), the mini player and the snackbar now blur their backdrop too, alongside the
+  home top bar and the nav bar. The Appearance switch is renamed "Liquid glass".
+- Bug: a glass element ignored its own `enabled` flag when the shared frame was still live for
+  another element, so switching glass off still blurred. `drawGlass` now paints a solid pane unless
+  `enabled`, the element has bounds and the frame has an image.
+- `LiquidGlassRenderTest` renders the pane and asserts the backdrop comes through when on and never
+  when off; `LiquidGlassFrameTest` reads `GlassFrame.DOWNSCALE` instead of a hard-coded 8.

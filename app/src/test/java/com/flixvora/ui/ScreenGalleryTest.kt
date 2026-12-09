@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.flixvora.ui.design.NavEntry
+import com.flixvora.ui.design.liquidGlass
+import com.flixvora.ui.design.rememberLiquidGlass
 import com.flixvora.ui.design.PillTabs
 import com.flixvora.ui.design.ShufflerNavBar
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -333,6 +337,64 @@ class ScreenGalleryTest {
         onSelect = {},
         onCentre = {},
       )
+    }
+  }
+
+  /** The glass over a loud backdrop: rim, sheen, streak and the blurred poster wall behind. */
+  @Test
+  fun glass() = capture("20-glass") {
+    val navGlass = rememberLiquidGlass()
+    val barGlass = rememberLiquidGlass()
+    Box(Modifier.fillMaxSize().background(FlixColor.bg)) {
+      // A loud backdrop, so the blurred sample under each bar has something to show.
+      Box(
+        Modifier
+          .fillMaxSize()
+          .background(
+            Brush.linearGradient(
+              listOf(Color(0xFFE63946), Color(0xFF1D3557), Color(0xFF2A9D8F), Color(0xFFE9C46A)),
+            )
+          )
+      )
+      Column(Modifier.fillMaxSize()) {
+      Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Box(
+          Modifier
+            .size(42.dp)
+            .then(Modifier.liquidGlass(barGlass, CircleShape, 21.dp)),
+          contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Profile", tint = FlixColor.textPrimary) }
+        PillTabs(
+          items = listOf("Trending", "Movies", "Anime", "Web Series"),
+          selected = 1,
+          onSelect = {},
+          modifier = Modifier.weight(1f),
+          glass = barGlass,
+        )
+        Box(
+          Modifier
+            .size(42.dp)
+            .then(Modifier.liquidGlass(barGlass, CircleShape, 21.dp)),
+          contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Search, contentDescription = "Search", tint = FlixColor.textPrimary) }
+      }
+      Spacer(Modifier.weight(1f))
+      ShufflerNavBar(
+        entries = listOf(
+          NavEntry("Movies", Icons.Filled.Movie),
+          NavEntry("Downloads", Icons.Filled.Download),
+          NavEntry("Me", Icons.Filled.Person),
+        ),
+        selected = 0,
+        onSelect = {},
+        onCentre = {},
+        glass = navGlass,
+      )
+      }
     }
   }
 

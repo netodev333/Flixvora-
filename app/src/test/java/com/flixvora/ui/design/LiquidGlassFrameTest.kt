@@ -23,10 +23,10 @@ class LiquidGlassFrameTest {
     private val windowWidth = 800
     private val windowHeight = 1600
 
-    /** White top half, black bottom half, at the frame's 1/8 scale. */
+    /** White top half, black bottom half, at the frame's sampling scale. */
     private fun frame(): GlassFrame {
         val frame = GlassFrame()
-        val bitmap = Bitmap.createBitmap(windowWidth / 8, windowHeight / 8, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(windowWidth / GlassFrame.DOWNSCALE, windowHeight / GlassFrame.DOWNSCALE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint()
         paint.color = android.graphics.Color.WHITE
@@ -43,11 +43,14 @@ class LiquidGlassFrameTest {
 
         val top = frame.cropOf(Rect(0f, 0f, 800f, 200f))
         assertEquals(IntOffset(0, 0), top.first)
-        assertEquals(IntSize(100, 25), top.second)
+        assertEquals(windowWidth / GlassFrame.DOWNSCALE, top.second.width)
+        assertEquals(200f / GlassFrame.DOWNSCALE, top.second.height.toFloat(), 1f)
 
         val bottom = frame.cropOf(Rect(0f, 1400f, 800f, 1600f))
-        assertEquals(IntOffset(0, 175), bottom.first)
-        assertEquals(IntSize(100, 25), bottom.second)
+        assertEquals(0, bottom.first.x)
+        assertEquals(1400f / GlassFrame.DOWNSCALE, bottom.first.y.toFloat(), 1f)
+        assertEquals(windowWidth / GlassFrame.DOWNSCALE, bottom.second.width)
+        assertEquals(200f / GlassFrame.DOWNSCALE, bottom.second.height.toFloat(), 1f)
     }
 
     @Test
@@ -64,8 +67,8 @@ class LiquidGlassFrameTest {
 
         val crop = frame.cropOf(Rect(700f, 1500f, 800f, 400f))
 
-        assertTrue(crop.first.x + crop.second.width <= windowWidth / 8)
-        assertTrue(crop.first.y + crop.second.height <= windowHeight / 8)
+        assertTrue(crop.first.x + crop.second.width <= windowWidth / GlassFrame.DOWNSCALE)
+        assertTrue(crop.first.y + crop.second.height <= windowHeight / GlassFrame.DOWNSCALE)
         assertTrue(crop.second.width >= 1 && crop.second.height >= 1)
     }
 }

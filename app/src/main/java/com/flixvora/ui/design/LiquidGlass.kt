@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -210,9 +211,10 @@ class GlassFrame internal constructor() {
         return hash
     }
 
-    private companion object {
-        const val DOWNSCALE = 8
-        const val BLUR_RADIUS = 3
+    internal companion object {
+        /** Window pixels per sample. 7 keeps the bars smooth without costing a full-frame blur. */
+        const val DOWNSCALE = 7
+        const val BLUR_RADIUS = 4
         const val BLUR_PASSES = 3
 
         /** Painted under the window sample, so unpainted areas read as the app background. */
@@ -242,9 +244,23 @@ class LiquidGlassState internal constructor(
 
     private var bounds: Rect? = null
     private var tintAlpha = tint.alpha
+    private var rimGlow: Color = Color.White.copy(alpha = 0.45f)
     private var retained = false
 
-    private val saturation = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(SATURATION) })
+    private val vibrancy = ColorFilter.colorMatrix(
+        ColorMatrix().apply {
+            setToSaturation(SATURATION)
+            // Contrast, not brightness: a blurred backdrop goes flat and milky without it.
+            this *= ColorMatrix(
+                floatArrayOf(
+                    CONTRAST, 0f, 0f, 0f, -8f,
+                    0f, CONTRAST, 0f, 0f, -8f,
+                    0f, 0f, CONTRAST, 0f, -8f,
+                    0f, 0f, 0f, 1f, 0f,
+                )
+            )
+        }
+    )
 
     internal fun seedBackdrop(source: Bitmap, windowWidth: Int, windowHeight: Int) =
         frame.seedBackdrop(source, windowWidth, windowHeight)
@@ -287,7 +303,11 @@ class LiquidGlassState internal constructor(
         val rect = bounds
         val image = frame.image
 
-        if (rect != null && image != null) {
+        // A switched-off bar is a solid panel: the shared frame may still be live for another
+        // element, and blurring here would ignore the user's preference.
+        if (!enabled || rect == null || image == null) {
+            scope.drawRect(tint.copy(alpha = max(tintAlpha, SOLID_ALPHA)))
+        } else {
             val crop = frame.cropOf(rect)
             adaptTint(frame.luminance(crop))
             scope.drawImage(
@@ -296,24 +316,40 @@ class LiquidGlassState internal constructor(
                 srcSize = crop.second,
                 dstOffset = IntOffset.Zero,
                 dstSize = IntSize(width.roundToInt(), height.roundToInt()),
-                filterQuality = FilterQuality.Low,
-                colorFilter = saturation,
+                // Cubic sampling: the sample is a seventh of the window, and bilinear leaves the
+                // blur visibly blocky on a wide bar. Bars are small, so the cost stays tiny.
+                filterQuality = FilterQuality.High,
+                colorFilter = vibrancy,
             )
-        } else {
-            scope.drawRect(tint.copy(alpha = 0.35f))
+            scope.drawRect(tint.copy(alpha = tintAlpha))
         }
 
-        scope.drawRect(tint.copy(alpha = tintAlpha))
         scope.drawRect(
             Brush.verticalGradient(
                 listOf(sheen, Color.Transparent),
                 startY = 0f,
-                endY = height * 0.55f,
+                endY = height * 0.5f,
+            )
+        )
+        // Thickness: the lower edge of a lens falls into shadow instead of glowing.
+        scope.drawRect(
+            Brush.verticalGradient(
+                listOf(Color.Transparent, Color.Black.copy(alpha = INNER_SHADE)),
+                startY = height * 0.55f,
+                endY = height,
+            )
+        )
+        // The light catching the pane, sliding with the specular spot.
+        scope.drawRect(
+            Brush.linearGradient(
+                colors = listOf(Color.Transparent, Color.White.copy(alpha = STREAK), Color.Transparent),
+                start = Offset(light * width - width * 0.35f, 0f),
+                end = Offset(light * width + width * 0.35f, height),
             )
         )
         scope.drawRect(
             Brush.radialGradient(
-                colors = listOf(glow, Color.Transparent),
+                colors = listOf(glow.copy(alpha = glow.alpha * glowScale(height)), Color.Transparent),
                 center = Offset(light * width, 0f),
                 radius = max(height * 1.4f, 1f),
             )
@@ -332,7 +368,7 @@ class LiquidGlassState internal constructor(
         // The rim catches the light: brighter right where the spot is.
         scope.drawRoundRect(
             brush = Brush.radialGradient(
-                colors = listOf(Color.White, Color.Transparent),
+                colors = listOf(rimGlow, Color.Transparent),
                 center = Offset(light * width, 0f),
                 radius = max(width * 0.35f, 1f),
             ),
@@ -343,17 +379,33 @@ class LiquidGlassState internal constructor(
         )
     }
 
+    /** Small controls get a smaller highlight; a 42dp circle should not read as a headlight. */
+    private fun glowScale(heightPx: Float): Float =
+        (heightPx / (GLOW_REFERENCE_DP * density)).coerceIn(0.45f, 1f)
+
     /**
      * Glass gets denser over bright content and lighter over dark content, so whatever sits on it
      * keeps its contrast.
      */
     private fun adaptTint(luminance: Float) {
-        val swing = if (night) (luminance - 0.35f) else (0.6f - luminance)
-        tintAlpha = (tint.alpha * (1f + swing * 0.9f)).coerceIn(0.06f, 0.92f)
+        // Night glass is smoked: the brighter the content behind it, the denser the pane has to be,
+        // or light labels lose their contrast. Over dark content it opens up and shows the blur.
+        tintAlpha = if (night) {
+            (tint.alpha * (0.9f + luminance * 1.15f)).coerceIn(0.34f, 0.86f)
+        } else {
+            (tint.alpha * (1.15f - luminance * 0.75f)).coerceIn(0.10f, 0.86f)
+        }
+        // A bright poster under the bar would blow the rim out; a dark one needs it brighter.
+        rimGlow = Color.White.copy(alpha = (0.55f - luminance * 0.35f).coerceIn(0.18f, 0.55f))
     }
 
     private companion object {
-        const val SATURATION = 1.7f
+        const val SATURATION = 1.85f
+        const val CONTRAST = 1.06f
+        const val INNER_SHADE = 0.20f
+        const val STREAK = 0.035f
+        const val SOLID_ALPHA = 0.55f
+        const val GLOW_REFERENCE_DP = 56f
     }
 }
 
@@ -397,13 +449,19 @@ private object GlassFrames {
     fun of(window: View): GlassFrame = frames.getOrPut(window) { GlassFrame() }
 }
 
+/**
+ * Whether floating chrome (screen bars, the nav bar, the mini player, the snackbar) wears real
+ * backdrop glass. Settings -> Appearance drives it; everything else just reads it.
+ */
+val LocalLiquidGlassEnabled = staticCompositionLocalOf { true }
+
 object LiquidGlassDefaults {
     /** The reference app's night palette, which is what a dark app wants: smoked glass, not milk. */
     val tint = Color(0x73141416)
-    val sheen = Color(0x26FFFFFF)
+    val sheen = Color(0x1FFFFFFF)
     val rimTop = Color(0x80FFFFFF)
     val rimBottom = Color(0x14FFFFFF)
-    val glow = Color(0x4DFFFFFF)
+    val glow = Color(0x33FFFFFF)
 }
 
 /** Draws the glass behind whatever the element paints, clipped to [shape]. */

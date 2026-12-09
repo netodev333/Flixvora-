@@ -604,8 +604,8 @@ fun FlixSettingsScreen(
                                 onCheckedChange = onPlayerGradientChange,
                             )
                             SettingsSwitchRow(
-                                title = "Liquid glass bars",
-                                subtitle = "Blur whatever is behind the top and bottom bars, live",
+                                title = "Liquid glass",
+                                subtitle = "Blur whatever sits behind the bars, the mini player and the snackbar",
                                 checked = uiState.barGradient,
                                 onCheckedChange = onBarGradientChange,
                             )

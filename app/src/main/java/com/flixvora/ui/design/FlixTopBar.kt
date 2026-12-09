@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -30,11 +31,19 @@ fun FlixScreenBar(
     onBack: () -> Unit,
     actions: @Composable () -> Unit = {},
 ) {
+    val shape = RoundedCornerShape(FlixDimen.pill)
+    val glass = rememberLiquidGlass(enabled = LocalLiquidGlassEnabled.current)
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 8.dp)
-            .glassPanel(shape = RoundedCornerShape(FlixDimen.pill))
+            .then(
+                if (LocalLiquidGlassEnabled.current) {
+                    Modifier.liquidGlass(glass, shape, FlixDimen.pill)
+                } else {
+                    Modifier.glassPanel(shape = shape)
+                }
+            )
             .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
@@ -42,7 +51,8 @@ fun FlixScreenBar(
         Box(
             Modifier
                 .size(40.dp)
-                .glassControl(shape = CircleShape)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.06f))
                 .clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {

@@ -45,6 +45,7 @@ import com.flixvora.core.UpdatePromptPolicy
 import com.flixvora.data.*
 import com.flixvora.ui.components.*
 import com.flixvora.ui.design.CentreEntry
+import com.flixvora.ui.design.liquidGlass
 import com.flixvora.ui.design.rememberLiquidGlass
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.LocalBottomBarSpace
@@ -86,6 +87,7 @@ fun FlixvoraApp(
     // of to the app.
     // The bar blurs whatever is behind it, so it needs nothing from the feed but the window.
     val navGlass = rememberLiquidGlass(enabled = uiState.barGradient)
+    val snackbarGlass = rememberLiquidGlass(enabled = uiState.barGradient)
 
     // System back pops one layer (player, detail, filters, tab) before exiting.
     BackHandler {
@@ -135,7 +137,11 @@ fun FlixvoraApp(
         }
     }
 
-    FlixvoraTheme(accentTheme = uiState.accentTheme, oledBlack = uiState.oledBlack) {
+    FlixvoraTheme(
+        accentTheme = uiState.accentTheme,
+        oledBlack = uiState.oledBlack,
+        glassBars = uiState.barGradient,
+    ) {
         val accent = LocalAccentTheme.current
         // The catalogue tabs let their feed run under the bars; every other screen keeps the bars
         // solid and reserves their space, because nothing scrolls behind them there.
@@ -158,7 +164,20 @@ fun FlixvoraApp(
                         actionColor = accent.primary,
                         modifier = Modifier
                             .padding(horizontal = 10.dp, vertical = 4.dp)
-                            .glassPanel(shape = RoundedCornerShape(FlixDimen.radiusMd), elevation = 16),
+                            .then(
+                                if (uiState.barGradient) {
+                                    Modifier.liquidGlass(
+                                        snackbarGlass,
+                                        RoundedCornerShape(FlixDimen.radiusMd),
+                                        FlixDimen.radiusMd,
+                                    )
+                                } else {
+                                    Modifier.glassPanel(
+                                        shape = RoundedCornerShape(FlixDimen.radiusMd),
+                                        elevation = 16,
+                                    )
+                                }
+                            ),
                     )
                 }
             },
