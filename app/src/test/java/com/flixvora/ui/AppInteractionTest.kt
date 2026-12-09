@@ -99,6 +99,45 @@ class AppInteractionTest {
     }
 
     @Test
+    fun `appearance offers the monochrome themes and the oled switch`() {
+        var picked: FlixvoraAccentTheme? = null
+        var oled: Boolean? = null
+        show {
+            FlixSettingsScreen(
+                uiState = state(),
+                onBack = {},
+                onAutoplayChange = {},
+                onDataSaverChange = {},
+                onSubtitleSizeChange = {},
+                onSubtitleLanguageChange = {},
+                onStreamQualityChange = {},
+                onDownloadQualityChange = {},
+                onWifiOnlyChange = {},
+                onAutoDeleteChange = {},
+                onBackgroundAudioChange = {},
+                onAccentTheme = { picked = it },
+                onOledBlackChange = { oled = it },
+                onProfileSwitch = {},
+                onSetPin = { _, _ -> },
+                onRemovePin = {},
+                onClearCache = {},
+                onRefreshCache = {},
+                onCheckUpdates = {},
+                onClearHistory = {},
+                onClearDownloads = {},
+            )
+        }
+        openSettingsBox("Appearance")
+        compose.onNodeWithText("Void").assertExists()
+        compose.onNodeWithText("Graphite").assertExists()
+        compose.onNodeWithText("Graphite").performClick()
+        assertEquals(FlixvoraAccentTheme.MONO_GRAPHITE, picked)
+
+        compose.onNodeWithText("Pure black (OLED)").performClick()
+        assertEquals(true, oled)
+    }
+
+    @Test
     fun `safe mode settings show no pin controls`() {
         show {
             FlixSettingsScreen(
