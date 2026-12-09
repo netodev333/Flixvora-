@@ -748,3 +748,23 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   `enabled`, the element has bounds and the frame has an image.
 - `LiquidGlassRenderTest` renders the pane and asserts the backdrop comes through when on and never
   when off; `LiquidGlassFrameTest` reads `GlassFrame.DOWNSCALE` instead of a hard-coded 8.
+
+## v1.0.1 - back walks the trail
+
+- `FlixvoraViewModel` keeps two small trails: `detailHistory` (titles opened from another title)
+  and `tabHistory` (tabs visited). `closeDetail()` pops to the title the current one was opened
+  from - shown from the cache immediately, extras refreshed in the background - and
+  `BackLayer.TAB` pops the tab trail before falling back to Home. A tab switch clears the detail
+  trail, so back never crosses tabs.
+- `core/BackGate` (250ms) means one gesture pops one layer. Predictive back can deliver the same
+  press twice; the second delivery used to read as "press back again", so a single back from a
+  title could close the app. `FlixvoraApp` also keeps the two-second exit window behind it.
+- Tests: `NavigationHistoryTest` walks detail -> recommendation -> back, a three-deep trail, tab
+  history, overlay-before-tab ordering and the root hand-off; `BackGateTest` pins the gesture gap;
+  `AppBackNavigationTest` / `MainActivityBackTest` press the real dispatcher and assert the app
+  stays open.
+- The version rename to 1.0.1 exposed a real update-check bug: the GitHub releases API publishes no
+  versionCode, so the check fell back to comparing tag names, where 15.20 beats 1.0.1 and the app
+  offered a downgrade as an update (and the full-screen gate swallowed back). `fetchLatestRelease`
+  now asks `dist/flixvora/version.json` first - the only endpoint with a versionCode - and prefers
+  any answer that carries one, keeping the tag-name comparison as the last resort.

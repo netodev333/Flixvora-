@@ -87,6 +87,11 @@ android {
   val updateManifestUrl = (project.findProperty("updateManifestUrl") as String?) ?: "https://api.github.com/repos/netodev333/Flixvora-/releases/latest"
   // Fallback: GitHub releases list endpoint
   val updateManifestUrl2 = (project.findProperty("updateManifestUrl2") as String?) ?: "https://api.github.com/repos/netodev333/Flixvora-/releases"
+  // Preferred: the dist manifest the release job rewrites after every build. It is the only
+  // endpoint that publishes a versionCode, and versionCode is the only monotonic field: without it
+  // "1.0.1" looked older than "15.20" and the app offered a downgrade as an update.
+  val distManifestUrl = (project.findProperty("distManifestUrl") as String?)
+    ?: "https://raw.githubusercontent.com/netodev333/Flixvora-/main/dist/flixvora/version.json"
 
   // Single source of truth for the version. GitHub Actions reads the same
   // file to tag the release, so the APK, the release tag and the Me tab can
@@ -114,6 +119,7 @@ android {
     // GitHub Releases API for update manifest
     buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
     buildConfigField("String", "UPDATE_MANIFEST_URL_2", "\"$updateManifestUrl2\"")
+    buildConfigField("String", "UPDATE_MANIFEST_URL_DIST", "\"$distManifestUrl\"")
   }
 
   signingConfigs {

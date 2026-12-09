@@ -1,6 +1,7 @@
 package com.flixvora
 
 import android.app.Activity
+import android.os.SystemClock
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -39,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.flixvora.core.AppOverlay
+import com.flixvora.core.BackGate
 import com.flixvora.core.AppScreen
 import com.flixvora.core.ScreenStack
 import com.flixvora.core.UpdatePromptPolicy
@@ -73,6 +75,7 @@ fun FlixvoraApp(
     viewModel: FlixvoraViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val EXIT_WINDOW_MS = 2_000L
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var lastBackPress by remember { mutableStateOf(0L) }
@@ -89,18 +92,22 @@ fun FlixvoraApp(
     val navGlass = rememberLiquidGlass(enabled = uiState.barGradient)
     val snackbarGlass = rememberLiquidGlass(enabled = uiState.barGradient)
 
-    // System back pops one layer (player, detail, filters, tab) before exiting.
+    // System back pops one layer (player, detail, filters, tab) before exiting. A single gesture
+    // is never allowed to pop a screen and then count as the "press again to exit" press.
+    var lastPopAt by remember { mutableStateOf(0L) }
     BackHandler {
+        val now = SystemClock.uptimeMillis()
+        if (BackGate.isRepeat(now, lastPopAt)) return@BackHandler
         if (centreOpen) {
             centreOpen = false
-        } else if (!viewModel.handleBack()) {
-            val now = System.currentTimeMillis()
-            if (now - lastBackPress < 2000L) {
-                (context as? Activity)?.finish()
-            } else {
-                lastBackPress = now
-                Toast.makeText(context, "Press back again to exit", Toast.LENGTH_SHORT).show()
-            }
+            lastPopAt = now
+        } else if (viewModel.handleBack()) {
+            lastPopAt = now
+        } else if (now - lastBackPress < EXIT_WINDOW_MS) {
+            (context as? Activity)?.finish()
+        } else {
+            lastBackPress = now
+            Toast.makeText(context, "Press back again to exit", Toast.LENGTH_SHORT).show()
         }
     }
 

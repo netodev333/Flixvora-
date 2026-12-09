@@ -341,6 +341,12 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
+    /** Titles opened from another title, so back walks the trail instead of jumping to the feed. */
+    private val detailHistory = ArrayDeque<MediaTitle>()
+
+    /** Tabs visited before this one, so back returns to the tab the user came from. */
+    private val tabHistory = ArrayDeque<MainNavTab>()
+
     private var searchJob: Job? = null
     private var updateJob: Job? = null
     private val lastSavedProgress = mutableMapOf<String, Long>()
@@ -831,6 +837,24 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     // ---------------- Navigation / filters ----------------
 
     fun selectTab(tab: MainNavTab) {
+        val current = _uiState.value.activeTab
+        if (tab != current) {
+            tabHistory.addLast(current)
+            while (tabHistory.size > TAB_HISTORY_LIMIT) tabHistory.removeFirst()
+        }
+        detailHistory.clear()
+        switchTab(tab)
+    }
+
+    /** Pops the tab the user came from; false when this tab was the first one opened. */
+    private fun backToPreviousTab(): Boolean {
+        val previous = tabHistory.removeLastOrNull() ?: return false
+        detailHistory.clear()
+        switchTab(previous)
+        return true
+    }
+
+    private fun switchTab(tab: MainNavTab) {
         // A tab tap has to take down whatever is drawn over the tabs, or it changes a tab the
         // user cannot see. It does not touch the tab's own data: coming back to Movies must
         // land on the chip and the scroll position that were there, not on a fresh Trending feed.
@@ -1335,6 +1359,13 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             showToast("This title is hidden for the current profile")
             return
         }
+        // A recommendation opened from a title replaces it on screen, so the one underneath has to
+        // be remembered: back must return to it, one step at a time, not to the feed.
+        val open = state.selectedDetail
+        if (open != null && open.id != item.id) {
+            detailHistory.addLast(open)
+            while (detailHistory.size > DETAIL_HISTORY_LIMIT) detailHistory.removeFirst()
+        }
         // The browse list stays loaded underneath: the detail screen is drawn above it now, so
         // back returns to the same category page, at the same scroll, instead of the tab root.
         _uiState.update {
@@ -1351,6 +1382,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 detailCommentsLoading = true
             )
         }
+        loadDetailExtras(item)
+    }
+
+    private fun loadDetailExtras(item: MediaTitle) {
         viewModelScope.launch(Dispatchers.IO) {
             val detail = runCatching { repository.getDetail(item.id) }.getOrNull()
             val loaded = detail?.let { DataBridge.movieSubjectToMediaTitle(it) } ?: item
@@ -1545,8 +1580,24 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Leaves the title on screen for the one it was opened from, if any. The remembered title is
+     * shown straight away from the cache, then its extras are refreshed in the background.
+     */
     fun closeDetail() {
-        _uiState.update { it.copy(selectedDetail = null) }
+        val previous = detailHistory.removeLastOrNull()
+        if (previous == null) {
+            _uiState.update { it.copy(selectedDetail = null) }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                selectedDetail = previous,
+                detailRecommendations = it.detailRecommendations,
+                detailCommentsLoading = it.commentsByTitle[previous.id] == null,
+            )
+        }
+        loadDetailExtras(previous)
     }
 
     /**
@@ -1578,7 +1629,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             BackLayer.DETAIL -> { closeDetail(); true }
             BackLayer.OVERLAY -> { closeOverlay(); true }
             BackLayer.BROWSE -> { closeBrowse(); true }
-            BackLayer.TAB -> { selectTab(MainNavTab.HOME); true }
+            BackLayer.TAB -> {
+                if (!backToPreviousTab()) switchTab(MainNavTab.HOME)
+                true
+            }
             BackLayer.HOME_FILTERS -> { resetHomeFilters(); true }
             BackLayer.ROOT -> false
         }
@@ -3511,7 +3565,14 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun fetchLatestRelease(): ReleaseInfo? {
-        val endpoints = listOf(BuildConfig.UPDATE_MANIFEST_URL, BuildConfig.UPDATE_MANIFEST_URL_2)
+        // The dist manifest goes first: it is the only endpoint with a versionCode, and the answer
+        // with a code wins over a tag name, which cannot order 1.0.1 against 15.20.
+        val endpoints = listOf(
+            BuildConfig.UPDATE_MANIFEST_URL_DIST,
+            BuildConfig.UPDATE_MANIFEST_URL,
+            BuildConfig.UPDATE_MANIFEST_URL_2,
+        )
+        var byName: ReleaseInfo? = null
         for (endpoint in endpoints) {
             try {
                 val request = Request.Builder()
@@ -3544,7 +3605,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 val directUrl = obj.optString("downloadUrl").ifBlank {
                     obj.optString("apkUrl").ifBlank { obj.optString("url") }
                 }.ifBlank { null }
-                return ReleaseInfo(
+                val info = ReleaseInfo(
                     version = tag.removePrefix("v"),
                     releaseUrl = obj.optString("html_url").ifBlank { null },
                     // The self-hosted manifest may publish "/flixvora/Flixvora.apk" so the
@@ -3557,10 +3618,12 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     versionCode = obj.optInt("versionCode", 0),
                     forceUpdate = obj.optBoolean("forceUpdate", false)
                 )
+                if (info.versionCode > 0) return info
+                if (byName == null) byName = info
             } catch (_: Exception) {
             }
         }
-        return null
+        return byName
     }
 
     /**
@@ -3856,5 +3919,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
         /** Pages a single scroll may walk through before it gives up on finding a new title. */
         const val MAX_PAGES_PER_SCROLL = 3
+
+        /** Enough trail for recommendation hopping without holding a whole session. */
+        const val DETAIL_HISTORY_LIMIT = 8
+        const val TAB_HISTORY_LIMIT = 6
     }
 }

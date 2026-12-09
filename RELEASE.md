@@ -5,8 +5,8 @@
 The app version lives in `version.properties` (current values shown here):
 
 ```
-versionName=15.20
-versionCode=119
+versionName=1.0.1
+versionCode=120
 ```
 
 > This snippet goes stale every release. When bumping, update the block above in
