@@ -598,8 +598,8 @@ fun FlixSettingsScreen(
                                 onCheckedChange = onOledBlackChange,
                             )
                             SettingsSwitchRow(
-                                title = "Player gradient",
-                                subtitle = "Spill the title's own colours onto both edges of the player",
+                                title = "Ambient light",
+                                subtitle = "Spill the light of the picture that is playing around the player",
                                 checked = uiState.playerGradient,
                                 onCheckedChange = onPlayerGradientChange,
                             )

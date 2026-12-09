@@ -16,6 +16,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.flixvora.BuildConfig
 import com.flixvora.cast.CastController
+import com.flixvora.ui.player.PlayerMode
 import com.flixvora.core.AutoDeletePolicy
 import com.flixvora.core.AppOverlay
 import com.flixvora.core.BackLayer
@@ -127,8 +128,10 @@ data class HistoryRow(
 
 data class FlixvoraUiState(
     val activeTab: MainNavTab = MainNavTab.HOME,
-    /** Poster light on both edges of the player. */
+    /** Live ambient light sampled from the picture. */
     val playerGradient: Boolean = true,
+    /** Stage (portrait frame inside the page) or the immersive landscape surface. */
+    val playerMode: PlayerMode = PlayerMode.STAGE,
     /** Poster light behind the category chips and the bottom bar. */
     val barGradient: Boolean = true,
     /** Version the user sent away with "Later"; the prompt returns only for a newer build. */
@@ -394,6 +397,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             hasParentalPin = prefs.parentalPinHash != null,
             autoplayNext = prefs.autoplayNext,
             playerGradient = prefs.playerGradient,
+            playerMode = if (prefs.playerStageMode) PlayerMode.STAGE else PlayerMode.FULLSCREEN,
             barGradient = prefs.barGradient,
             skippedUpdateVersion = prefs.skippedUpdateVersion,
             dataSaver = prefs.dataSaver,
@@ -3324,6 +3328,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     fun setPlayerGradient(enabled: Boolean) {
         prefs.playerGradient = enabled
         _uiState.update { it.copy(playerGradient = enabled) }
+    }
+
+    fun setPlayerMode(mode: PlayerMode) {
+        prefs.playerStageMode = mode == PlayerMode.STAGE
+        _uiState.update { it.copy(playerMode = mode) }
     }
 
     fun setBarGradient(enabled: Boolean) {

@@ -768,3 +768,30 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   offered a downgrade as an update (and the full-screen gate swallowed back). `fetchLatestRelease`
   now asks `dist/flixvora/version.json` first - the only endpoint with a versionCode - and prefers
   any answer that carries one, keeping the tag-name comparison as the last resort.
+
+## v1.0.2 - ambient light and two player surfaces
+
+- The player no longer paints two flat colour washes on the edges. `ui/player/ambient/
+  AmbientFramePipeline` samples the picture that is actually playing (`PixelCopy` on the
+  `PlayerView`'s surface, or `TextureView.getBitmap`), decimates it 96x54 -> 32x18 in *linear*
+  light, blurs it three times and walks a 600 ms exponential filter toward each new frame at ~16 Hz.
+  `VideoAmbientBackground` crops that 32x18 frame over the stage and fades the letterbox bands with
+  a scrim, so the glow follows the film instead of the poster. The poster glow
+  (`AmbientSideGlow`) stays as the base and drops to 0.3 once the first frame lands, so the stage
+  never flashes black while the sampler warms up.
+- Draw order matters: the glow is composed *before* the `PlayerView`, because a SurfaceView punches
+  its own hole through the window - anything drawn after it in the video area is hidden, which is
+  what keeps the picture clean and the glow in the bands.
+- Two surfaces, one player. `ui/player/PlayerMode` (`STAGE` / `FULLSCREEN`) is remembered in
+  `prefs.playerStageMode` and exposed as `uiState.playerMode`. `STAGE` is the portrait frame under
+  the status bar with the page it was opened from still readable (and touchable) below it;
+  `FULLSCREEN` is the immersive landscape surface. The mode only changes modifiers and the
+  orientation request - the ExoPlayer instance is untouched, and the activity has `configChanges`
+  for orientation, so switching never reloads the stream.
+- Player settings are a data-driven index (`playerSettingsSections(state)`) rendered as sections of
+  grouped rows: Video (quality, aspect, ambient), Playback (speed, autoplay, episodes), Audio,
+  Captions (subtitles, language & size) and Display (player surface, PiP, download). Every existing
+  option is still there; the rows just carry their current value now, and each opens a sub-page.
+  Because the index is data, `PlayerSettingsSheetTest` asserts coverage without a Compose harness.
+- `AmbientPipelineTest` pins the numeric passes: linear-light decimation, energy-preserving blur,
+  the filter converging and then parking, change detection, and a lossless sRGB round trip.

@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +60,7 @@ import com.flixvora.ui.design.FlixMotion
 import com.flixvora.ui.design.bouncyEnter
 import com.flixvora.ui.design.NavEntry
 import com.flixvora.ui.design.ShufflerNavBar
+import com.flixvora.ui.player.PlayerMode
 import com.flixvora.ui.screens.*
 import com.flixvora.ui.state.FlixvoraViewModel
 import com.flixvora.ui.theme.BorderHairline
@@ -545,8 +547,16 @@ fun FlixvoraApp(
             }
         }
 
-        // Fullscreen ExoPlayer Overlay
+        // Player layer. In the stage mode it is a frame under the status bar and the page it was
+        // opened from stays readable (and touchable) underneath; fullscreen covers everything.
         uiState.activePlayerSession?.let { session ->
+            val stageMode = uiState.playerMode == PlayerMode.STAGE
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(if (stageMode) Modifier.statusBarsPadding() else Modifier),
+                contentAlignment = Alignment.TopCenter,
+            ) {
             FlixPlayerOverlay(
                 session = session,
                 title = uiState.playerTitle?.takeIf { it.id == session.subjectId }
@@ -565,6 +575,10 @@ fun FlixvoraApp(
                     ?.let { com.flixvora.core.DownloadQualityPolicy.heightOf(it) }
                     ?: 0,
                 ambientGradient = uiState.playerGradient,
+                mode = uiState.playerMode,
+                onModeChange = { viewModel.setPlayerMode(it) },
+                onAmbientChange = { viewModel.setPlayerGradient(it) },
+                onSubtitleSizeChange = { viewModel.setSubtitleSize(it) },
                 onClose = { viewModel.closePlayer() },
                 onEnterPip = onEnterPictureInPicture,
                 onNotify = { viewModel.showToast(it) },
@@ -587,6 +601,7 @@ fun FlixvoraApp(
                 onCastSetPlaying = { playing -> viewModel.setCastPlaying(playing) },
                 onStopCast = { viewModel.stopCasting() }
             )
+            }
         }
             }
 

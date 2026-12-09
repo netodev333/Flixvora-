@@ -54,6 +54,7 @@ class PreferencesManager(context: Context) {
         const val KEY_SFX_HAPTIC_STRENGTH = "sfx_haptic_strength"
         const val KEY_SFX_MUTED_GROUPS = "sfx_muted_groups"
         const val KEY_PLAYER_GRADIENT = "player_gradient"
+        const val KEY_PLAYER_STAGE_MODE = "player_stage_mode"
         const val KEY_BAR_GRADIENT = "bar_gradient"
         /** Version the user chose "Later" for, so the full-screen prompt waits for the next one. */
         const val KEY_SKIPPED_UPDATE = "skipped_update_version"
@@ -190,6 +191,11 @@ class PreferencesManager(context: Context) {
     var playerGradient: Boolean
         get() = prefs.getBoolean(KEY_PLAYER_GRADIENT, true)
         set(value) = prefs.edit().putBoolean(KEY_PLAYER_GRADIENT, value).apply()
+
+    /** True when the player opens as the portrait stage rather than fullscreen. */
+    var playerStageMode: Boolean
+        get() = prefs.getBoolean(KEY_PLAYER_STAGE_MODE, true)
+        set(value) = prefs.edit().putBoolean(KEY_PLAYER_STAGE_MODE, value).apply()
 
     /** Poster light behind the category chips and the bottom bar. */
     var barGradient: Boolean
