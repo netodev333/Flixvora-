@@ -6,6 +6,7 @@ import com.flixvora.data.MediaTitle
 import com.flixvora.data.SeasonItem
 import com.flixvora.ui.components.PlayerDoubleTap
 import com.flixvora.ui.components.doubleTapAction
+import com.flixvora.ui.components.nextEpisodeOf
 import com.flixvora.ui.components.previousEpisodeOf
 import com.flixvora.ui.components.swipeValue
 import org.junit.Assert.assertEquals
@@ -110,4 +111,27 @@ class PlayerGestureRulesTest {
             ),
         ),
     )
+
+    @Test
+    fun aSessionThatNamesNoEpisodeStartsAtTheFirstOne() {
+        // Play on a series with no saved position opens 0/0. Both buttons used to come out null
+        // here, so the pair sat dimmed and did nothing.
+        assertNull(previousEpisodeOf(series(), 0, 0))
+        assertEquals(1, nextEpisodeOf(series(), 0, 0)?.first)
+        assertEquals(2, nextEpisodeOf(series(), 0, 0)?.second?.number)
+    }
+
+    @Test
+    fun aSingleSeasonTitleStillOffersItsSecondEpisode() {
+        val oneSeason = series().copy(seasons = listOf(series().seasons.first()))
+        assertEquals(2, nextEpisodeOf(oneSeason, 0, 0)?.second?.number)
+        assertNull(previousEpisodeOf(oneSeason, 0, 0))
+    }
+
+    @Test
+    fun theLastEpisodeOfTheLastSeasonHasNoNext() {
+        val last = series().seasons.last()
+        val lastNumber = last.episodes.last().number
+        assertNull(nextEpisodeOf(series(), last.seasonNumber, lastNumber))
+    }
 }

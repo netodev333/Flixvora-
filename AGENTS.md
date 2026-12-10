@@ -946,3 +946,18 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   its 40 dp face but gets `minimumInteractiveComponentSize()` (48 dp) for the finger.
 - The clock labels have a fixed width (42 dp stage, 58 dp fullscreen): the slider used to jump
   sideways the moment the position gained a digit.
+
+## v1.0.13 - the episode pair actually steps, the spill runs edge to edge
+
+- Why the pair did nothing: Play on a series with no saved position opens a session of 0/0, and
+  `nextEpisodeOf`/`previousEpisodeOf` looked up episode 0, found nothing, and returned null - both
+  buttons came out disabled. 0/0 now means "the first episode": previous is null, next is the
+  second episode (or the next season's first when the season has one).
+- `nextEpisodeOf` is `internal` now, next to `previousEpisodeOf`, and unit-tested for 0/0, a
+  single-season title and the end of the last season.
+- `playNextEpisode` resolves against `playerTitle`/`selectedDetail` first: the item it then plays
+  from carries the seasons and audio tracks a feed row does not.
+- `EpisodeStepButton` puts the clickable on an invisible 48 dp box around the 40 dp face. The
+  earlier `minimumInteractiveComponentSize().size(40.dp)` order left the touch area at 40 dp.
+- The spill lost its horizontal mask (it faded in from both edges, so the last centimetre on each
+  side stayed dark) and sits at alpha 0.64 x lift 1.65 = 1.06 relative, down from 1.26.

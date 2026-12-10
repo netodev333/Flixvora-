@@ -99,7 +99,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -1678,9 +1677,13 @@ private fun PlayerIconButton(
 
 /** The episode before [episodeNumber], crossing back into the previous season when needed. */
 internal fun previousEpisodeOf(title: MediaTitle?, seasonNumber: Int, episodeNumber: Int): Pair<Int, EpisodeItem>? {
-    val seasons = title?.seasons.orEmpty()
+    val seasons = title?.seasons.orEmpty().filter { it.episodes.isNotEmpty() }
     if (seasons.isEmpty()) return null
-    val seasonIndex = seasons.indexOfFirst { it.seasonNumber == seasonNumber }.takeIf { it >= 0 } ?: 0
+    // 0/0 is how a session that did not name an episode arrives (Play on a series that has no
+    // saved position). It is playing the first episode, so there is nothing before it.
+    if (seasonNumber <= 0 || episodeNumber <= 0) return null
+    val seasonIndex = seasons.indexOfFirst { it.seasonNumber == seasonNumber }
+    if (seasonIndex < 0) return null
     val season = seasons[seasonIndex]
     val episodeIndex = season.episodes.indexOfFirst { it.number == episodeNumber }
     if (episodeIndex > 0) {
@@ -1691,21 +1694,34 @@ internal fun previousEpisodeOf(title: MediaTitle?, seasonNumber: Int, episodeNum
     return previousSeason.seasonNumber to last
 }
 
-private fun nextEpisodeOf(title: MediaTitle?, seasonNumber: Int, episodeNumber: Int): Pair<Int, EpisodeItem>? {
-    val seasons = title?.seasons.orEmpty()
+internal fun nextEpisodeOf(title: MediaTitle?, seasonNumber: Int, episodeNumber: Int): Pair<Int, EpisodeItem>? {
+    val seasons = title?.seasons.orEmpty().filter { it.episodes.isNotEmpty() }
     if (seasons.isEmpty()) return null
-    val seasonIndex = seasons.indexOfFirst { it.seasonNumber == seasonNumber }.takeIf { it >= 0 } ?: 0
+    // A 0/0 session is on the first episode. Returning null here is what left both skip buttons
+    // dead on a single-season anime: nothing before the first, and the next one was skipped.
+    if (seasonNumber <= 0 || episodeNumber <= 0) {
+        val first = seasons.first()
+        first.episodes.getOrNull(1)?.let { return first.seasonNumber to it }
+        val second = seasons.getOrNull(1)?.episodes?.firstOrNull() ?: return null
+        return seasons[1].seasonNumber to second
+    }
+    val seasonIndex = seasons.indexOfFirst { it.seasonNumber == seasonNumber }
+    if (seasonIndex < 0) return null
     val season = seasons[seasonIndex]
     val episodeIndex = season.episodes.indexOfFirst { it.number == episodeNumber }
-    if (episodeIndex >= 0) {
-        season.episodes.getOrNull(episodeIndex + 1)?.let { return season.seasonNumber to it }
-    }
+    if (episodeIndex < 0) return null
+    season.episodes.getOrNull(episodeIndex + 1)?.let { return season.seasonNumber to it }
     val nextSeason = seasons.getOrNull(seasonIndex + 1) ?: return null
     val first = nextSeason.episodes.firstOrNull() ?: return null
     return nextSeason.seasonNumber to first
 }
 
-/** One half of the episode pair under the progress line: quiet until the finger lands on it. */
+/**
+ * One half of the episode pair under the progress line.
+ *
+ * The face is small on purpose (the stage is only a few centimetres tall), but the touch target is
+ * a full 48 dp: the clickable sits on an invisible box around the face, not on the face itself.
+ */
 @Composable
 private fun EpisodeStepButton(
     label: String,
@@ -1717,25 +1733,30 @@ private fun EpisodeStepButton(
 ) {
     Box(
         Modifier
-            .minimumInteractiveComponentSize()
-            .size(size)
-            .clip(RoundedCornerShape(FlixDimen.pill))
-            .background(Color.White.copy(alpha = if (enabled) 0.10f else 0.05f))
-            .border(
-                1.dp,
-                Color.White.copy(alpha = if (enabled) 0.22f else 0.08f),
-                RoundedCornerShape(FlixDimen.pill),
-            )
+            .size(48.dp)
             .semantics { contentDescription = label }
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = if (enabled) 0.95f else 0.35f),
-            modifier = Modifier.size(iconSize),
-        )
+        Box(
+            Modifier
+                .size(size)
+                .clip(RoundedCornerShape(FlixDimen.pill))
+                .background(Color.White.copy(alpha = if (enabled) 0.10f else 0.05f))
+                .border(
+                    1.dp,
+                    Color.White.copy(alpha = if (enabled) 0.22f else 0.08f),
+                    RoundedCornerShape(FlixDimen.pill),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = if (enabled) 0.95f else 0.35f),
+                modifier = Modifier.size(iconSize),
+            )
+        }
     }
 }
 

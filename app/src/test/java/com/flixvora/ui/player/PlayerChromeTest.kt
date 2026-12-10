@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -22,6 +23,7 @@ import com.flixvora.data.PlayerSession
 import com.flixvora.data.SeasonItem
 import com.flixvora.ui.components.FlixPlayerOverlay
 import com.flixvora.ui.theme.FlixvoraTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -87,7 +89,11 @@ class PlayerChromeTest {
      * Auto-advance off: the chrome hides itself three seconds after it appears, and a test clock
      * that runs free would have it gone before the first assertion.
      */
-    private fun show(inPip: Boolean = false, title: MediaTitle? = series) {
+    private fun show(
+        inPip: Boolean = false,
+        title: MediaTitle? = series,
+        onPlayEpisode: (Int, EpisodeItem) -> Unit = { _, _ -> },
+    ) {
         // A screen reader pins the chrome on screen by design; pin it off so a tap can hide it.
         val manager = androidx.test.core.app.ApplicationProvider
             .getApplicationContext<android.content.Context>()
@@ -108,6 +114,7 @@ class PlayerChromeTest {
                         onClose = {},
                         onEnterPip = {},
                         onNotify = {},
+                        onPlayEpisode = onPlayEpisode,
                     )
                 }
             }
@@ -125,6 +132,18 @@ class PlayerChromeTest {
 
         compose.onNodeWithContentDescription("Previous episode").assertExists()
         compose.onNodeWithContentDescription("Next episode").assertExists()
+    }
+
+    @Test
+    fun theEpisodePairStepsToTheNeighbouringEpisodes() {
+        val calls = mutableListOf<Pair<Int, Int>>()
+        show(onPlayEpisode = { season, episode -> calls += season to episode.number })
+
+        // The session sits on S1E2 of a three-episode season.
+        compose.onNodeWithContentDescription("Next episode").performClick()
+        compose.onNodeWithContentDescription("Previous episode").performClick()
+
+        assertEquals(listOf(1 to 3, 1 to 1), calls)
     }
 
     @Test

@@ -95,8 +95,8 @@ private const val AMBIENT_EDGE_ALPHA = 0.64f
  * is lifted and saturated before it lands on the page. Fading to nothing at the bottom keeps it a
  * glow instead of a coloured block.
  */
-private const val AMBIENT_SPILL_ALPHA = 0.72f
-private const val AMBIENT_SPILL_LIFT = 1.75f
+private const val AMBIENT_SPILL_ALPHA = 0.64f
+private const val AMBIENT_SPILL_LIFT = 1.65f
 private const val AMBIENT_SPILL_SATURATION = 1.2f
 private const val AMBIENT_EDGE_KNEE = 0.28f
 private const val AMBIENT_EDGE_TAIL = 0.70f
@@ -246,16 +246,9 @@ fun AmbientSpill(
                         ),
                         blendMode = BlendMode.DstIn,
                     )
-                    // The sides still soften into the page, so the light has no hard edges there.
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            0.00f to Color.Transparent,
-                            0.12f to Color.Black,
-                            0.88f to Color.Black,
-                            1.00f to Color.Transparent,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
+                    // No side mask: the light has to run the full width of the page under the
+                    // frame. Fading it in from the edges left the last centimetre on both sides
+                    // dark, which read as the glow stopping halfway.
                 },
         ) {
             Image(

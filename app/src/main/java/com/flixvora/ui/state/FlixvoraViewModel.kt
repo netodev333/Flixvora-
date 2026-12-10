@@ -2628,8 +2628,13 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
      * (search, rails, rank, deep links), so the session itself supplies the identity.
      */
     fun playNextEpisode(session: PlayerSession, season: Int, episode: EpisodeItem) {
+        // The richest copy wins: the player's own title (or the open detail page) carries the
+        // seasons and audio tracks that a bare feed row does not.
         val known = _uiState.value.let { state ->
-            state.liveCatalog.firstOrNull { it.id == session.subjectId }
+            sequenceOf(state.playerTitle, state.selectedDetail)
+                .filterNotNull()
+                .firstOrNull { it.id == session.subjectId && it.seasons.isNotEmpty() }
+                ?: state.liveCatalog.firstOrNull { it.id == session.subjectId }
                 ?: state.searchResults.firstOrNull { it.id == session.subjectId }
                 ?: state.browseItems.firstOrNull { it.id == session.subjectId }
                 ?: state.categoryItems.firstOrNull { it.id == session.subjectId }
