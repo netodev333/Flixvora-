@@ -961,3 +961,15 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   earlier `minimumInteractiveComponentSize().size(40.dp)` order left the touch area at 40 dp.
 - The spill lost its horizontal mask (it faded in from both edges, so the last centimetre on each
   side stayed dark) and sits at alpha 0.64 x lift 1.65 = 1.06 relative, down from 1.26.
+
+## v1.0.14 - the ambient light follows the picture, not the memory of it
+
+- Why the glow arrived late: a frame was sampled every 900 ms (SurfaceView) or 1800 ms (TextureView)
+  and then run through a 600 ms filter, so the band could trail the scene by a second and a half.
+  Sampling is 10 Hz now (the readback is a 96x54 copy either way) and tau is 120 ms, which puts the
+  band roughly a fifth of a second behind the picture.
+- Flash safety moved out of tau and into `MAX_LUMA_RATE_PER_SEC` (1.8/s, a full black-to-white swing
+  in ~560 ms): colour may change as fast as the scene does, brightness may not. `limitLumaSlew` is a
+  top-level function so the cap is unit-tested.
+- The capture interval adapts: if a readback takes more than half the interval, the interval doubles.
+  Accuracy where the device can pay for it, no pile-up where it cannot.

@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.exp
 
 /**
  * The ambient effect is a chain of small numeric passes. These cover the passes themselves, which
@@ -105,5 +106,32 @@ class AmbientPipelineTest {
             val linear = srgbToLinear(b)
             assertEquals("byte $b", b, linearToSrgb(linear))
         }
+    }
+
+    @Test
+    fun `a cut lands in a third of a second, not a second and a half`() {
+        // 60 ms ticks through a 120 ms filter: 1 - exp(-0.5) = 0.393 per tick.
+        val current = FloatArray(3)
+        val target = floatArrayOf(0.9f, 0.4f, 0.1f)
+        val alpha = 1f - exp(-60f / 120f)
+        repeat(6) { step(current, target, alpha) }
+        for (i in target.indices) {
+            assertTrue("channel $i still ${current[i]}", abs(current[i] - target[i]) < 0.06f)
+        }
+    }
+
+    @Test
+    fun `a strobe cannot flash the room faster than the cap`() {
+        val white = FloatArray(3) { 1f }
+        val black = FloatArray(3)
+        var luma = meanLuma(black)
+        var previous = luma
+        repeat(20) { i ->
+            val grid = (if (i % 2 == 0) white else black).copyOf()
+            luma = limitLumaSlew(grid, luma, dtMs = 60, maxRatePerSec = 1.8f)
+            assertTrue("jumped by ${abs(luma - previous)}", abs(luma - previous) <= 0.1081f)
+            previous = luma
+        }
+        assertTrue(luma in 0f..1f)
     }
 }

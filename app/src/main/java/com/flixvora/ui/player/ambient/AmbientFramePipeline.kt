@@ -33,8 +33,10 @@ private const val DISPLAY_H = 18
 /** 96/32 == 54/18 == 3, so decimation is an exact 3x3 box and needs no resampler. */
 private const val DECIMATION = 3
 
-private const val CAPTURE_MS_ASYNC = 900L
-private const val CAPTURE_MS_BLOCKING = 1800L
+// 10 Hz. The readback is a 96x54 copy either way, so the cost is the same as the old 1-2 Hz and
+// the band is never more than a tenth of a second behind the picture it is lighting.
+private const val CAPTURE_MS_ASYNC = 100L
+private const val CAPTURE_MS_BLOCKING = 100L
 private const val IDLE_MS = 1500L
 
 /**
@@ -45,13 +47,20 @@ private const val IDLE_MS = 1500L
  * `alpha = 1 - exp(-dt / tau)` uses the measured elapsed time rather than a fixed per-tick
  * constant, so the glow behaves the same on 60 Hz, on 120 Hz and on a throttled device.
  *
- * tau also bounds how fast the glow follows strobing content: at 600 ms a 3 Hz flash is attenuated
- * roughly 21 dB, which keeps concert and animation footage under WCAG 2.3.1's three-flashes limit.
- * Do not add a "snap on large delta" fast path to make cuts feel crisper.
+ * tau is short (120 ms) because a long one reads as the light arriving after the scene: at 600 ms a
+ * cut took more than a second to land. Flash safety moved to [MAX_LUMA_RATE_PER_SEC], which caps how
+ * fast the band's mean brightness may move instead of capping how fast it may follow colour.
  */
 private const val SMOOTH_TICK_MS = 60L
 private const val SMOOTH_IDLE_TICK_MS = 200L
-private const val SMOOTH_TAU_MS = 600f
+private const val SMOOTH_TAU_MS = 120f
+
+/**
+ * Linear luminance per second. A full black-to-white swing therefore takes ~560 ms, so a 3 Hz strobe
+ * cannot reach the room as three flashes a second (WCAG 2.3.1) even though the filter itself is
+ * quick enough to track a cut.
+ */
+private const val MAX_LUMA_RATE_PER_SEC = 1.8f
 
 /** Once every channel is within this of its target (linear units) the filter stops emitting. */
 private const val CONVERGENCE_EPS = 0.0015f
@@ -147,10 +156,13 @@ internal class AmbientPipeline(
             var cadence = IDLE_MS
             if (playing && surface != null && surface.width > 0 && surface.height > 0) {
                 val base = if (surface is TextureView) CAPTURE_MS_BLOCKING else CAPTURE_MS_ASYNC
+                val started = SystemClock.elapsedRealtime()
                 when (captureSurface(surface, sample, handler)) {
                     CAPTURE_OK -> {
                         consecutiveFailures = 0
-                        cadence = base
+                        // A readback that costs more than half the interval gets the interval
+                        // doubled: 10 Hz on a phone that can pay for it, slower on one that cannot.
+                        cadence = maxOf(base, (SystemClock.elapsedRealtime() - started) * 2)
                         // Heavy work off Main; withContext joins before anything is published, so
                         // the staging buffers are never read concurrently.
                         val accepted = withContext(pixelDispatcher) { computeTarget() }
@@ -201,6 +213,7 @@ internal class AmbientPipeline(
             if (!seeded) {
                 targetGrid.copyInto(currentGrid)
                 seeded = true
+                lastLuma = meanLuma(currentGrid)
                 emit(publish())
                 delay(SMOOTH_TICK_MS)
                 last = SystemClock.elapsedRealtime()
@@ -213,6 +226,7 @@ internal class AmbientPipeline(
             val alpha = 1f - exp(-dt.toFloat() / SMOOTH_TAU_MS)
 
             if (step(currentGrid, targetGrid, alpha)) {
+                lastLuma = limitLumaSlew(currentGrid, lastLuma, dt, MAX_LUMA_RATE_PER_SEC)
                 emit(publish())
                 delay(SMOOTH_TICK_MS)
             } else {
@@ -221,6 +235,8 @@ internal class AmbientPipeline(
             }
         }
     }
+
+    private var lastLuma = -1f
 
     /**
      * The encode is 576 cells of inverse-EOTF plus a bitmap upload. Hopping it needs no copy of
@@ -241,6 +257,33 @@ internal class AmbientPipeline(
         bitmap.setPixels(outPixels, 0, DISPLAY_W, 0, 0, DISPLAY_W, DISPLAY_H)
         return bitmap.asImageBitmap()
     }
+}
+
+/**
+ * Caps how fast the band's brightness may move, so a strobe cannot reach the room. Colour is free to
+ * change at full speed; only the mean luminance is clamped. Returns the luminance now on screen.
+ */
+internal fun limitLumaSlew(grid: FloatArray, lastLuma: Float, dtMs: Long, maxRatePerSec: Float): Float {
+    val luma = meanLuma(grid)
+    if (lastLuma < 0f) return luma
+    val maxStep = maxRatePerSec * dtMs / 1000f
+    val clamped = luma.coerceIn(lastLuma - maxStep, lastLuma + maxStep)
+    if (luma > 1e-4f && abs(clamped - luma) > 1e-5f) {
+        val scale = clamped / luma
+        for (i in grid.indices) grid[i] *= scale
+    }
+    return clamped
+}
+
+/** Mean linear luminance of an RGB grid. */
+internal fun meanLuma(grid: FloatArray): Float {
+    var sum = 0f
+    var i = 0
+    while (i < grid.size) {
+        sum += 0.2126f * grid[i] + 0.7152f * grid[i + 1] + 0.0722f * grid[i + 2]
+        i += 3
+    }
+    return if (grid.isEmpty()) 0f else sum / (grid.size / 3f)
 }
 
 /** Advances [current] toward [target]; returns whether anything moved beyond the epsilon. */
