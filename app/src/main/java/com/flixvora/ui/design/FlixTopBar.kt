@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,9 @@ fun FlixScreenBar(
     Row(
         Modifier
             .fillMaxWidth()
+            // The window runs under the status bar, so the bar itself carries the inset: it sits
+            // below the clock at rest and the list scrolls behind it.
+            .statusBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp)
             .then(
                 if (LocalLiquidGlassEnabled.current) {

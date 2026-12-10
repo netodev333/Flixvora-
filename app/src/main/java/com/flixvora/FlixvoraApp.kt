@@ -164,6 +164,10 @@ fun FlixvoraApp(
 
         Scaffold(
             containerColor = accent.canvas,
+            // The screens clear the bars themselves. The window is edge to edge, so posters, the
+            // feed and every list run under the status bar and under the navigation bar instead of
+            // stopping at a black strip; the bars stay visible over them.
+            contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
             snackbarHost = {
                 SnackbarHost(hostState = snackbarHostState) { data ->
                     Snackbar(
@@ -172,6 +176,7 @@ fun FlixvoraApp(
                         contentColor = Color.White,
                         actionColor = accent.primary,
                         modifier = Modifier
+                            .navigationBarsPadding()
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                             .then(
                                 if (uiState.barGradient) {
@@ -262,10 +267,8 @@ fun FlixvoraApp(
                     .fillMaxSize()
                     .background(accent.canvas)
                     .padding(
-                        top = innerPadding.calculateTopPadding(),
                         start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
                         end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
-                        bottom = if (barsFloat) 0.dp else innerPadding.calculateBottomPadding(),
                     )
                     .bouncyEnter(screenKey)
             ) {

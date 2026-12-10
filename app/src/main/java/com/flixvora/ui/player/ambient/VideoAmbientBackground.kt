@@ -84,9 +84,11 @@ fun rememberAmbientFrame(
     return state
 }
 
-private const val AMBIENT_EDGE_ALPHA = 0.72f
-private const val AMBIENT_EDGE_KNEE = 0.34f
-private const val AMBIENT_EDGE_TAIL = 0.74f
+// A touch more light through the band, spread over a longer ramp: stronger in the middle of the
+// band and softer where it meets the picture, which is what made the old edge read as a line.
+private const val AMBIENT_EDGE_ALPHA = 0.64f
+private const val AMBIENT_EDGE_KNEE = 0.28f
+private const val AMBIENT_EDGE_TAIL = 0.70f
 
 /**
  * The glow itself: the sampled frame cropped to the whole stage, with a scrim that fades the
@@ -152,8 +154,8 @@ private fun AmbientEdgeMask(videoAspect: Float?, modifier: Modifier = Modifier) 
             // Four stops instead of three: the light has to fall away from the picture edge, not
             // end in a visible line where the band meets the frame.
             val edge = scrim.copy(alpha = AMBIENT_EDGE_ALPHA)
-            val knee = scrim.copy(alpha = AMBIENT_EDGE_ALPHA * 0.62f)
-            val tail = scrim.copy(alpha = AMBIENT_EDGE_ALPHA * 0.18f)
+            val knee = scrim.copy(alpha = AMBIENT_EDGE_ALPHA * 0.45f)
+            val tail = scrim.copy(alpha = AMBIENT_EDGE_ALPHA * 0.10f)
             val outIn = arrayOf(0f to edge, AMBIENT_EDGE_KNEE to knee, AMBIENT_EDGE_TAIL to tail, 1f to Color.Transparent)
             val inOut = arrayOf(
                 0f to Color.Transparent,
@@ -209,7 +211,7 @@ fun AmbientSpill(
             modifier = Modifier
                 .matchParentSize()
                 .graphicsLayer {
-                    alpha = 0.55f * reveal
+                    alpha = 0.62f * reveal
                     compositingStrategy = CompositingStrategy.Offscreen
                 }
                 .drawWithContent {
@@ -217,7 +219,7 @@ fun AmbientSpill(
                     // Fade down and out at the sides, so the light has no edge of its own.
                     drawRect(
                         brush = Brush.verticalGradient(
-                            listOf(Color.Black, Color.Black.copy(alpha = 0.55f), Color.Transparent),
+                            listOf(Color.Black, Color.Black.copy(alpha = 0.62f), Color.Transparent),
                         ),
                         blendMode = BlendMode.DstIn,
                     )

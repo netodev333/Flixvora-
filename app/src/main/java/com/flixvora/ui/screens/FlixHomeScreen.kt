@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -191,6 +195,11 @@ fun FlixHomeScreen(
 
     val haze = LocalFlixHaze.current
     val bottomSpace = LocalBottomBarSpace.current
+    // The feed starts at the top of the window, so the bar height and the status bar are both
+    // padding the list has to clear before its first row.
+    val topSpace = HomeTopBarSpace + WindowInsets.statusBars
+        .asPaddingValues()
+        .calculateTopPadding()
 
     Box(Modifier.fillMaxSize().background(FlixColor.bg)) {
         Column(
@@ -200,7 +209,7 @@ fun FlixHomeScreen(
                 .then(if (haze != null) Modifier.flixBlurSource(haze) else Modifier),
         ) {
         // Cached rails keep rendering offline, so without a marker the feed looks live.
-        if (!uiState.networkOnline) FlixOfflineBanner(Modifier.padding(top = HomeTopBarSpace))
+        if (!uiState.networkOnline) FlixOfflineBanner(Modifier.padding(top = topSpace))
 
         when {
             uiState.isLoading && catalog.isEmpty() -> {
@@ -241,7 +250,7 @@ fun FlixHomeScreen(
             // instead of a single horizontal row of the first page.
             uiState.searchQuery.isBlank() && uiState.selectedCategory != "Trending" -> {
                 CategoryGrid(
-                    topPadding = HomeTopBarSpace,
+                    topPadding = topSpace,
                     bottomPadding = bottomSpace,
                     category = uiState.selectedCategory,
                     items = uiState.safeCategoryItems,
@@ -265,7 +274,7 @@ fun FlixHomeScreen(
                 LazyColumn(
                     state = feedState,
                     contentPadding = PaddingValues(
-                        top = HomeTopBarSpace,
+                        top = topSpace,
                         bottom = bottomSpace + 96.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -598,6 +607,7 @@ private fun FlixTopBar(
     Row(
         Modifier
             .fillMaxWidth()
+            .statusBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -832,3 +832,23 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   and turns off the status/navigation bar contrast scrims; `applySystemBars` pins
   `systemBarsBehavior = BEHAVIOR_DEFAULT` so a swipe can never leave the status bar hidden. Bars
   stay visible over the player; content is padded by the Scaffold's window insets.
+
+## v1.0.5 - the window runs edge to edge, and the bars are the only thing on top
+
+- Window inset policy: the root `Scaffold` consumes **horizontal** system bars only
+  (`contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)`), and the
+  content box applies no top or bottom padding. Every screen therefore starts at y=0 and ends at
+  the bottom edge, so posters and lists scroll behind the status bar and behind the navigation
+  bar, with both bars still visible over them.
+- Because of that, **the screens own the top inset** and nobody else may add it. `FlixScreenBar`,
+  `FlixTopBar`, the Detail header, the Browse/Notifications/Watchlist headers and the first item of
+  the Downloads and Me tabs each call `statusBarsPadding()`; `FlixIntroScreen` uses
+  `windowInsetsPadding(WindowInsets.systemBars)`. Adding the inset at the root again re-creates the
+  double gap v1.0.4 shipped with (root padding + screen padding).
+- Home computes `topSpace = HomeTopBarSpace + status bar` for its list padding, so the feed clears
+  the floating bar and the clock at rest and slides under both while scrolling.
+- Bottom: the app's own bar (`ShufflerNavBar`) carries `navigationBarsPadding`; screen lists keep
+  `96.dp` bottom padding, which clears a three-button navigation bar.
+- Glow: `AMBIENT_GAIN` 0.27 → 0.34, `AMBIENT_EDGE_ALPHA` 0.72 → 0.64, knee 0.34 → 0.28, tail
+  0.74 → 0.70, knee/tail ratios 0.62/0.18 → 0.45/0.10, spill alpha 0.55 → 0.62. Stronger colour,
+  longer and softer ramp into the picture.

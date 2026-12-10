@@ -59,7 +59,7 @@ private const val CONVERGENCE_EPS = 0.0015f
 private const val BLUR_RADIUS_PX = 2
 private const val BLUR_PASSES = 3
 
-private const val AMBIENT_GAIN = 0.27f
+private const val AMBIENT_GAIN = 0.34f
 
 /**
  * Below this mean per-channel delta (0..255, sRGB) the frame is treated as unchanged and the
