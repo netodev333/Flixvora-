@@ -1477,7 +1477,7 @@ fun FlixPlayerOverlay(
 }
 
 /** How far the stage's light reaches below the mini player. */
-private val STAGE_SPILL_HEIGHT = 240.dp
+private val STAGE_SPILL_HEIGHT = 150.dp
 
 @Composable
 private fun PlayerIconButton(

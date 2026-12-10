@@ -211,15 +211,22 @@ fun AmbientSpill(
             modifier = Modifier
                 .matchParentSize()
                 .graphicsLayer {
-                    alpha = 0.62f * reveal
+                    alpha = 0.40f * reveal
                     compositingStrategy = CompositingStrategy.Offscreen
                 }
                 .drawWithContent {
                     drawContent()
-                    // Fade down and out at the sides, so the light has no edge of its own.
+                    // Ramp in before fading out. Starting at full strength gave the spill a hard
+                    // top edge that cut the page's Play row in half: white above, tinted below.
                     drawRect(
                         brush = Brush.verticalGradient(
-                            listOf(Color.Black, Color.Black.copy(alpha = 0.62f), Color.Transparent),
+                            listOf(
+                                Color.Transparent,
+                                Color.Black,
+                                Color.Black.copy(alpha = 0.45f),
+                                Color.Transparent,
+                            ),
+                            startY = 0f,
                         ),
                         blendMode = BlendMode.DstIn,
                     )

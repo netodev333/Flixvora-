@@ -852,3 +852,11 @@ be pasted from `/workspace/tools/rea-mcp.json`.
 - Glow: `AMBIENT_GAIN` 0.27 → 0.34, `AMBIENT_EDGE_ALPHA` 0.72 → 0.64, knee 0.34 → 0.28, tail
   0.74 → 0.70, knee/tail ratios 0.62/0.18 → 0.45/0.10, spill alpha 0.55 → 0.62. Stronger colour,
   longer and softer ramp into the picture.
+
+## v1.0.6 - the stage light stops cutting the page in half
+
+- `AmbientSpill` used a mask that was fully opaque at its first stop, so the glow began at full
+  strength on a hard line. In the stage that line landed on the detail page's Play row and painted
+  the button's lower half olive while the top stayed white. The mask now ramps in over its first
+  fifth (Transparent -> Black -> Black 0.45 -> Transparent), alpha is 0.40 and the spill is 150.dp
+  tall, so the light has no edge of its own.
