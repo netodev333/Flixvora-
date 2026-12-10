@@ -155,6 +155,8 @@ fun FlixvoraApp(
         // The catalogue tabs let their feed run under the bars; every other screen keeps the bars
         // solid and reserves their space, because nothing scrolls behind them there.
         val haze = rememberFlixHazeState()
+        // Measured height of the stage frame; the page under it starts exactly below it.
+        var stageHeight by remember { mutableStateOf(0.dp) }
         val barsFloat = uiState.overlay == AppOverlay.NONE &&
             uiState.selectedDetail == null &&
             uiState.browseTabId == null &&
@@ -395,6 +397,8 @@ fun FlixvoraApp(
                             val detail = uiState.selectedDetail!!
                             FlixDetailScreen(
                                 title = detail,
+                                minimalPlayer = uiState.playerMode == PlayerMode.STAGE && stageHeight > 0.dp,
+                                topSpace = if (uiState.playerMode == PlayerMode.STAGE) stageHeight else 0.dp,
                                 inWatchlist = uiState.watchlist.contains(detail.id),
                                 comments = uiState.commentsByTitle[detail.id].orEmpty(),
                                 staff = uiState.staffByTitle[detail.id].orEmpty(),
@@ -578,6 +582,7 @@ fun FlixvoraApp(
                     ?: 0,
                 ambientGradient = uiState.playerGradient,
                 mode = uiState.playerMode,
+                onStageHeightChange = { stageHeight = it },
                 onModeChange = { viewModel.setPlayerMode(it) },
                 onAmbientChange = { viewModel.setPlayerGradient(it) },
                 onSubtitleSizeChange = { viewModel.setSubtitleSize(it) },

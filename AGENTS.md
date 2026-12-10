@@ -871,3 +871,18 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   and the resume notice carry `statusBarsPadding()` themselves, in both modes.
 - The only ambient left in the stage is `AmbientSpill`, which starts at the frame's bottom edge and
   fades down over 150.dp - the light sits under the picture, nowhere else.
+
+## v1.0.8 - minimal stage: black behind the clock, page starts under the frame
+
+- The stage frame pads itself by the status bar inset (`statusBarTop`), so its own black
+  background paints the strip behind the clock and the picture starts below it. The chrome row
+  only adds `statusBarsPadding()` in fullscreen, because the stage already sits below the bar.
+- `FlixPlayerOverlay(onStageHeightChange)` reports the measured frame height (content + inset).
+  `FlixvoraApp` keeps it in `stageHeight` and passes it to `FlixDetailScreen(topSpace = ...)`.
+- `FlixDetailScreen(minimalPlayer = true)` while the stage is up: a `topSpace` spacer starts the
+  list exactly at the frame's bottom edge, and the page drops what the frame duplicates - the
+  header item (backdrop, poster, title, info chips - the part that used to show up cut in half),
+  the Play pill, the Add to My list / Sources row and the SOURCE chips. My list / Download / Party,
+  the tabs and the episodes stay.
+- Tests: `DetailMinimalPlayerTest` pins the split both ways; `ScreenGalleryTest.detailMinimalPlayer`
+  shoots `build/screens/02b-detail-minimal-player.png`.

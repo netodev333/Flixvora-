@@ -53,8 +53,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -112,6 +114,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import coil.compose.AsyncImage
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,11 +122,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.stringResource
@@ -193,6 +198,8 @@ fun FlixPlayerOverlay(
     ambientGradient: Boolean = true,
     /** Stage (portrait frame under the status bar) or the immersive landscape surface. */
     mode: PlayerMode = PlayerMode.STAGE,
+    /** Measured height of the stage frame, so the page under it can start exactly below it. */
+    onStageHeightChange: (Dp) -> Unit = {},
     onModeChange: (PlayerMode) -> Unit = {},
     onAmbientChange: (Boolean) -> Unit = {},
     onSubtitleSizeChange: (Int) -> Unit = {},
@@ -649,22 +656,36 @@ fun FlixPlayerOverlay(
         durationMs > 0 &&
         remainingMs in 1..NEXT_EPISODE_WINDOW_MS
 
+    val density = LocalDensity.current
+    val statusBarTop = if (fullscreen) {
+        0.dp
+    } else {
+        with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+    }
+
     Box(
         Modifier
+            .then(if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+            .background(Color.Black)
             .then(
                 if (fullscreen) {
-                    Modifier.fillMaxSize()
-                } else {
-                    // The stage keeps the stream's own shape so the page stays readable underneath.
                     Modifier
-                        .fillMaxWidth()
+                } else {
+                    // The strip behind the clock stays black and the picture starts under it, so
+                    // nothing of the page shows through above the frame.
+                    Modifier
+                        .padding(top = statusBarTop)
                         .aspectRatio(
                             if (videoWidth > 0 && videoHeight > 0) videoWidth.toFloat() / videoHeight
                             else 16f / 9f
                         )
+                        .onSizeChanged { size ->
+                            onStageHeightChange(
+                                with(density) { (size.height + statusBarTop.toPx()).toDp() }
+                            )
+                        }
                 }
             )
-            .background(Color.Black)
             .semantics {
                 if (!showControls) {
                     contentDescription = "Playing ${session.title}. Double tap to show controls"
@@ -998,9 +1019,7 @@ fun FlixPlayerOverlay(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        // The stage runs to the top of the window so the picture fills the status
-                        // bar strip; the controls are the part that must stay clear of the clock.
-                        .statusBarsPadding()
+                        .then(if (fullscreen) Modifier.statusBarsPadding() else Modifier)
                         .padding(
                             horizontal = if (fullscreen) FlixDimen.s2 else FlixDimen.s1,
                             vertical = if (fullscreen) 0.dp else 2.dp,
@@ -1340,9 +1359,7 @@ fun FlixPlayerOverlay(
         Surface(
             color = FlixColor.card.copy(alpha = 0.92f),
             shape = RoundedCornerShape(FlixDimen.s2),
-            modifier = Modifier
-                .then(if (fullscreen) Modifier else Modifier.statusBarsPadding())
-                .padding(
+            modifier = Modifier.padding(
                 top = if (fullscreen) FlixDimen.s6 else FlixDimen.s2,
                 start = FlixDimen.s4,
                 end = FlixDimen.s4,

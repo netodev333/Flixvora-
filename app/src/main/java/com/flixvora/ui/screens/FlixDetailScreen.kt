@@ -65,6 +65,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.flixvora.data.CommentItem
@@ -106,6 +107,14 @@ import com.flixvora.core.sfx.Sfx
 @Composable
 fun FlixDetailScreen(
     title: MediaTitle,
+    /**
+     * True while the stage frame is playing above this page. The frame is the picture, so the page
+     * drops the parts it duplicates (header art, Play, Add to My list, Sources, source chips) and
+     * starts exactly under the frame instead of being cut by it.
+     */
+    minimalPlayer: Boolean = false,
+    /** Height of the stage frame, reserved at the top of the list when [minimalPlayer]. */
+    topSpace: Dp = 0.dp,
     inWatchlist: Boolean,
     comments: List<CommentItem>,
     staff: List<com.flixvora.data.model.CastMember> = emptyList(),
@@ -179,7 +188,13 @@ fun FlixDetailScreen(
         modifier = Modifier.fillMaxSize().background(FlixColor.bg),
         contentPadding = PaddingValues(bottom = 96.dp),
     ) {
-        item("header") {
+        if (minimalPlayer && topSpace > 0.dp) {
+            item("stage-space") {
+                Spacer(Modifier.fillMaxWidth().height(topSpace))
+            }
+        }
+
+        if (!minimalPlayer) item("header") {
             Box(Modifier.fillMaxWidth().height(248.dp)) {
                 AsyncImage(
                     model = title.backdropUrl.ifBlank { title.posterUrl },
@@ -285,20 +300,7 @@ fun FlixDetailScreen(
         }
 
         item("actions") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AccentPill(
-                    text = if (resumePercent != null && resumePercent > 0) "Resume $resumePercent%" else "Play",
-                    modifier = Modifier.weight(1f),
-                    sound = Sfx.PLAY_START,
-                    haptic = FlixHaptic.MEDIUM,
-                    onClick = onPlay,
-                )
-                Spacer(Modifier.width(FlixDimen.s2))
+            val actionIcons: @Composable () -> Unit = {
                 FlixActionIcon(
                     icon = if (inWatchlist) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
                     label = "My list",
@@ -323,9 +325,28 @@ fun FlixDetailScreen(
                     onClick = onOpenWatchParty,
                 )
             }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s3),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (minimalPlayer) Arrangement.SpaceEvenly else Arrangement.Start,
+            ) {
+                if (!minimalPlayer) {
+                    AccentPill(
+                        text = if (resumePercent != null && resumePercent > 0) "Resume $resumePercent%" else "Play",
+                        modifier = Modifier.weight(1f),
+                        sound = Sfx.PLAY_START,
+                        haptic = FlixHaptic.MEDIUM,
+                        onClick = onPlay,
+                    )
+                    Spacer(Modifier.width(FlixDimen.s2))
+                }
+                actionIcons()
+            }
         }
 
-        item("tastes") {
+        if (!minimalPlayer) item("tastes") {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -357,7 +378,7 @@ fun FlixDetailScreen(
             )
         }
 
-        if (detailTab == 0) item("sources") {
+        if (detailTab == 0 && !minimalPlayer) item("sources") {
             Column(Modifier.fillMaxWidth().padding(horizontal = FlixDimen.screenPadding)) {
                 Text(
                     "SOURCE",

@@ -214,6 +214,29 @@ class ScreenGalleryTest {
     )
   }
 
+  /** The stage frame is up, so the page drops its header art and its own Play/Sources actions. */
+  @Test
+  fun detailMinimalPlayer() = capture("02b-detail-minimal-player") {
+    FlixDetailScreen(
+      title = sampleCatalog().first(),
+      minimalPlayer = true,
+      topSpace = 200.dp,
+      inWatchlist = true,
+      comments = emptyList(),
+      shareUrl = "",
+      onBack = {},
+      onPlay = {},
+      onPlayEpisode = { _, _ -> },
+      onDownloadQuality = { _, _ -> },
+      onDownloadEpisode = { _, _ -> },
+      onToggleWatchlist = {},
+      onOpenWatchParty = {},
+      onOpenSources = {},
+      onPostComment = { _, _ -> },
+      onNotify = {},
+    )
+  }
+
   @Test
   fun watchlist() = capture("03-watchlist") {
     FlixWatchlistScreen(
