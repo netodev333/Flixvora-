@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 
@@ -37,6 +38,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -85,6 +87,8 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -106,6 +110,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -162,12 +167,35 @@ import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private const val CONTROLS_TIMEOUT_MS = 3000L
 private const val SEEK_STEP_MS = 10_000L
 private const val NEXT_EPISODE_WINDOW_MS = 30_000L
 private const val RESUME_THRESHOLD_MS = 60_000L
 private const val BOOST_SPEED = 2f
+
+/** A full-height swipe covers 1.4x the range, so a comfortable thumb travel reaches both ends. */
+private const val SWIPE_RANGE_MULTIPLIER = 1.4f
+private const val HINT_VISIBLE_MS = 850L
+
+/** What a double tap on the picture means, decided by which third it landed in. */
+internal enum class PlayerDoubleTap { BACK, FORWARD, TOGGLE }
+
+internal fun doubleTapAction(x: Float, width: Int): PlayerDoubleTap {
+    val third = width / 3f
+    return when {
+        x < third -> PlayerDoubleTap.BACK
+        x > width - third -> PlayerDoubleTap.FORWARD
+        else -> PlayerDoubleTap.TOGGLE
+    }
+}
+
+/** A vertical swipe of [travelledPx] up from [start] over a picture [heightPx] tall. */
+internal fun swipeValue(start: Float, travelledPx: Float, heightPx: Int): Float {
+    if (heightPx <= 0) return start.coerceIn(0f, 1f)
+    return (start + travelledPx / heightPx * SWIPE_RANGE_MULTIPLIER).coerceIn(0f, 1f)
+}
 private const val BOOST_WINDOW_MS = 5000L
 private data class TrackOption(
     val id: String,
@@ -359,6 +387,9 @@ fun FlixPlayerOverlay(
         player.prepare()
     }
 
+    val previousEpisode = remember(title, session.season, session.episode) {
+        previousEpisodeOf(title, session.season, session.episode)
+    }
     val nextEpisode = remember(title, session.season, session.episode) {
         nextEpisodeOf(title, session.season, session.episode)
     }
@@ -650,6 +681,20 @@ fun FlixPlayerOverlay(
         isPlayingProvider = { player.isPlaying },
     )
 
+    val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
+    // Read once: a swipe runs at pointer rate and every getStreamMaxVolume is a binder round trip.
+    val maxVolume = remember(audio) {
+        audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 1
+    }
+    val playerActivity = remember(context) { context.findPlayerActivity() }
+    // Read and written only by the hint pill, so a drag does not recompose the whole overlay.
+    val hint = remember { mutableStateOf<PlayerGestureHint?>(null) }
+    val brightness = remember(playerActivity) {
+        mutableFloatStateOf(
+            playerActivity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
+        )
+    }
+
     val showControls = PlayerControls.visible(controlsVisible, isPlaying, accessibilityOn)
     val remainingMs = (durationMs - positionMs).coerceAtLeast(0)
     val showNextCard = nextEpisode != null &&
@@ -918,6 +963,48 @@ fun FlixPlayerOverlay(
         Box(
             Modifier
                 .fillMaxSize()
+                // Vertical drag: right half is the volume, left half the brightness. Registered
+                // before the taps so a drag consumes its pointer and never lands as a tap.
+                .pointerInput(locked) {
+                    if (locked) return@pointerInput
+                    var start = 0f
+                    var travelled = 0f
+                    var kind = PlayerGestureHint.VOLUME
+                    detectVerticalDragGestures(
+                        onDragStart = { offset ->
+                            kind = if (offset.x < size.width / 2) {
+                                PlayerGestureHint.BRIGHTNESS
+                            } else {
+                                PlayerGestureHint.VOLUME
+                            }
+                            start = if (kind == PlayerGestureHint.VOLUME) {
+                                currentVolume(audio, maxVolume)
+                            } else {
+                                brightness.floatValue
+                            }
+                            travelled = 0f
+                            hint.value = PlayerGestureHint(kind, start)
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            travelled -= dragAmount
+                            val value = swipeValue(start, travelled, size.height)
+                            if (kind == PlayerGestureHint.VOLUME) {
+                                setVolume(audio, maxVolume, value)
+                            } else {
+                                brightness.floatValue = value
+                                playerActivity?.window?.let { window ->
+                                    val params = window.attributes
+                                    params.screenBrightness = value.coerceAtLeast(0.02f)
+                                    window.attributes = params
+                                }
+                            }
+                            hint.value = PlayerGestureHint(kind, value)
+                        },
+                        onDragEnd = { },
+                        onDragCancel = { },
+                    )
+                }
                 .pointerInput(locked) {
                     detectTapGestures(
                         onTap = {
@@ -928,9 +1015,23 @@ fun FlixPlayerOverlay(
                         },
                         onDoubleTap = { offset ->
                             if (locked) return@detectTapGestures
-                            val seekBy = if (offset.x < size.width / 2) -SEEK_STEP_MS else SEEK_STEP_MS
-                            player.seekTo((player.currentPosition + seekBy).coerceAtLeast(0))
-                            controlsVisible = true
+                            // Left third steps back, right third steps on, the middle is the
+                            // pause/play the whole screen used to only reach through a button.
+                            when (doubleTapAction(offset.x, size.width)) {
+                                PlayerDoubleTap.BACK -> {
+                                    player.seekTo((player.currentPosition - SEEK_STEP_MS).coerceAtLeast(0))
+                                    controlsVisible = true
+                                }
+                                PlayerDoubleTap.FORWARD -> {
+                                    player.seekTo(player.currentPosition + SEEK_STEP_MS)
+                                    controlsVisible = true
+                                }
+                                PlayerDoubleTap.TOGGLE -> {
+                                    feedback.play(if (player.isPlaying) Sfx.PAUSE else Sfx.PLAY_START)
+                                    feedback.haptic(FlixHaptic.LIGHT)
+                                    if (player.isPlaying) player.pause() else player.play()
+                                }
+                            }
                             interactionTick++
                         },
                         onLongPress = {
@@ -943,6 +1044,8 @@ fun FlixPlayerOverlay(
                     )
                 },
         )
+
+        GestureHintPill(hint)
 
         if (spinnerVisible && error == null) {
             CircularProgressIndicator(
@@ -1130,6 +1233,20 @@ fun FlixPlayerOverlay(
                         horizontalArrangement = Arrangement.spacedBy(if (fullscreen) FlixDimen.s6 else FlixDimen.s4),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        previousEpisode?.let { (season, episode) ->
+                            CircleControl(
+                                size = if (fullscreen) 52.dp else 44.dp,
+                                label = "Previous episode",
+                                onClick = { onPlayEpisode(season, episode) },
+                            ) {
+                                Icon(
+                                    Icons.Filled.SkipPrevious,
+                                    contentDescription = null,
+                                    tint = FlixColor.textPrimary,
+                                    modifier = Modifier.size(if (fullscreen) 26.dp else 22.dp),
+                                )
+                            }
+                        }
                         if (fullscreen) {
                             CircleControl(size = 52.dp, label = "Rewind 10 seconds", onClick = {
                                 player.seekTo((player.currentPosition - SEEK_STEP_MS).coerceAtLeast(0))
@@ -1155,6 +1272,20 @@ fun FlixPlayerOverlay(
                                 tint = accent.onPrimary,
                                 modifier = Modifier.size(if (fullscreen) 30.dp else 22.dp),
                             )
+                        }
+                        nextEpisode?.let { (season, episode) ->
+                            CircleControl(
+                                size = if (fullscreen) 52.dp else 44.dp,
+                                label = "Next episode",
+                                onClick = { onPlayEpisode(season, episode) },
+                            ) {
+                                Icon(
+                                    Icons.Filled.SkipNext,
+                                    contentDescription = null,
+                                    tint = FlixColor.textPrimary,
+                                    modifier = Modifier.size(if (fullscreen) 26.dp else 22.dp),
+                                )
+                            }
                         }
                         if (fullscreen) {
                             CircleControl(size = 52.dp, label = "Forward 10 seconds", onClick = {
@@ -1499,7 +1630,7 @@ fun FlixPlayerOverlay(
 }
 
 /** How far the stage's light reaches below the mini player. */
-private val STAGE_SPILL_HEIGHT = 150.dp
+private val STAGE_SPILL_HEIGHT = 120.dp
 
 @Composable
 private fun PlayerIconButton(
@@ -1516,6 +1647,21 @@ private fun PlayerIconButton(
             modifier = Modifier.size(if (size >= 40.dp) 20.dp else 18.dp),
         )
     }
+}
+
+/** The episode before [episodeNumber], crossing back into the previous season when needed. */
+internal fun previousEpisodeOf(title: MediaTitle?, seasonNumber: Int, episodeNumber: Int): Pair<Int, EpisodeItem>? {
+    val seasons = title?.seasons.orEmpty()
+    if (seasons.isEmpty()) return null
+    val seasonIndex = seasons.indexOfFirst { it.seasonNumber == seasonNumber }.takeIf { it >= 0 } ?: 0
+    val season = seasons[seasonIndex]
+    val episodeIndex = season.episodes.indexOfFirst { it.number == episodeNumber }
+    if (episodeIndex > 0) {
+        season.episodes.getOrNull(episodeIndex - 1)?.let { return season.seasonNumber to it }
+    }
+    val previousSeason = seasons.getOrNull(seasonIndex - 1) ?: return null
+    val last = previousSeason.episodes.lastOrNull() ?: return null
+    return previousSeason.seasonNumber to last
 }
 
 private fun nextEpisodeOf(title: MediaTitle?, seasonNumber: Int, episodeNumber: Int): Pair<Int, EpisodeItem>? {
@@ -1551,6 +1697,87 @@ private fun CircleControl(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
+}
+
+/** What the last vertical swipe changed, shown for [HINT_VISIBLE_MS]. */
+private data class PlayerGestureHint(val kind: Int, val value: Float) {
+    companion object {
+        const val VOLUME = 0
+        const val BRIGHTNESS = 1
+    }
+}
+
+@Composable
+private fun GestureHintPill(state: MutableState<PlayerGestureHint?>) {
+    val hint = state.value
+    LaunchedEffect(hint) {
+        if (hint != null) {
+            delay(HINT_VISIBLE_MS)
+            if (state.value == hint) state.value = null
+        }
+    }
+    if (hint == null) return
+    val accent = LocalAccentTheme.current
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(FlixDimen.pill))
+                .background(Color.Black.copy(alpha = 0.74f))
+                .padding(horizontal = FlixDimen.s4, vertical = FlixDimen.s2),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = when {
+                    hint.kind == PlayerGestureHint.BRIGHTNESS -> Icons.Filled.Brightness6
+                    hint.value <= 0f -> Icons.Filled.VolumeOff
+                    else -> Icons.Filled.VolumeUp
+                },
+                contentDescription = if (hint.kind == PlayerGestureHint.BRIGHTNESS) "Brightness" else "Volume",
+                tint = FlixColor.textPrimary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(FlixDimen.s2))
+            Box(
+                Modifier
+                    .width(88.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(FlixDimen.pill))
+                    .background(Color.White.copy(alpha = 0.24f)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(hint.value)
+                        .background(accent.primary),
+                )
+            }
+            Spacer(Modifier.width(FlixDimen.s2))
+            Text(
+                text = "${(hint.value * 100).roundToInt()}%",
+                color = FlixColor.textPrimary,
+                fontSize = FlixType.caption,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+private fun currentVolume(audio: AudioManager?, max: Int): Float {
+    val manager = audio ?: return 0f
+    return manager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max.coerceAtLeast(1)
+}
+
+private fun setVolume(audio: AudioManager?, max: Int, value: Float) {
+    val manager = audio ?: return
+    val top = max.coerceAtLeast(1)
+    // Some OEM builds refuse a stream volume change in silent/DND states; the swipe must not crash.
+    runCatching {
+        manager.setStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            (value * top).roundToInt().coerceIn(0, top),
+            0,
+        )
+    }
 }
 
 private fun formatTime(ms: Long): String {

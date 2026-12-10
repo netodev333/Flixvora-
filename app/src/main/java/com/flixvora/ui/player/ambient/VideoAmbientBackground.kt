@@ -207,11 +207,15 @@ fun AmbientSpill(
             bitmap = frame,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            filterQuality = FilterQuality.Low,
+            // Medium (mipmapped) instead of Low: the sample is 32x18, and the softer upscale is
+            // what turns it into light instead of a visible grid of blocks.
+            filterQuality = FilterQuality.Medium,
             modifier = Modifier
                 .matchParentSize()
                 .graphicsLayer {
-                    alpha = 0.40f * reveal
+                    // The same strength the bands use in fullscreen, so the light under the frame
+                    // reads as the film's own colour rather than a faint wash.
+                    alpha = AMBIENT_EDGE_ALPHA * reveal
                     compositingStrategy = CompositingStrategy.Offscreen
                 }
                 .drawWithContent {

@@ -19,9 +19,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import com.flixvora.data.EpisodeItem
 import com.flixvora.data.MediaCategory
 import com.flixvora.data.MediaTitle
 import com.flixvora.data.PlayerSession
+import com.flixvora.data.SeasonItem
 import com.flixvora.ui.components.FlixPlayerOverlay
 import com.flixvora.ui.theme.FlixvoraTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -72,7 +74,22 @@ class PlayerSurfaceGalleryTest {
         backdropUrl = "",
     )
 
-    private fun render(mode: PlayerMode, name: String) {
+    private fun seriesTitle() = title.copy(
+        category = MediaCategory.ANIME,
+        seasons = listOf(
+            SeasonItem(
+                seasonNumber = 1,
+                label = "Season 1",
+                episodes = listOf(
+                    EpisodeItem(1, "One", "26m", "", 0),
+                    EpisodeItem(2, "Two", "26m", "", 0),
+                    EpisodeItem(3, "Three", "26m", "", 0),
+                ),
+            ),
+        ),
+    )
+
+    private fun render(mode: PlayerMode, name: String, series: MediaTitle? = null) {
         compose.setContent {
             FlixvoraTheme {
                 Box(
@@ -84,7 +101,7 @@ class PlayerSurfaceGalleryTest {
                 ) {
                     FlixPlayerOverlay(
                         session = session,
-                        title = title,
+                        title = series ?: title,
                         mode = mode,
                         onClose = {},
                         onEnterPip = {},
@@ -99,6 +116,10 @@ class PlayerSurfaceGalleryTest {
 
     @Test
     fun stage() = render(PlayerMode.STAGE, "player-stage")
+
+    /** A series in the stage: the episode skip buttons flank the play button. */
+    @Test
+    fun stageSeries() = render(PlayerMode.STAGE, "player-stage-series", seriesTitle())
 
     /** A 2.39:1 picture inside the stage: the light lands on the page under the frame. */
     @Test

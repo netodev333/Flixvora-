@@ -886,3 +886,19 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   the tabs and the episodes stay.
 - Tests: `DetailMinimalPlayerTest` pins the split both ways; `ScreenGalleryTest.detailMinimalPlayer`
   shoots `build/screens/02b-detail-minimal-player.png`.
+
+## v1.0.9 - player gestures, episode skip in the stage, a real glow under the frame
+
+- Gestures, both modes (`FlixPlayerOverlay`): double tap on the left third seeks -10s, right third
+  +10s, middle third pauses/plays; vertical swipe on the right half is the volume, left half the
+  brightness, with a centre pill that names the level and hides itself after 850 ms.
+  The rules live in `doubleTapAction`/`swipeValue` (internal, unit-tested in
+  `PlayerGestureRulesTest`). Volume is a system `STREAM_MUSIC` change with the max cached; a
+  refused change in DND is swallowed rather than crashing the swipe.
+- The stage now shows episode skip buttons (`previousEpisodeOf`/`nextEpisodeOf`) either side of
+  play, hidden at the ends of the season. Fullscreen keeps its -10s/+10s as well.
+- The light under the stage is the same sample fullscreen uses, at the same strength
+  (`AMBIENT_EDGE_ALPHA`) and upscaled with `FilterQuality.Medium`, over 120 dp (~2 cm) instead of
+  150 dp. A 32x18 sample drawn with Low filtering read as a grid of blocks, not as light.
+- Drag state lives in its own `MutableState` read only by the hint pill, so a swipe never
+  recomposes the controls, the slider or the ambient image.
