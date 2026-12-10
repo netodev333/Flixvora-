@@ -197,11 +197,15 @@ private fun AmbientEdgeMask(videoAspect: Float?, modifier: Modifier = Modifier) 
  * colour still follows the scene. It is drawn outside the player's bounds on purpose: the mini
  * player is a small frame, and the light belongs on the page under it, not inside the picture.
  */
+/** Which way the light leaves the picture. */
+enum class AmbientSpillFade { Down, Up }
+
 @Composable
 fun AmbientSpill(
     frame: ImageBitmap?,
     modifier: Modifier = Modifier,
     height: Dp = 240.dp,
+    fade: AmbientSpillFade = AmbientSpillFade.Down,
 ) {
     if (frame == null) return
     val reveal by animateFloatAsState(
@@ -238,11 +242,24 @@ fun AmbientSpill(
                     // the part the viewer actually sees.
                     drawRect(
                         brush = Brush.verticalGradient(
-                            0.00f to Color.Black.copy(alpha = 0.88f),
-                            0.22f to Color.Black.copy(alpha = 0.74f),
-                            0.52f to Color.Black.copy(alpha = 0.44f),
-                            0.80f to Color.Black.copy(alpha = 0.16f),
-                            1.00f to Color.Transparent,
+                            *when (fade) {
+                                // Strong where it meets the picture, out by the far edge.
+                                AmbientSpillFade.Down -> arrayOf(
+                                    0.00f to Color.Black.copy(alpha = 0.88f),
+                                    0.22f to Color.Black.copy(alpha = 0.74f),
+                                    0.52f to Color.Black.copy(alpha = 0.44f),
+                                    0.80f to Color.Black.copy(alpha = 0.16f),
+                                    1.00f to Color.Transparent,
+                                )
+                                // The strip above the frame: out at the top of the screen.
+                                AmbientSpillFade.Up -> arrayOf(
+                                    0.00f to Color.Transparent,
+                                    0.20f to Color.Black.copy(alpha = 0.16f),
+                                    0.48f to Color.Black.copy(alpha = 0.44f),
+                                    0.78f to Color.Black.copy(alpha = 0.74f),
+                                    1.00f to Color.Black.copy(alpha = 0.88f),
+                                )
+                            },
                         ),
                         blendMode = BlendMode.DstIn,
                     )

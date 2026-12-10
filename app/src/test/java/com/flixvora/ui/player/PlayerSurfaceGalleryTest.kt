@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -155,6 +156,38 @@ class PlayerSurfaceGalleryTest {
         }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/screens/player-ambient.png")
+    }
+
+    /** The strip behind the clock: lit from the picture's top edge, out at the top of the screen. */
+    @Test
+    fun ambientTop() {
+        compose.setContent {
+            FlixvoraTheme {
+                Column(Modifier.fillMaxSize().background(Color(0xFF0E0E12))) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(30.dp)
+                            .background(Color.Black),
+                    ) {
+                        com.flixvora.ui.player.ambient.AmbientSpill(
+                            frame = warmFrame(),
+                            height = 30.dp,
+                            fade = com.flixvora.ui.player.ambient.AmbientSpillFade.Up,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .background(Color(0xFF1B2A38)),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screens/player-ambient-top.png")
     }
 
     private fun warmFrame(): ImageBitmap {

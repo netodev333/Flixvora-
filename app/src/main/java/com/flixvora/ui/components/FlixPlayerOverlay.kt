@@ -28,6 +28,7 @@ import com.flixvora.ui.player.PlayerEpisodeOption
 import com.flixvora.ui.player.PlayerSeasonOption
 import com.flixvora.ui.player.PlayerTrackOption
 import com.flixvora.ui.player.ambient.AmbientSpill
+import com.flixvora.ui.player.ambient.AmbientSpillFade
 import com.flixvora.ui.player.ambient.VideoAmbientBackground
 import com.flixvora.ui.player.ambient.rememberAmbientFrame
 import com.flixvora.ui.design.rememberArtworkColors
@@ -174,7 +175,6 @@ import kotlin.math.roundToInt
 private const val CONTROLS_TIMEOUT_MS = 3000L
 private const val SEEK_STEP_MS = 10_000L
 private const val NEXT_EPISODE_WINDOW_MS = 30_000L
-private const val RESUME_THRESHOLD_MS = 60_000L
 private const val BOOST_SPEED = 2f
 
 /** A full-height swipe covers 1.4x the range, so a comfortable thumb travel reaches both ends. */
@@ -310,11 +310,8 @@ fun FlixPlayerOverlay(
     var textTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
     var activeAudio by remember { mutableStateOf("") }
     var activeText by remember { mutableStateOf("") }
-    // Resume is applied automatically; the notice below is the only UI, so dismissing it can
-    // never drop the stored position the way the old blocking dialog did.
-    var showResumeNotice by remember(session.streamUrl) {
-        mutableStateOf(session.startPositionMs <= 0L && resumeMs >= RESUME_THRESHOLD_MS)
-    }
+    // Resume is applied automatically from the stored position. There is no notice on screen: the
+    // viewer asked for the picture, not for a report about it.
 
     // The ambient sampler reads the surface the picture is drawn on, so the view has to be
     // reachable from the composition that draws the glow behind it.
@@ -610,13 +607,6 @@ fun FlixPlayerOverlay(
         while (true) {
             onCastProgress(player.currentPosition.coerceAtLeast(0L), player.duration.coerceAtLeast(0L))
             delay(2000)
-        }
-    }
-
-    LaunchedEffect(showResumeNotice) {
-        if (showResumeNotice && !inPip) {
-            delay(8000)
-            showResumeNotice = false
         }
     }
 
@@ -1483,6 +1473,19 @@ fun FlixPlayerOverlay(
             }
         }
 
+        // Stage only: the light leaves the picture both ways. The strip behind the clock is part of
+        // this frame, so it is lit from the picture's own top edge, mirrored up and faded out.
+        if (!fullscreen && ambientGradient && !audioOnly && statusBarTop > 0.dp) {
+            AmbientSpill(
+                frame = ambientFrame.frame,
+                height = statusBarTop,
+                fade = AmbientSpillFade.Up,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = -statusBarTop),
+            )
+        }
+
         // Stage only: the light leaves the mini player and lands on the page below it.
         if (!fullscreen && ambientGradient && !audioOnly) {
             AmbientSpill(
@@ -1492,52 +1495,6 @@ fun FlixPlayerOverlay(
                     .align(Alignment.BottomCenter)
                     .offset(y = STAGE_SPILL_HEIGHT),
             )
-        }
-    }
-
-    if (showResumeNotice) {
-        // Pinned to the player frame, not to the window: in the stage the notice must sit on the
-        // picture instead of floating over the page below it.
-        Box(
-            Modifier.then(
-                if (fullscreen) {
-                    Modifier.fillMaxSize()
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(
-                            if (videoWidth > 0 && videoHeight > 0) videoWidth.toFloat() / videoHeight
-                            else 16f / 9f
-                        )
-                }
-            ),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-        Surface(
-            color = FlixColor.card.copy(alpha = 0.92f),
-            shape = RoundedCornerShape(FlixDimen.s2),
-            modifier = Modifier.padding(
-                top = if (fullscreen) FlixDimen.s6 else FlixDimen.s2,
-                start = FlixDimen.s4,
-                end = FlixDimen.s4,
-            ),
-        ) {
-            Row(
-                Modifier.padding(horizontal = FlixDimen.s3, vertical = FlixDimen.s1),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-            ) {
-                Text(
-                    "Resumed at ${formatTime(resumeMs)}",
-                    color = FlixColor.textPrimary,
-                    fontSize = FlixType.bodySm,
-                )
-                TextButton(onClick = {
-                    player.seekTo(0)
-                    showResumeNotice = false
-                }) { Text(stringResource(R.string.start_over), color = accent.primary, fontWeight = FontWeight.Bold) }
-            }
-        }
         }
     }
 

@@ -973,3 +973,13 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   top-level function so the cap is unit-tested.
 - The capture interval adapts: if a readback takes more than half the interval, the interval doubles.
   Accuracy where the device can pay for it, no pile-up where it cannot.
+
+## v1.0.15 - no resume notice, and the strip behind the clock is lit too
+
+- The "Resumed at 9:05 / Start over" pill is gone. Resuming was never the pill's job: the stored
+  position is still applied in the player setup (`player.seekTo(resumeMs)`), so playback opens where
+  the viewer stopped, with nothing on screen saying so.
+- The stage frame carries `padding(top = statusBarTop)` with a black background, so the strip behind
+  the clock used to be dead black. `AmbientSpill(fade = AmbientSpillFade.Up, height = statusBarTop)`
+  now lights exactly that strip from the picture's own top edge (mirrored up, out at the top of the
+  screen) using the same 10 Hz sampler, so it is as accurate as the light below the frame.
