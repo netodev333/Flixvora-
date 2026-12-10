@@ -1245,19 +1245,6 @@ fun FlixPlayerOverlay(
                         horizontalArrangement = Arrangement.spacedBy(if (fullscreen) FlixDimen.s6 else FlixDimen.s4),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (hasEpisodes) CircleControl(
-                            size = if (fullscreen) 52.dp else 44.dp,
-                            label = "Previous episode",
-                            enabled = previousEpisode != null,
-                            onClick = { previousEpisode?.let { onPlayEpisode(it.first, it.second) } },
-                        ) {
-                            Icon(
-                                Icons.Filled.SkipPrevious,
-                                contentDescription = null,
-                                tint = FlixColor.textPrimary,
-                                modifier = Modifier.size(if (fullscreen) 26.dp else 22.dp),
-                            )
-                        }
                         if (fullscreen) {
                             CircleControl(size = 52.dp, label = "Rewind 10 seconds", onClick = {
                                 player.seekTo((player.currentPosition - SEEK_STEP_MS).coerceAtLeast(0))
@@ -1282,19 +1269,6 @@ fun FlixPlayerOverlay(
                                 contentDescription = if (isPlaying) "Pause" else "Play",
                                 tint = accent.onPrimary,
                                 modifier = Modifier.size(if (fullscreen) 30.dp else 22.dp),
-                            )
-                        }
-                        if (hasEpisodes) CircleControl(
-                            size = if (fullscreen) 52.dp else 44.dp,
-                            label = "Next episode",
-                            enabled = nextEpisode != null,
-                            onClick = { nextEpisode?.let { onPlayEpisode(it.first, it.second) } },
-                        ) {
-                            Icon(
-                                Icons.Filled.SkipNext,
-                                contentDescription = null,
-                                tint = FlixColor.textPrimary,
-                                modifier = Modifier.size(if (fullscreen) 26.dp else 22.dp),
                             )
                         }
                         if (fullscreen) {
@@ -1388,6 +1362,36 @@ fun FlixPlayerOverlay(
                             Spacer(Modifier.weight(1f))
                         }
                     }
+                    // Episode stepping sits under the progress line, not around the play button:
+                    // the line is where a viewer looks to see where they are, so the two controls
+                    // that move them along the series belong right below it.
+                    if (hasEpisodes) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = if (fullscreen) FlixDimen.s2 else 4.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            EpisodeStepButton(
+                                label = "Previous episode",
+                                size = if (fullscreen) 46.dp else 40.dp,
+                                iconSize = if (fullscreen) 24.dp else 20.dp,
+                                enabled = previousEpisode != null,
+                                icon = Icons.Filled.SkipPrevious,
+                                onClick = { previousEpisode?.let { onPlayEpisode(it.first, it.second) } },
+                            )
+                            Spacer(Modifier.width(if (fullscreen) FlixDimen.s5 else 24.dp))
+                            EpisodeStepButton(
+                                label = "Next episode",
+                                size = if (fullscreen) 46.dp else 40.dp,
+                                iconSize = if (fullscreen) 24.dp else 20.dp,
+                                enabled = nextEpisode != null,
+                                icon = Icons.Filled.SkipNext,
+                                onClick = { nextEpisode?.let { onPlayEpisode(it.first, it.second) } },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1399,7 +1403,10 @@ fun FlixPlayerOverlay(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(end = FlixDimen.screenPadding, bottom = if (showControls) 108.dp else FlixDimen.s4),
+                .padding(
+                    end = FlixDimen.screenPadding,
+                    bottom = if (!showControls) FlixDimen.s4 else if (hasEpisodes) 156.dp else 108.dp,
+                ),
         ) {
             Row(
                 Modifier
@@ -1640,7 +1647,7 @@ fun FlixPlayerOverlay(
 }
 
 /** How far the stage's light reaches below the mini player. */
-private val STAGE_SPILL_HEIGHT = 120.dp
+private val STAGE_SPILL_HEIGHT = 180.dp
 
 @Composable
 private fun PlayerIconButton(
@@ -1686,6 +1693,39 @@ private fun nextEpisodeOf(title: MediaTitle?, seasonNumber: Int, episodeNumber: 
     val nextSeason = seasons.getOrNull(seasonIndex + 1) ?: return null
     val first = nextSeason.episodes.firstOrNull() ?: return null
     return nextSeason.seasonNumber to first
+}
+
+/** One half of the episode pair under the progress line: quiet until the finger lands on it. */
+@Composable
+private fun EpisodeStepButton(
+    label: String,
+    size: androidx.compose.ui.unit.Dp,
+    iconSize: androidx.compose.ui.unit.Dp,
+    enabled: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(RoundedCornerShape(FlixDimen.pill))
+            .background(Color.White.copy(alpha = if (enabled) 0.10f else 0.05f))
+            .border(
+                1.dp,
+                Color.White.copy(alpha = if (enabled) 0.22f else 0.08f),
+                RoundedCornerShape(FlixDimen.pill),
+            )
+            .semantics { contentDescription = label }
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = if (enabled) 0.95f else 0.35f),
+            modifier = Modifier.size(iconSize),
+        )
+    }
 }
 
 @Composable

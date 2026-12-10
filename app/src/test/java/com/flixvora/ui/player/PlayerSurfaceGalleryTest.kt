@@ -117,7 +117,7 @@ class PlayerSurfaceGalleryTest {
     @Test
     fun stage() = render(PlayerMode.STAGE, "player-stage")
 
-    /** A series in the stage: the episode skip buttons flank the play button. */
+    /** A series in the stage: the episode pair sits under the progress line. */
     @Test
     fun stageSeries() = render(PlayerMode.STAGE, "player-stage-series", seriesTitle())
 
@@ -148,7 +148,7 @@ class PlayerSurfaceGalleryTest {
                     }
                     com.flixvora.ui.player.ambient.AmbientSpill(
                         frame = warmFrame(),
-                        height = 240.dp,
+                        height = 180.dp,
                     )
                 }
             }
@@ -173,4 +173,8 @@ class PlayerSurfaceGalleryTest {
 
     @Test
     fun fullscreen() = render(PlayerMode.FULLSCREEN, "player-fullscreen")
+
+    /** A series in fullscreen: the episode pair sits under the timeline here too. */
+    @Test
+    fun fullscreenSeries() = render(PlayerMode.FULLSCREEN, "player-fullscreen-series", seriesTitle())
 }

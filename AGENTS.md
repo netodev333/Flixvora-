@@ -921,3 +921,18 @@ be pasted from `/workspace/tools/rea-mcp.json`.
 - Tests: `PlayerChromeTest` (skip pair for a series, none for a movie, PiP draws no controls),
   `PlayerControlsTest` updated for the tap rule. The picture's own tap cannot be driven in
   Robolectric - the touch goes into the PlayerView interop layer.
+
+## v1.0.11 - episode pair under the progress line, the spill lit properly, stage first
+
+- The episode pair moved out of the centre row and under the timeline (`EpisodeStepButton`), where
+  the viewer already looks to see where they are in the season. Icon-only, 40 dp in the stage and
+  46 dp in fullscreen, dimmed and unclickable at the ends. Only for titles that have episodes.
+- The spill under the stage is 180 dp (~3 cm) and is now a light, not a wash: the sample is lifted
+  x2.1 and saturated x1.3 (`AMBIENT_SPILL_LIFT`/`AMBIENT_SPILL_SATURATION`), alpha 0.92, filled
+  instead of cropped, and mirrored on its own layer so the band continues the picture's bottom edge.
+  The mirror must never be applied to the layer that carries the fade mask - that flipped the fade
+  and left the light dark where it met the picture.
+- The fade now starts at full strength under the picture (`0.00 -> 1.00, 0.30 -> 0.92, ... -> 0`)
+  instead of ramping in: the old ramp is what made the first two centimetres invisible.
+- Every new playback opens on the stage frame (`playerMode = PlayerMode.STAGE` in both the play
+  path and `startPlayback`); fullscreen is always a step the viewer takes.

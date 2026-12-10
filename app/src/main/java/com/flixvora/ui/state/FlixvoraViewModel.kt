@@ -2728,6 +2728,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     it.copy(
                         activePlayerSession = session,
                         playerTitle = item,
+                        // Every new playback opens on the stage frame. Fullscreen is a step the
+                        // viewer takes, never the thing they are dropped into.
+                        playerMode = PlayerMode.STAGE,
                         streamSources = sources,
                         activeSourceId = sources.firstOrNull()?.id ?: ""
                     )
@@ -2819,7 +2822,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 // A downloaded file lives on this phone only; the TV cannot open it.
                 showToast("Offline downloads play on this phone only")
             }
-            _uiState.update { it.copy(activePlayerSession = session) }
+            _uiState.update { it.copy(activePlayerSession = session, playerMode = PlayerMode.STAGE) }
             return
         }
         // Unresolved session: the previous title's URL must not be what a device picks up.

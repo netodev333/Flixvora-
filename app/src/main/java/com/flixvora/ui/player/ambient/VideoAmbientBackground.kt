@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
@@ -87,6 +89,15 @@ fun rememberAmbientFrame(
 // A touch more light through the band, spread over a longer ramp: stronger in the middle of the
 // band and softer where it meets the picture, which is what made the old edge read as a line.
 private const val AMBIENT_EDGE_ALPHA = 0.64f
+
+/**
+ * The spill under the stage is a light, not a band: the sample carries the band gain (0.34), so it
+ * is lifted and saturated before it lands on the page. Fading to nothing at the bottom keeps it a
+ * glow instead of a coloured block.
+ */
+private const val AMBIENT_SPILL_ALPHA = 0.92f
+private const val AMBIENT_SPILL_LIFT = 2.1f
+private const val AMBIENT_SPILL_SATURATION = 1.3f
 private const val AMBIENT_EDGE_KNEE = 0.28f
 private const val AMBIENT_EDGE_TAIL = 0.70f
 
@@ -198,49 +209,72 @@ fun AmbientSpill(
         animationSpec = tween(durationMillis = 420),
         label = "ambientSpill",
     )
+    val lift = remember {
+        ColorFilter.colorMatrix(
+            ColorMatrix().apply {
+                setToSaturation(AMBIENT_SPILL_SATURATION)
+                this *= ColorMatrix().apply {
+                    setToScale(AMBIENT_SPILL_LIFT, AMBIENT_SPILL_LIFT, AMBIENT_SPILL_LIFT, 1f)
+                }
+            }
+        )
+    }
     Box(
         modifier
             .fillMaxWidth()
             .height(height),
     ) {
-        Image(
-            bitmap = frame,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            // Medium (mipmapped) instead of Low: the sample is 32x18, and the softer upscale is
-            // what turns it into light instead of a visible grid of blocks.
-            filterQuality = FilterQuality.Medium,
-            modifier = Modifier
+        Box(
+            Modifier
                 .matchParentSize()
                 .graphicsLayer {
-                    // The same strength the bands use in fullscreen, so the light under the frame
-                    // reads as the film's own colour rather than a faint wash.
-                    alpha = AMBIENT_EDGE_ALPHA * reveal
+                    alpha = AMBIENT_SPILL_ALPHA * reveal
                     compositingStrategy = CompositingStrategy.Offscreen
                 }
                 .drawWithContent {
                     drawContent()
-                    // Ramp in before fading out. Starting at full strength gave the spill a hard
-                    // top edge that cut the page's Play row in half: white above, tinted below.
+                    // Full strength straight under the picture, then out. Ramping in first (the
+                    // old fix for a hard top edge) also killed the first two centimetres, which is
+                    // the part the viewer actually sees.
                     drawRect(
                         brush = Brush.verticalGradient(
-                            listOf(
-                                Color.Transparent,
-                                Color.Black,
-                                Color.Black.copy(alpha = 0.45f),
-                                Color.Transparent,
-                            ),
-                            startY = 0f,
+                            0.00f to Color.Black,
+                            0.30f to Color.Black.copy(alpha = 0.92f),
+                            0.62f to Color.Black.copy(alpha = 0.55f),
+                            0.86f to Color.Black.copy(alpha = 0.18f),
+                            1.00f to Color.Transparent,
                         ),
                         blendMode = BlendMode.DstIn,
                     )
+                    // The sides still soften into the page, so the light has no hard edges there.
                     drawRect(
                         brush = Brush.horizontalGradient(
-                            listOf(Color.Transparent, Color.Black, Color.Black, Color.Transparent),
+                            0.00f to Color.Transparent,
+                            0.12f to Color.Black,
+                            0.88f to Color.Black,
+                            1.00f to Color.Transparent,
                         ),
                         blendMode = BlendMode.DstIn,
                     )
                 },
-        )
+        ) {
+            Image(
+                bitmap = frame,
+                contentDescription = null,
+                // Filled, not cropped: the band is far wider than it is tall, and cropping would
+                // cut the sample down to one row of pixels.
+                contentScale = ContentScale.FillBounds,
+                colorFilter = lift,
+                // Medium (mipmapped) instead of Low: the sample is 32x18, and the softer upscale is
+                // what turns it into light instead of a visible grid of blocks.
+                filterQuality = FilterQuality.Medium,
+                modifier = Modifier
+                    .matchParentSize()
+                    // Mirrored on its own layer, never on the mask above: flipping the whole layer
+                    // flipped the fade too, which is what left the light dark where it met the
+                    // picture and bright at the wrong end.
+                    .graphicsLayer { scaleY = -1f },
+            )
+        }
     }
 }
