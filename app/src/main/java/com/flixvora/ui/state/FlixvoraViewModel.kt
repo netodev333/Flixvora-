@@ -2733,6 +2733,26 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
             }
+            // A feed row carries no episode list, so a series started from the home rail had no
+            // next/previous episode to offer. The detail payload has them; ask for it once and
+            // swap it in while the same title is still playing.
+            if (item.seasons.isEmpty()) {
+                val loaded = runCatching { repository.getDetail(item.id) }
+                    .getOrNull()
+                    ?.let { DataBridge.movieSubjectToMediaTitle(it) }
+                    ?.takeIf { it.seasons.isNotEmpty() }
+                if (loaded != null) {
+                    withContext(Dispatchers.Main) {
+                        _uiState.update { current ->
+                            if (current.playerTitle?.id == item.id) {
+                                current.copy(playerTitle = loaded)
+                            } else {
+                                current
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

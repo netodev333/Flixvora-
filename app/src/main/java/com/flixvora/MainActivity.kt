@@ -28,6 +28,9 @@ class MainActivity : AppCompatActivity() {
      */
     private var deepLinkSeq by mutableStateOf(0)
 
+    /** The PiP window shows the picture only; the overlay hides every control while this is true. */
+    private var inPip by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
@@ -60,9 +63,18 @@ class MainActivity : AppCompatActivity() {
                 deepLinkTitleId = deepLinkTitleId,
                 deepLinkRoute = deepLinkRoute,
                 deepLinkSeq = deepLinkSeq,
-                onEnterPictureInPicture = { enterPip() }
+                onEnterPictureInPicture = { enterPip() },
+                isInPictureInPicture = inPip,
             )
         }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: android.content.res.Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
     }
 
     override fun onNewIntent(intent: Intent) {

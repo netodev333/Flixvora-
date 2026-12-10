@@ -122,6 +122,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import coil.compose.AsyncImage
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -228,6 +229,8 @@ fun FlixPlayerOverlay(
     mode: PlayerMode = PlayerMode.STAGE,
     /** Measured height of the stage frame, so the page under it can start exactly below it. */
     onStageHeightChange: (Dp) -> Unit = {},
+    /** The system's PiP window draws the picture only: no chrome, no gestures, no glow sampling. */
+    inPip: Boolean = false,
     onModeChange: (PlayerMode) -> Unit = {},
     onAmbientChange: (Boolean) -> Unit = {},
     onSubtitleSizeChange: (Int) -> Unit = {},
@@ -387,6 +390,8 @@ fun FlixPlayerOverlay(
         player.prepare()
     }
 
+    // A title with episodes keeps both skip buttons on screen, even at the ends of a season.
+    val hasEpisodes = (title?.seasons?.sumOf { it.episodes.size } ?: 0) > 0
     val previousEpisode = remember(title, session.season, session.episode) {
         previousEpisodeOf(title, session.season, session.episode)
     }
@@ -608,7 +613,7 @@ fun FlixPlayerOverlay(
     }
 
     LaunchedEffect(showResumeNotice) {
-        if (showResumeNotice) {
+        if (showResumeNotice && !inPip) {
             delay(8000)
             showResumeNotice = false
         }
@@ -654,6 +659,12 @@ fun FlixPlayerOverlay(
         }
     }
 
+    // Pausing must leave the chrome up (the viewer is about to reach for a control), but only as a
+    // starting point: `showControls` below still lets a tap hide it again.
+    LaunchedEffect(isPlaying) {
+        if (!isPlaying) controlsVisible = true
+    }
+
     LaunchedEffect(controlsVisible, interactionTick, isPlaying, accessibilityOn) {
         if (controlsVisible && PlayerControls.autoHide(isPlaying, accessibilityOn)) {
             delay(CONTROLS_TIMEOUT_MS)
@@ -674,7 +685,7 @@ fun FlixPlayerOverlay(
         seed = title?.id ?: session.subjectId.ifBlank { session.title },
     )
 
-    val ambientActive = ambientGradient && !audioOnly && !castActive
+    val ambientActive = ambientGradient && !audioOnly && !castActive && !inPip
     val ambientFrame = rememberAmbientFrame(
         playerView = playerViewRef,
         active = ambientActive,
@@ -695,7 +706,7 @@ fun FlixPlayerOverlay(
         )
     }
 
-    val showControls = PlayerControls.visible(controlsVisible, isPlaying, accessibilityOn)
+    val showControls = !inPip && PlayerControls.visible(controlsVisible, isPlaying, accessibilityOn)
     val remainingMs = (durationMs - positionMs).coerceAtLeast(0)
     val showNextCard = nextEpisode != null &&
         durationMs > 0 &&
@@ -965,8 +976,8 @@ fun FlixPlayerOverlay(
                 .fillMaxSize()
                 // Vertical drag: right half is the volume, left half the brightness. Registered
                 // before the taps so a drag consumes its pointer and never lands as a tap.
-                .pointerInput(locked) {
-                    if (locked) return@pointerInput
+                .pointerInput(locked, inPip) {
+                    if (locked || inPip) return@pointerInput
                     var start = 0f
                     var travelled = 0f
                     var kind = PlayerGestureHint.VOLUME
@@ -1005,7 +1016,8 @@ fun FlixPlayerOverlay(
                         onDragCancel = { },
                     )
                 }
-                .pointerInput(locked) {
+                .pointerInput(locked, inPip) {
+                    if (inPip) return@pointerInput
                     detectTapGestures(
                         onTap = {
                             if (!locked) {
@@ -1045,7 +1057,7 @@ fun FlixPlayerOverlay(
                 },
         )
 
-        GestureHintPill(hint)
+        if (!inPip) GestureHintPill(hint)
 
         if (spinnerVisible && error == null) {
             CircularProgressIndicator(
@@ -1233,19 +1245,18 @@ fun FlixPlayerOverlay(
                         horizontalArrangement = Arrangement.spacedBy(if (fullscreen) FlixDimen.s6 else FlixDimen.s4),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        previousEpisode?.let { (season, episode) ->
-                            CircleControl(
-                                size = if (fullscreen) 52.dp else 44.dp,
-                                label = "Previous episode",
-                                onClick = { onPlayEpisode(season, episode) },
-                            ) {
-                                Icon(
-                                    Icons.Filled.SkipPrevious,
-                                    contentDescription = null,
-                                    tint = FlixColor.textPrimary,
-                                    modifier = Modifier.size(if (fullscreen) 26.dp else 22.dp),
-                                )
-                            }
+                        if (hasEpisodes) CircleControl(
+                            size = if (fullscreen) 52.dp else 44.dp,
+                            label = "Previous episode",
+                            enabled = previousEpisode != null,
+                            onClick = { previousEpisode?.let { onPlayEpisode(it.first, it.second) } },
+                        ) {
+                            Icon(
+                                Icons.Filled.SkipPrevious,
+                                contentDescription = null,
+                                tint = FlixColor.textPrimary,
+                                modifier = Modifier.size(if (fullscreen) 26.dp else 22.dp),
+                            )
                         }
                         if (fullscreen) {
                             CircleControl(size = 52.dp, label = "Rewind 10 seconds", onClick = {
@@ -1273,19 +1284,18 @@ fun FlixPlayerOverlay(
                                 modifier = Modifier.size(if (fullscreen) 30.dp else 22.dp),
                             )
                         }
-                        nextEpisode?.let { (season, episode) ->
-                            CircleControl(
-                                size = if (fullscreen) 52.dp else 44.dp,
-                                label = "Next episode",
-                                onClick = { onPlayEpisode(season, episode) },
-                            ) {
-                                Icon(
-                                    Icons.Filled.SkipNext,
-                                    contentDescription = null,
-                                    tint = FlixColor.textPrimary,
-                                    modifier = Modifier.size(if (fullscreen) 26.dp else 22.dp),
-                                )
-                            }
+                        if (hasEpisodes) CircleControl(
+                            size = if (fullscreen) 52.dp else 44.dp,
+                            label = "Next episode",
+                            enabled = nextEpisode != null,
+                            onClick = { nextEpisode?.let { onPlayEpisode(it.first, it.second) } },
+                        ) {
+                            Icon(
+                                Icons.Filled.SkipNext,
+                                contentDescription = null,
+                                tint = FlixColor.textPrimary,
+                                modifier = Modifier.size(if (fullscreen) 26.dp else 22.dp),
+                            )
                         }
                         if (fullscreen) {
                             CircleControl(size = 52.dp, label = "Forward 10 seconds", onClick = {
@@ -1383,7 +1393,7 @@ fun FlixPlayerOverlay(
         }
 
         AnimatedVisibility(
-            visible = showNextCard && error == null && !locked && fullscreen,
+            visible = showNextCard && !inPip && error == null && !locked && fullscreen,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -1683,6 +1693,7 @@ private fun CircleControl(
     size: androidx.compose.ui.unit.Dp = 52.dp,
     filled: Boolean = false,
     label: String? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -1694,7 +1705,10 @@ private fun CircleControl(
             .background(if (filled) accent.primary else Color.Black.copy(alpha = 0.55f))
             .border(1.dp, if (filled) Color.Transparent else FlixColor.border, RoundedCornerShape(FlixDimen.pill))
             .then(if (label == null) Modifier else Modifier.semantics { contentDescription = label })
-            .clickable(onClick = onClick),
+            // Dimmed instead of removed: at the first or last episode the pair still reads as one
+            // control, and the viewer can see there is nothing on that side.
+            .alpha(if (enabled) 1f else 0.35f)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) { content() }
 }

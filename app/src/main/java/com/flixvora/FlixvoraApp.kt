@@ -74,6 +74,7 @@ fun FlixvoraApp(
     deepLinkRoute: String? = null,
     deepLinkSeq: Int = 0,
     onEnterPictureInPicture: () -> Unit = {},
+    isInPictureInPicture: Boolean = false,
     viewModel: FlixvoraViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -565,7 +566,13 @@ fun FlixvoraApp(
             ) {
             FlixPlayerOverlay(
                 session = session,
-                title = uiState.playerTitle?.takeIf { it.id == session.subjectId }
+                // The detail page holds the loaded episode list; the feed row often does not, and
+                // without it the player has no next/previous episode to show.
+                title = sequenceOf(uiState.selectedDetail, uiState.playerTitle)
+                    .filterNotNull()
+                    .firstOrNull { it.id == session.subjectId && it.seasons.isNotEmpty() }
+                    ?: uiState.playerTitle?.takeIf { it.id == session.subjectId }
+                    ?: uiState.selectedDetail?.takeIf { it.id == session.subjectId }
                     ?: uiState.liveCatalog.firstOrNull { it.id == session.subjectId },
                 resumeMs = viewModel.resumeMsFor(session),
                 sources = uiState.streamSources,
@@ -583,6 +590,7 @@ fun FlixvoraApp(
                 ambientGradient = uiState.playerGradient,
                 mode = uiState.playerMode,
                 onStageHeightChange = { stageHeight = it },
+                inPip = isInPictureInPicture,
                 onModeChange = { viewModel.setPlayerMode(it) },
                 onAmbientChange = { viewModel.setPlayerGradient(it) },
                 onSubtitleSizeChange = { viewModel.setSubtitleSize(it) },

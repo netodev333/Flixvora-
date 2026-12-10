@@ -902,3 +902,22 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   150 dp. A 32x18 sample drawn with Low filtering read as a grid of blocks, not as light.
 - Drag state lives in its own `MutableState` read only by the hint pill, so a swipe never
   recomposes the controls, the slider or the ambient image.
+
+## v1.0.10 - episode skip actually reaches the player, tap toggles the chrome, PiP is bare
+
+- Why the stage had no episode buttons: the overlay was handed `playerTitle`, and a feed row
+  carries no episode list, so `hasEpisodes` was false. Two fixes: `FlixvoraApp` now prefers
+  `selectedDetail` (the page with the loaded episodes) when its id matches the session, and
+  `FlixvoraViewModel.play` fetches the detail once and swaps it into `playerTitle` when the item
+  it started from had no seasons.
+- The skip pair is always on screen for a series now (`hasEpisodes`), dimmed and unclickable at the
+  ends of a season instead of vanishing, so the control reads as one unit.
+- `PlayerControls.visible` no longer forces the chrome on while paused: pausing sets
+  `controlsVisible = true` (a `LaunchedEffect(isPlaying)`), and a tap can always take it away.
+  One tap shows, the next hides - in the stage and in fullscreen.
+- PiP: `MainActivity` tracks `onPictureInPictureModeChanged` and passes `isInPictureInPicture`
+  down; `FlixPlayerOverlay(inPip = true)` draws the picture only - no chrome, no gestures, no
+  resume notice, no up-next card, and ambient sampling stops.
+- Tests: `PlayerChromeTest` (skip pair for a series, none for a movie, PiP draws no controls),
+  `PlayerControlsTest` updated for the tap rule. The picture's own tap cannot be driven in
+  Robolectric - the touch goes into the PlayerView interop layer.

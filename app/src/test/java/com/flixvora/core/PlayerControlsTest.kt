@@ -10,8 +10,9 @@ import org.junit.Test
 class PlayerControlsTest {
 
     @Test
-    fun `controls stay while paused`() {
-        assertTrue(PlayerControls.visible(controlsVisible = false, isPlaying = false, accessibilityOn = false))
+    fun `a tap can hide the controls while paused`() {
+        assertFalse(PlayerControls.visible(controlsVisible = false, isPlaying = false, accessibilityOn = false))
+        assertTrue(PlayerControls.visible(controlsVisible = true, isPlaying = false, accessibilityOn = false))
     }
 
     @Test
