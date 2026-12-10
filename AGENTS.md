@@ -936,3 +936,13 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   instead of ramping in: the old ramp is what made the first two centimetres invisible.
 - Every new playback opens on the stage frame (`playerMode = PlayerMode.STAGE` in both the play
   path and `startPlayback`); fullscreen is always a step the viewer takes.
+
+## v1.0.12 - the spill settles, the stage's small targets get bigger
+
+- The spill was over-lit at v1.0.11 (alpha 0.92 x lift 2.1 = 1.93 relative). It sits at 0.72 x 1.75
+  = 1.26 now: about twice the "too faint" baseline of 0.64, still clearly a light, no longer a lamp.
+  The fade also starts softer (0.88 under the picture, out by 80% of the band).
+- Stage touch targets: back button 36 -> 44 dp, slider row 28 -> 34 dp, and the episode pair keeps
+  its 40 dp face but gets `minimumInteractiveComponentSize()` (48 dp) for the finger.
+- The clock labels have a fixed width (42 dp stage, 58 dp fullscreen): the slider used to jump
+  sideways the moment the position gained a digit.

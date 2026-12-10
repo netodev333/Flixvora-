@@ -99,6 +99,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -133,6 +134,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1143,13 +1145,13 @@ fun FlixPlayerOverlay(
                 ) {
                     IconButton(
                         onClick = onClose,
-                        modifier = Modifier.size(if (fullscreen) FlixDimen.minTouch else 36.dp),
+                        modifier = Modifier.size(if (fullscreen) FlixDimen.minTouch else 44.dp),
                     ) {
                         Icon(
                             Icons.Filled.ArrowBack,
                             contentDescription = "Close player",
                             tint = FlixColor.textPrimary,
-                            modifier = Modifier.size(if (fullscreen) 24.dp else 20.dp),
+                            modifier = Modifier.size(if (fullscreen) 24.dp else 22.dp),
                         )
                     }
                     Column(Modifier.weight(1f)) {
@@ -1306,10 +1308,15 @@ fun FlixPlayerOverlay(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (!session.isLive) {
+                            // Fixed width: without it the slider jumped sideways every time the
+                            // clock gained a digit.
                             Text(
                                 formatTime(positionMs),
                                 color = FlixColor.textPrimary,
                                 fontSize = if (fullscreen) FlixType.caption else FlixType.micro,
+                                maxLines = 1,
+                                textAlign = TextAlign.Start,
+                                modifier = Modifier.width(if (fullscreen) 58.dp else 42.dp),
                             )
                             Slider(
                                 value = when {
@@ -1331,7 +1338,7 @@ fun FlixPlayerOverlay(
                                 modifier = Modifier
                                     .weight(1f)
                                     .padding(horizontal = FlixDimen.s2)
-                                    .then(if (fullscreen) Modifier else Modifier.height(28.dp)),
+                                    .then(if (fullscreen) Modifier else Modifier.height(34.dp)),
                                 colors = trackColors,
                                 // A thin track: the stock pill is 16dp tall and eats the stage.
                                 track = { sliderState ->
@@ -1347,6 +1354,9 @@ fun FlixPlayerOverlay(
                                 formatTime(durationMs),
                                 color = FlixColor.textSecondary,
                                 fontSize = if (fullscreen) FlixType.caption else FlixType.micro,
+                                maxLines = 1,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.width(if (fullscreen) 58.dp else 42.dp),
                             )
                         } else {
                             Text(
@@ -1707,6 +1717,7 @@ private fun EpisodeStepButton(
 ) {
     Box(
         Modifier
+            .minimumInteractiveComponentSize()
             .size(size)
             .clip(RoundedCornerShape(FlixDimen.pill))
             .background(Color.White.copy(alpha = if (enabled) 0.10f else 0.05f))

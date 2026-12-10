@@ -95,9 +95,9 @@ private const val AMBIENT_EDGE_ALPHA = 0.64f
  * is lifted and saturated before it lands on the page. Fading to nothing at the bottom keeps it a
  * glow instead of a coloured block.
  */
-private const val AMBIENT_SPILL_ALPHA = 0.92f
-private const val AMBIENT_SPILL_LIFT = 2.1f
-private const val AMBIENT_SPILL_SATURATION = 1.3f
+private const val AMBIENT_SPILL_ALPHA = 0.72f
+private const val AMBIENT_SPILL_LIFT = 1.75f
+private const val AMBIENT_SPILL_SATURATION = 1.2f
 private const val AMBIENT_EDGE_KNEE = 0.28f
 private const val AMBIENT_EDGE_TAIL = 0.70f
 
@@ -238,10 +238,10 @@ fun AmbientSpill(
                     // the part the viewer actually sees.
                     drawRect(
                         brush = Brush.verticalGradient(
-                            0.00f to Color.Black,
-                            0.30f to Color.Black.copy(alpha = 0.92f),
-                            0.62f to Color.Black.copy(alpha = 0.55f),
-                            0.86f to Color.Black.copy(alpha = 0.18f),
+                            0.00f to Color.Black.copy(alpha = 0.88f),
+                            0.22f to Color.Black.copy(alpha = 0.74f),
+                            0.52f to Color.Black.copy(alpha = 0.44f),
+                            0.80f to Color.Black.copy(alpha = 0.16f),
                             1.00f to Color.Transparent,
                         ),
                         blendMode = BlendMode.DstIn,
