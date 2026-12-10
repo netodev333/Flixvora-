@@ -550,14 +550,13 @@ fun FlixvoraApp(
             }
         }
 
-        // Player layer. In the stage mode it is a frame under the status bar and the page it was
-        // opened from stays readable (and touchable) underneath; fullscreen covers everything.
+        // Player layer. The stage is a picture at the top of the window, edge to edge, with the
+        // page it was opened from readable and touchable underneath; fullscreen covers everything.
         uiState.activePlayerSession?.let { session ->
-            val stageMode = uiState.playerMode == PlayerMode.STAGE
             Box(
-                Modifier
-                    .fillMaxSize()
-                    .then(if (stageMode) Modifier.statusBarsPadding() else Modifier),
+                // Edge to edge in both modes: the stage picture fills the strip behind the status
+                // bar instead of leaving the page's artwork showing there.
+                Modifier.fillMaxSize(),
                 contentAlignment = Alignment.TopCenter,
             ) {
             FlixPlayerOverlay(

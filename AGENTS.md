@@ -860,3 +860,14 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   the button's lower half olive while the top stayed white. The mask now ramps in over its first
   fifth (Transparent -> Black -> Black 0.45 -> Transparent), alpha is 0.40 and the spill is 150.dp
   tall, so the light has no edge of its own.
+
+## v1.0.7 - the stage is the picture, and the light lives under it
+
+- Stage mode: `VideoAmbientBackground` is drawn only in fullscreen (`ambientActive && fullscreen`),
+  the `PlayerView` no longer carries `padding(vertical = 10.dp)` and the stage box reaches the top
+  of the window, so the video fills the frame edge to edge, including the strip behind the status
+  bar. No glow above, below or beside the picture.
+- Because the stage is no longer padded, the player chrome row (back, title, settings, fullscreen)
+  and the resume notice carry `statusBarsPadding()` themselves, in both modes.
+- The only ambient left in the stage is `AmbientSpill`, which starts at the frame's bottom edge and
+  fades down over 150.dp - the light sits under the picture, nowhere else.

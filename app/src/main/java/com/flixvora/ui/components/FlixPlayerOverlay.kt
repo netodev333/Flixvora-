@@ -834,9 +834,10 @@ fun FlixPlayerOverlay(
                 }
             }
         } else {
-            if (ambientActive) {
-                // Drawn before the surface: the video punches a hole through the window, so this
-                // only shows in the bands around the picture, which is the spill we want.
+            // Stage: the picture fills the frame edge to edge and the light starts below it, so
+            // nothing glows around the video. Only fullscreen keeps the bands, where a wider film
+            // would otherwise sit on plain black.
+            if (ambientActive && fullscreen) {
                 VideoAmbientBackground(
                     frame = ambientFrame.frame,
                     videoAspect = if (videoWidth > 0 && videoHeight > 0) {
@@ -847,9 +848,9 @@ fun FlixPlayerOverlay(
                 )
             }
             AndroidView(
-            // The stage keeps a thin band above and below the picture for the glow to spill into;
-            // fullscreen lets the bands appear on their own when the film is wider than the screen.
-            modifier = Modifier.fillMaxSize().padding(vertical = if (fullscreen) 0.dp else 10.dp),
+            // No padding: in the stage the frame is the picture, so fitting it inside a padded box
+            // left a band above and below and slivers at the sides where the glow used to show.
+            modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     playerViewRef = this
@@ -997,7 +998,9 @@ fun FlixPlayerOverlay(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .then(if (fullscreen) Modifier.statusBarsPadding() else Modifier)
+                        // The stage runs to the top of the window so the picture fills the status
+                        // bar strip; the controls are the part that must stay clear of the clock.
+                        .statusBarsPadding()
                         .padding(
                             horizontal = if (fullscreen) FlixDimen.s2 else FlixDimen.s1,
                             vertical = if (fullscreen) 0.dp else 2.dp,
@@ -1337,7 +1340,9 @@ fun FlixPlayerOverlay(
         Surface(
             color = FlixColor.card.copy(alpha = 0.92f),
             shape = RoundedCornerShape(FlixDimen.s2),
-            modifier = Modifier.padding(
+            modifier = Modifier
+                .then(if (fullscreen) Modifier else Modifier.statusBarsPadding())
+                .padding(
                 top = if (fullscreen) FlixDimen.s6 else FlixDimen.s2,
                 start = FlixDimen.s4,
                 end = FlixDimen.s4,
