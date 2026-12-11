@@ -132,6 +132,7 @@ fun PillTabs(
     val haze = LocalFlixHaze.current
     val feedback = LocalFeedback.current
     val pill = RoundedCornerShape(FlixDimen.pill)
+    val glassStyle = glass != null || frosted
     Row(
         modifier = modifier
             .then(if (glass != null) Modifier.glassLightTracking(glass) else Modifier)
@@ -148,10 +149,10 @@ fun PillTabs(
         items.forEachIndexed { index, label ->
             val active = index == selected
             val activeScale = bouncySelectedScale(active, selectedScale = 1.05f)
-            val pillColor by animateColorAsState(
-                targetValue = if (active) FlixColor.selected else Color.Transparent,
+            val activeWash by animateColorAsState(
+                targetValue = if (active && !glassStyle) FlixColor.selected else Color.Transparent,
                 animationSpec = tween(FlixMotion.fast),
-                label = "pillColor",
+                label = "pillWash",
             )
             Box(
                 modifier = Modifier
@@ -161,7 +162,16 @@ fun PillTabs(
                         scaleY = activeScale.value
                     }
                     .clip(RoundedCornerShape(FlixDimen.pill))
-                    .background(pillColor)
+                    .background(activeWash)
+                    .then(
+                        if (active && glassStyle) {
+                            Modifier
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .border(1.dp, accent.primary.copy(alpha = 0.55f), RoundedCornerShape(FlixDimen.pill))
+                        } else {
+                            Modifier
+                        }
+                    )
                     .bounceClickable(pressedScale = 0.94f, sound = null, haptic = null) {
                         feedback.selection()
                         onSelect(index)
@@ -171,7 +181,11 @@ fun PillTabs(
             ) {
                 Text(
                     text = label,
-                    color = if (active) FlixColor.onSelected else FlixColor.textSecondary,
+                    color = if (active) {
+                        if (glassStyle) FlixColor.textPrimary else FlixColor.onSelected
+                    } else {
+                        FlixColor.textSecondary
+                    },
                     fontSize = if (items.size > 3) 10.sp else FlixType.bodySm,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
@@ -968,6 +982,7 @@ fun ShufflerNavBar(
 
 @Composable
 private fun NavIcon(entry: NavEntry, active: Boolean, onClick: () -> Unit) {
+    val accent = LocalAccentTheme.current
     val scale = bouncySelectedScale(active, selectedScale = 1.12f)
     val shape = RoundedCornerShape(FlixDimen.radiusSm)
     Box(
@@ -977,8 +992,8 @@ private fun NavIcon(entry: NavEntry, active: Boolean, onClick: () -> Unit) {
                 if (active) {
                     Modifier
                         .clip(shape)
-                        .background(FlixColor.selected)
-                        .border(1.dp, Color.White.copy(alpha = 0.45f), shape)
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .border(1.dp, accent.primary.copy(alpha = 0.55f), shape)
                 } else {
                     Modifier
                 }
@@ -990,7 +1005,7 @@ private fun NavIcon(entry: NavEntry, active: Boolean, onClick: () -> Unit) {
         Icon(
             entry.icon,
             contentDescription = entry.label,
-            tint = if (active) FlixColor.onSelected else FlixColor.textSecondary,
+            tint = if (active) FlixColor.textPrimary else FlixColor.textSecondary,
             modifier = Modifier
                 .size(22.dp)
                 .graphicsLayer {

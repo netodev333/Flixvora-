@@ -33,7 +33,6 @@ fun FlixScreenBar(
     actions: @Composable () -> Unit = {},
 ) {
     val shape = RoundedCornerShape(FlixDimen.pill)
-    val glass = rememberLiquidGlass(enabled = LocalLiquidGlassEnabled.current)
     Row(
         Modifier
             .fillMaxWidth()
@@ -41,13 +40,7 @@ fun FlixScreenBar(
             // below the clock at rest and the list scrolls behind it.
             .statusBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp)
-            .then(
-                if (LocalLiquidGlassEnabled.current) {
-                    Modifier.liquidGlass(glass, shape, FlixDimen.pill)
-                } else {
-                    Modifier.glassPanel(shape = shape)
-                }
-            )
+            .glassPanel(shape = shape)
             .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),

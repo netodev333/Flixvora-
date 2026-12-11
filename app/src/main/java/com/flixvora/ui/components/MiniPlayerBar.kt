@@ -26,11 +26,7 @@ import com.flixvora.data.AudioTrackMetadata
 import com.flixvora.data.PlayerSession
 import com.flixvora.R
 import com.flixvora.ui.design.FlixDimen
-import com.flixvora.ui.design.glassControl
-import com.flixvora.ui.design.LocalLiquidGlassEnabled
 import com.flixvora.ui.design.glassPanel
-import com.flixvora.ui.design.liquidGlass
-import com.flixvora.ui.design.rememberLiquidGlass
 import com.flixvora.ui.theme.*
 import kotlinx.coroutines.delay
 
@@ -44,19 +40,11 @@ fun PersistentMiniPlayerBar(
 ) {
     val accent = LocalAccentTheme.current
     val shape = RoundedCornerShape(FlixDimen.pill)
-    val glassOn = LocalLiquidGlassEnabled.current
-    val glass = rememberLiquidGlass(enabled = glassOn)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .then(
-                if (glassOn) {
-                    Modifier.liquidGlass(glass, shape, FlixDimen.pill)
-                } else {
-                    Modifier.glassPanel(shape = shape, elevation = 8)
-                }
-            )
+            .glassPanel(shape = shape, elevation = 8)
             .border(1.dp, accent.primary.copy(alpha = 0.35f), shape)
             .clickable { onExpand() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
