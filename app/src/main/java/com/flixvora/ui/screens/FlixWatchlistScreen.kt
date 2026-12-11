@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.FlixLandscapeCard
 import com.flixvora.ui.design.FlixPosterCard
 import com.flixvora.ui.design.FlixType
@@ -133,7 +134,7 @@ fun FlixWatchlistScreen(
                 contentPadding = PaddingValues(
                     start = FlixDimen.screenPadding,
                     end = FlixDimen.screenPadding,
-                    bottom = 96.dp,
+                    bottom = FlixDimen.overlayBottom(LocalBottomBarSpace.current),
                 ),
                 horizontalArrangement = Arrangement.spacedBy(FlixDimen.cardGap),
                 verticalArrangement = Arrangement.spacedBy(FlixDimen.s3),
@@ -164,7 +165,7 @@ fun FlixWatchlistScreen(
                 contentPadding = PaddingValues(
                     start = FlixDimen.screenPadding,
                     end = FlixDimen.screenPadding,
-                    bottom = 96.dp,
+                    bottom = FlixDimen.overlayBottom(LocalBottomBarSpace.current),
                 ),
                 verticalArrangement = Arrangement.spacedBy(FlixDimen.s3),
             ) {

@@ -34,7 +34,12 @@ enum class MainNavTab(val label: String) {
 data class AudioTrackMetadata(
     val id: String,
     val language: String,
+    /** ISO code when the catalogue states it; blank when the label is all we have. */
     val code: String,
+    /**
+     * Technical facts the catalogue actually published. Blank means "not stated" and is never
+     * filled in with a guess: the player used to print "AAC · 2.0 Stereo" for every track.
+     */
     val codec: String,
     val channels: String,
     val bitrate: String,
@@ -45,7 +50,14 @@ data class AudioTrackMetadata(
      * language the user picked.
      */
     val dubResourceId: String = ""
-)
+) {
+    /** "AAC · 2.0 Stereo" when the catalogue says so, null when it says nothing. */
+    val techSummary: String?
+        get() = listOf(codec, channels)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+            .ifBlank { null }
+}
 
 @Immutable
 data class CastMember(

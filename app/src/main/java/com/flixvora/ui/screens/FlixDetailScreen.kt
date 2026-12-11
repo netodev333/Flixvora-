@@ -75,6 +75,7 @@ import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.bounceClickable
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.FlixMediaRow
 import com.flixvora.ui.design.FlixSectionHeader
 import com.flixvora.ui.design.AccentPill
@@ -186,7 +187,7 @@ fun FlixDetailScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(FlixColor.bg),
-        contentPadding = PaddingValues(bottom = 96.dp),
+        contentPadding = PaddingValues(bottom = FlixDimen.overlayBottom(LocalBottomBarSpace.current)),
     ) {
         if (minimalPlayer && topSpace > 0.dp) {
             item("stage-space") {
@@ -236,7 +237,7 @@ fun FlixDetailScreen(
                             },
                         )
                         FlixScrimIcon(
-                            icon = { Icon(Icons.Filled.Dns, contentDescription = "Sources", tint = FlixColor.textPrimary) },
+                            icon = { Icon(Icons.Filled.Dns, contentDescription = stringResource(R.string.detail_sources), tint = FlixColor.textPrimary) },
                             onClick = onOpenSources,
                         )
                     }
@@ -303,7 +304,7 @@ fun FlixDetailScreen(
             val actionIcons: @Composable () -> Unit = {
                 FlixActionIcon(
                     icon = if (inWatchlist) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                    label = "My list",
+                    label = stringResource(R.string.my_list),
                     active = inWatchlist,
                     sound = null,
                     haptic = null,
@@ -311,7 +312,7 @@ fun FlixDetailScreen(
                 )
                 FlixActionIcon(
                     icon = Icons.Filled.Download,
-                    label = "Download",
+                    label = stringResource(R.string.download),
                     onClick = {
                         showQualitySheet = true
                         // Qualities are resolved when the sheet opens instead of on
@@ -321,7 +322,7 @@ fun FlixDetailScreen(
                 )
                 FlixActionIcon(
                     icon = Icons.Filled.Cast,
-                    label = "Party",
+                    label = stringResource(R.string.detail_party),
                     onClick = onOpenWatchParty,
                 )
             }
@@ -362,7 +363,7 @@ fun FlixDetailScreen(
                     onClick = onToggleWatchlist,
                 )
                 Spacer(Modifier.width(FlixDimen.s2))
-                GhostPill(text = "Sources", icon = Icons.Filled.Dns, onClick = onOpenSources)
+                GhostPill(text = stringResource(R.string.detail_sources), icon = Icons.Filled.Dns, onClick = onOpenSources)
             }
         }
 
@@ -521,7 +522,7 @@ fun FlixDetailScreen(
 
         if (detailTab == 3) item("comments") {
             Spacer(Modifier.height(FlixDimen.sectionGap))
-            FlixSectionHeader(title = "Comments", actionLabel = "${comments.size}")
+            FlixSectionHeader(title = stringResource(R.string.detail_comments), actionLabel = "${comments.size}")
             Column(Modifier.padding(horizontal = FlixDimen.screenPadding)) {
                 OutlinedTextField(
                     value = commentDraft,
@@ -587,7 +588,7 @@ fun FlixDetailScreen(
                         Spacer(Modifier.height(2.dp))
                         if (hidden) {
                             Text(
-                                text = "Spoiler hidden — tap to reveal",
+                                text = stringResource(R.string.detail_spoiler_hidden),
                                 color = accent.primary,
                                 fontSize = FlixType.bodySm,
                                 modifier = Modifier.clickable { revealedSpoilers = revealedSpoilers + comment.id },
@@ -604,7 +605,7 @@ fun FlixDetailScreen(
 
         if (detailTab == 2) item("recommendations") {
             FlixMediaRow(
-                title = "More like this",
+                title = stringResource(R.string.detail_more_like_this),
                 items = recommendations,
                 onItem = onOpenRecommendation,
             )

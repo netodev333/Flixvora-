@@ -983,3 +983,16 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   the clock used to be dead black. `AmbientSpill(fade = AmbientSpillFade.Up, height = statusBarTop)`
   now lights exactly that strip from the picture's own top edge (mirrored up, out at the top of the
   screen) using the same 10 Hz sampler, so it is as accurate as the light below the frame.
+
+## Deep testing (device)
+
+- Emulator: `flixtest` (Pixel 5, android-33 google_apis, x86_64). No KVM here, so boot with
+  `-gpu guest -accel off` (TCG); a cold boot takes ~8 min and every tap ~2-4 s.
+- `adb exec-out screencap` returns a **black** frame in this headless setup. `adb emu screenrecord
+  screenshot <dir>` also renders blank. Visual truth comes from Robolectric
+  (`app/build/screens/*.png`); the device is used for behaviour through `uiautomator dump`.
+- `uiautomator dump` reports `clickable=true` only on the parent row, so tap **row centres**, and
+  match labels exactly — `"Me"` also matches "Medium", `"Storage"` matches the header subtitle.
+- The upstream (MovieBox) answers `403 Service not available in current region` from this network,
+  so streams, downloads and some category tabs stay empty here. That is the environment, not the app.
+- Bug log from the v1.0.15 sweep: `DEEP-TEST-BUGS.md`.

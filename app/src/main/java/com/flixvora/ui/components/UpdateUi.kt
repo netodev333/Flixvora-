@@ -40,6 +40,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.flixvora.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -158,7 +160,7 @@ fun FlixUpdateCard(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "What's new",
+                            text = stringResource(R.string.update_whats_new),
                             color = FlixColor.textPrimary,
                             fontSize = FlixType.bodySm,
                             fontWeight = FontWeight.SemiBold,
@@ -226,7 +228,7 @@ fun FlixUpdateCard(
                     fontSize = FlixType.caption,
                 )
                 Spacer(Modifier.height(FlixDimen.s2))
-                BouncyButton(text = "Uninstall and reinstall", enabled = true, onClick = onUninstall)
+                BouncyButton(text = stringResource(R.string.update_uninstall_reinstall), enabled = true, onClick = onUninstall)
             }
 
             if (!update.message.isNullOrBlank() && !available && !update.isChecking) {

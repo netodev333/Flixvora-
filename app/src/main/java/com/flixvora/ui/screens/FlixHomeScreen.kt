@@ -105,6 +105,7 @@ import com.flixvora.R
 import com.flixvora.core.CurrentYear
 import com.flixvora.core.CategoryFilter
 import com.flixvora.core.CategoryGridFilter
+import com.flixvora.core.BrowseTabs
 import com.flixvora.core.ContinueWatchingOrder
 
 private val HOME_CATEGORIES = listOf("Trending", "Movies", "Anime", "Web Series")
@@ -216,15 +217,15 @@ fun FlixHomeScreen(
                 Column(Modifier.fillMaxSize()) {
                     FlixSkeletonRow()
                     FlixSkeletonRow("Trending now")
-                    FlixSkeletonRow("New releases")
+                    FlixSkeletonRow(stringResource(R.string.home_new_releases))
                 }
             }
 
             uiState.loadError != null && catalog.isEmpty() -> {
                 FlixStateMessage(
-                    title = "Could not load the catalogue",
+                    title = stringResource(R.string.home_catalogue_failed),
                     message = uiState.loadError,
-                    actionLabel = "Retry",
+                    actionLabel = stringResource(R.string.retry),
                     onAction = onRefresh,
                     modifier = Modifier.padding(top = FlixDimen.s12),
                 )
@@ -305,7 +306,7 @@ fun FlixHomeScreen(
                     if (continueWatching.isNotEmpty() && uiState.searchQuery.isBlank()) {
                         item("continue") {
                             FlixMediaRow(
-                                title = "Continue watching",
+                                title = stringResource(R.string.home_continue_watching),
                                 items = continueWatching,
                                 layout = FlixRowLayout.LANDSCAPE,
                                 onItem = onOpenDetail,
@@ -315,7 +316,19 @@ fun FlixHomeScreen(
 
                     if (uiState.searchQuery.isBlank()) {
                         item("for_you") {
-                            ForYouMosaic(items = forYou, onItem = onOpenDetail)
+                            ForYouMosaic(
+                                items = forYou,
+                                onItem = onOpenDetail,
+                                // "See all" opens the same list the chip shows; it used to open
+                                // the first card's detail page.
+                                onSeeAll = {
+                                    val category = uiState.selectedCategory
+                                    onOpenBrowse(
+                                        BrowseTabs.tabIdFor(category),
+                                        if (category == "Trending") "For you" else category,
+                                    )
+                                },
+                            )
                         }
                     }
 
@@ -330,7 +343,7 @@ fun FlixHomeScreen(
                     if (uiState.searchQuery.isBlank()) {
                         item("new") {
                             FlixMediaRow(
-                                title = "New releases",
+                                title = stringResource(R.string.home_new_releases),
                                 items = newReleases,
                                 badgeFor = { item ->
                                     if (CurrentYear.isRecent(item.year)) "NEW" else null
@@ -340,7 +353,7 @@ fun FlixHomeScreen(
                         }
                         item("top_ten") {
                             SectionHeader(
-                                title = "Top 10 this week",
+                                title = stringResource(R.string.home_top_10),
                                 icon = Icons.Filled.Leaderboard,
                                 modifier = Modifier.padding(
                                     horizontal = FlixDimen.screenPadding,
@@ -361,7 +374,7 @@ fun FlixHomeScreen(
                     if (uiState.searchQuery.isBlank()) {
                         item("more_title") {
                             SectionHeader(
-                                title = "More to explore",
+                                title = stringResource(R.string.home_more_to_explore),
                                 icon = Icons.Filled.AutoAwesome,
                                 modifier = Modifier.padding(
                                     horizontal = FlixDimen.screenPadding,
@@ -481,15 +494,15 @@ private fun CategoryGrid(
         heroItems.isEmpty() && error != null -> FlixStateMessage(
             title = "Could not load $category",
             message = error,
-            actionLabel = "Retry",
+            actionLabel = stringResource(R.string.retry),
             onAction = onRetry,
             modifier = Modifier.padding(top = FlixDimen.s12),
         )
 
         heroItems.isEmpty() -> FlixStateMessage(
             title = "No $category titles",
-            message = "The catalogue did not return anything for this section.",
-            actionLabel = "Retry",
+            message = stringResource(R.string.home_section_empty),
+            actionLabel = stringResource(R.string.retry),
             onAction = onRetry,
             modifier = Modifier.padding(top = FlixDimen.s12),
         )
@@ -519,7 +532,7 @@ private fun CategoryGrid(
             if (showsRails && ranked.size >= 3) {
                 item(span = { GridItemSpan(3) }, key = "category_top_ten") {
                     SectionHeader(
-                        title = "Top 10 this week",
+                        title = stringResource(R.string.home_top_10),
                         icon = Icons.Filled.Leaderboard,
                         modifier = Modifier.padding(vertical = FlixDimen.s2),
                     )
@@ -530,7 +543,7 @@ private fun CategoryGrid(
             if (showsRails) {
                 item(span = { GridItemSpan(3) }, key = "category_new") {
                     FlixMediaRow(
-                        title = "New releases",
+                        title = stringResource(R.string.home_new_releases),
                         items = newReleases,
                         badgeFor = { item ->
                             if (CurrentYear.isRecent(item.year)) "NEW" else null
@@ -667,6 +680,7 @@ private fun FlixTopBar(
 private fun ForYouMosaic(
     items: List<MediaTitle>,
     onItem: (MediaTitle) -> Unit,
+    onSeeAll: () -> Unit,
 ) {
     if (items.size < 5) return
     BoxWithConstraints(
@@ -677,10 +691,10 @@ private fun ForYouMosaic(
         val cell = (maxWidth - FlixDimen.screenPadding * 2 - FlixDimen.s2) / 2
         Column {
             SectionHeader(
-                title = "For you",
+                title = stringResource(R.string.home_for_you),
                 icon = Icons.Filled.AutoAwesome,
-                actionLabel = "See all",
-                onAction = { onItem(items.first()) },
+                actionLabel = stringResource(R.string.home_see_all),
+                onAction = onSeeAll,
                 modifier = Modifier.padding(horizontal = FlixDimen.screenPadding),
             )
             Spacer(Modifier.height(FlixDimen.s3))

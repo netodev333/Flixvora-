@@ -55,6 +55,7 @@
     <string name="from_the_match_feed">From the match feed</string>
     <string name="genre">Genre</string>
     <string name="incorrect_pin">Incorrect PIN. Try again.</string>
+    <string name="pin_locked_retry" formatted="true">Too many attempts. Try again in %1$ds.</string>
     <string name="lbl_10">-10</string>
     <string name="lbl_10_2">+10</string>
     <string name="lbl_15s">-15s</string>
@@ -156,4 +157,174 @@
     <string name="select_all_episodes" formatted="true">Select all %1$d episodes</string>
     <string name="clear_selection">Clear selection</string>
     <string name="download_selected_episodes" formatted="true">Download %1$d selected episodes</string>
+
+
+    <!-- Settings screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_bar_subtitle">Playback, storage and profiles</string>
+    <string name="settings_manage">Manage</string>
+    <string name="settings_playback_title">Playback</string>
+    <string name="settings_playback_summary">Autoplay, background audio, quality</string>
+    <string name="settings_sound_title">Sound and haptics</string>
+    <string name="settings_sound_summary">Volume, groups, haptic strength</string>
+    <string name="settings_downloads_title">Downloads</string>
+    <string name="settings_downloads_summary">Quality, Wi-Fi only, auto delete</string>
+    <string name="settings_storage_title">Storage</string>
+    <string name="settings_storage_summary">Cache size, temp files</string>
+    <string name="settings_profiles_title">Profiles and parental lock</string>
+    <string name="settings_profiles_summary">Who can watch what</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_appearance_summary">Theme, gradients, motion</string>
+    <string name="settings_language_title">Language and notifications</string>
+    <string name="settings_language_summary">App language, alerts</string>
+    <string name="settings_privacy_title">Privacy and data</string>
+    <string name="settings_privacy_summary">History, searches, country</string>
+    <string name="settings_about_title">About</string>
+    <string name="settings_about_summary">Version and updates</string>
+    <string name="settings_section_what_plays">What plays</string>
+    <string name="settings_autoplay_next">Autoplay next episode</string>
+    <string name="settings_autoplay_hint">Start the next episode automatically</string>
+    <string name="settings_background_audio">Background audio</string>
+    <string name="settings_background_audio_hint">Keep audio playing when you leave the app</string>
+    <string name="settings_stream_quality">Stream quality</string>
+    <string name="settings_subtitle_language">Subtitle language</string>
+    <string name="settings_download_quality">Download quality</string>
+    <string name="settings_wifi_only">Download on Wi-Fi only</string>
+    <string name="settings_wifi_only_hint">Mobile data is never used for downloads</string>
+    <string name="settings_delete_after_watching">Delete after watching</string>
+    <string name="settings_delete_after_hint">Removes a downloaded episode once finished</string>
+    <string name="settings_data_saver">Data saver</string>
+    <string name="settings_data_saver_hint">Prefer lower bitrate streams on mobile data</string>
+    <string name="settings_volume">Volume</string>
+    <string name="settings_sound_effects">Sound effects</string>
+    <string name="settings_sound_hint">Taps, swipes, downloads and alerts</string>
+    <string name="settings_respect_silent">Respect silent mode</string>
+    <string name="settings_respect_silent_hint">Stay quiet while the phone is on silent or Do Not Disturb</string>
+    <string name="settings_haptics">Haptics</string>
+    <string name="settings_haptic_hint">A short vibration on taps, saves and switches</string>
+    <string name="settings_preview_tap">Preview tap</string>
+    <string name="settings_preview_save">Preview save</string>
+    <string name="settings_preview_done">Preview done</string>
+    <string name="settings_oled">Pure black (OLED)</string>
+    <string name="settings_oled_hint">Drop every surface to #000000. Saves power on AMOLED panels</string>
+    <string name="settings_ambient_light">Ambient light</string>
+    <string name="settings_ambient_hint">Spill the light of the picture that is playing around the player</string>
+    <string name="settings_liquid_glass">Liquid glass</string>
+    <string name="settings_liquid_glass_hint">Blur whatever sits behind the bars, the mini player and the snackbar</string>
+    <string name="settings_colour">Colour</string>
+    <string name="settings_monochrome">Monochrome</string>
+    <string name="settings_change">Change</string>
+    <string name="settings_save">Save</string>
+    <string name="settings_selected">Selected</string>
+    <string name="settings_set_pin">Set PIN</string>
+    <string name="settings_change_pin">Change PIN</string>
+    <string name="settings_set_parental_pin">Set parental PIN</string>
+    <string name="settings_remove_pin">Remove parental PIN</string>
+    <string name="settings_current_pin">Current PIN</string>
+    <string name="settings_new_pin">New PIN (4-6 digits)</string>
+    <string name="settings_confirm_new_pin">Confirm new PIN</string>
+    <string name="settings_pin_hint">Switching to Safe mode never asks for the PIN. Removing it drops back to Safe mode.</string>
+    <string name="settings_profiles_hint">Safe mode needs no password. Open Adult (18+) to set a 4-6 digit PIN.</string>
+    <string name="settings_adult_mode">Unlocks 18+ catalogue · you will set a PIN</string>
+    <string name="settings_adult_mode_hint">PIN required · unlocks 18+ catalogue</string>
+    <string name="settings_safe_mode_hint">Family friendly titles only · no PIN</string>
+    <string name="settings_profile_adult_active">Active · 18+ catalogue</string>
+    <string name="settings_profile_safe_active">Active · family friendly titles only</string>
+    <string name="settings_app_language">App language</string>
+    <string name="settings_language_hint">Hindi translates the app\'s own labels. Titles keep their original language.</string>
+    <string name="settings_system_default">System default</string>
+    <string name="settings_history_hint">Stored in this device\'s Room database</string>
+    <string name="settings_storage_detail">Offline files and queue metadata</string>
+    <string name="settings_search_history">Search history</string>
+    <string name="settings_search_history_hint">Recent queries kept for quick access</string>
+    <string name="settings_country_dial">Country and dial code</string>
+    <string name="settings_country_hint">Used for login and the default Live TV region</string>
+    <string name="settings_build" formatted="true">Build %1$s · %2$s</string>
+    <string name="settings_version" formatted="true">v%1$s</string>
+    <string name="settings_quality_auto">Auto</string>
+    <string name="settings_quality_low">Low</string>
+    <string name="settings_quality_medium">Medium</string>
+    <string name="settings_quality_highest">Highest</string>
+
+
+    <!-- Screens -->
+    <string name="watch_history">Watch history</string>
+    <string name="home_continue_watching">Continue watching</string>
+    <string name="home_for_you">For you</string>
+    <string name="home_more_to_explore">More to explore</string>
+    <string name="home_new_releases">New releases</string>
+    <string name="home_top_10">Top 10 this week</string>
+    <string name="home_see_all">See all</string>
+    <string name="home_catalogue_failed">Could not load the catalogue</string>
+    <string name="home_section_empty">The catalogue did not return anything for this section.</string>
+    <string name="browse_clear_filters">Clear filters</string>
+    <string name="browse_section_failed">Could not load this section</string>
+    <string name="browse_no_match">No match</string>
+    <string name="browse_no_match_body">No title in this section matches the selected filters.</string>
+    <string name="browse_nothing_here">Nothing here yet</string>
+    <string name="browse_empty_body">This section has no titles right now.</string>
+    <string name="detail_cast">Cast:</string>
+    <string name="detail_comments">Comments</string>
+    <string name="detail_more_like_this">More like this</string>
+    <string name="detail_party">Party</string>
+    <string name="detail_sources">Sources</string>
+    <string name="detail_spoiler_hidden">Spoiler hidden — tap to reveal</string>
+    <string name="diagnostics_connection_check">Connection check</string>
+    <string name="diagnostics_each_part">What each part of the catalogue answered</string>
+    <string name="intro_skip">Skip</string>
+    <string name="intro_change_later">You can change everything later in Settings.</string>
+    <string name="me_all_settings">All settings</string>
+    <string name="me_clear_downloads">Clear downloads</string>
+    <string name="rank_charts_hourly">Charts refreshed hourly</string>
+    <string name="rank_failed">Could not load rankings</string>
+    <string name="rank_empty">Nothing ranked yet</string>
+    <string name="rank_empty_body">This chart is empty right now.</string>
+    <string name="search_title">Search</string>
+    <string name="player_forward_10">Forward 10 seconds</string>
+    <string name="player_rewind_10">Rewind 10 seconds</string>
+    <string name="player_previous_episode">Previous episode</string>
+    <string name="player_next_episode">Next episode</string>
+    <string name="player_show_controls">Show player controls</string>
+    <string name="ps_player">Player</string>
+    <string name="ps_speed">Speed</string>
+    <string name="ps_aspect">Aspect</string>
+    <string name="ps_language_size">Language &amp; size</string>
+    <string name="ps_lock_controls">Lock controls</string>
+    <string name="ps_picture_in_picture">Picture in picture</string>
+    <string name="ps_autoplay_next">Autoplay next</string>
+    <string name="ps_download_this_video">Download this video</string>
+    <string name="ps_applies_to_whole_app">Applies to the whole app</string>
+    <string name="update_whats_new">What\'s new</string>
+    <string name="update_uninstall_reinstall">Uninstall and reinstall</string>
+    <string name="shuffler_swipe_deck">Swipe the deck</string>
+    <string name="shuffler_view_details">View Details</string>
+
+
+    <!-- Player settings sheet -->
+    <string name="ps_player_settings">Player settings</string>
+    <string name="ps_playback_speed">Playback speed</string>
+    <string name="ps_back_to_settings">Back to settings</string>
+    <string name="ps_close_settings">Close settings</string>
+    <string name="ps_on">On</string>
+    <string name="ps_off">Off</string>
+    <string name="ps_default">Default</string>
+    <string name="ps_normal">Normal</string>
+    <string name="ps_follows_picture">Follows the picture</string>
+    <string name="ps_playing_now">Playing now</string>
+    <string name="ps_in_this_stream">In this stream</string>
+    <string name="ps_saved_to_downloads">Saved to Downloads</string>
+    <string name="ps_keep_watching_outside">Keep watching outside the app</string>
+    <string name="ps_play_the_next_one">Play the next one</string>
+    <string name="ps_text_size">Text size</string>
+    <string name="ps_captions">Captions</string>
+    <string name="ps_display">Display</string>
+    <string name="ps_video">Video</string>
+    <string name="ps_playback">Playback</string>
+    <string name="ps_audio">Audio</string>
+    <string name="ps_quality_unavailable">The quality list is unavailable for this stream.</string>
+    <string name="ps_one_audio_track">This stream carries one audio track.</string>
+    <string name="ps_no_episodes">This title has no episodes.</string>
+    <string name="ps_playing_suffix">playing</string>
+
+    <string name="player_playing_hint" formatted="true">Playing %1$s. Double tap to show controls</string>
 </resources>

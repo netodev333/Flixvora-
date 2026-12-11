@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flixvora.ui.theme.LocalAccentTheme
@@ -81,6 +82,16 @@ object FlixDimen {
     val landscapeWidth = 208.dp
     val posterAspect = 2f / 3f
     val landscapeAspect = 16f / 9f
+
+    /** Breathing room below the last row of a scrolling overlay. */
+    val overlayBreathing = 96.dp
+
+    /**
+     * Bottom padding for an overlay list. The nav bar floats over every screen, so its measured
+     * height has to be added on top of the breathing room or the last row sits under the bar.
+     * A docked bar reports 0.dp and nothing moves.
+     */
+    fun overlayBottom(barSpace: Dp): Dp = overlayBreathing + barSpace
 }
 
 object FlixType {

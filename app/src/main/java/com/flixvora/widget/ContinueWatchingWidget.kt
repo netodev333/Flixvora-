@@ -164,27 +164,60 @@ internal object WidgetPosters {
         cache[url] = bitmap
     }
 
-    /** Warms the cache for a batch of urls within a fixed budget. */
-    fun prefetch(urls: List<String>, budgetMs: Long = 3_000L) {
+    /**
+     * Warms the cache for a batch of urls off the binder thread.
+     *
+     * The row factory runs on the app's main thread, so waiting here used to freeze the app for
+     * the whole budget (up to 3 s of HTTP) every time the launcher asked for data. The batch now
+     * runs in the background and [onDone] reports how many posters became available, which is the
+     * only case worth re-rendering for.
+     */
+    fun prefetchAsync(urls: List<String>, budgetMs: Long = 3_000L, onDone: (Int) -> Unit = {}) {
+        val pending = urls.distinct().filter { cached(it) == null }
+        if (pending.isEmpty() || !running.compareAndSet(false, true)) return
         val deadline = System.currentTimeMillis() + budgetMs
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
-        try {
-            val tasks = urls.distinct().filter { cached(it) == null }.map { url ->
-                pool.submit { if (System.currentTimeMillis() < deadline) load(url) }
+        val loaded = java.util.concurrent.atomic.AtomicInteger()
+        // The orchestrator is its own thread: queueing the fan-out on [pool] would let the
+        // workers starve behind the task that waits for them.
+        orchestrator.execute {
+            try {
+                val workers = pending.map { url ->
+                    pool.submit {
+                        if (System.currentTimeMillis() < deadline && load(url) != null) loaded.incrementAndGet()
+                    }
+                }
+                workers.forEach { worker -> runCatching { worker.get(budgetMs, java.util.concurrent.TimeUnit.MILLISECONDS) } }
+            } finally {
+                running.set(false)
+                if (loaded.get() > 0) runCatching { onDone(loaded.get()) }
             }
-            tasks.forEach { task ->
-                val left = deadline - System.currentTimeMillis()
-                if (left > 0) runCatching { task.get(left, java.util.concurrent.TimeUnit.MILLISECONDS) }
-            }
-        } finally {
-            pool.shutdownNow()
         }
     }
+
+    private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val orchestrator = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
 }
 
-internal fun Context.recentHistory(limit: Int): List<HistoryEntity> = runCatching {
-    runBlocking { MovieDatabase.getDatabase(this@recentHistory).movieDao().recentHistory(limit) }
-}.getOrDefault(emptyList())
+private val widgetIo = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+/**
+ * Watch history for the widget, read off the binder thread.
+ *
+ * Room only offers a suspending query, and the row factory calls this on the app's main thread,
+ * so the query is handed to a worker and awaited with a hard cap: a slow disk makes the widget
+ * show nothing for a moment instead of freezing the app.
+ */
+internal fun Context.recentHistory(limit: Int, waitMs: Long = 2_000L): List<HistoryEntity> {
+    val task = widgetIo.submit(java.util.concurrent.Callable {
+        runBlocking { MovieDatabase.getDatabase(this@recentHistory).movieDao().recentHistory(limit) }
+    })
+    return runCatching { task.get(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        .getOrElse {
+            task.cancel(true)
+            emptyList()
+        }
+}
 
 internal fun toast(context: Context, msg: String) {
     runCatching { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
