@@ -42,6 +42,7 @@ import com.flixvora.data.model.RankingCategory
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.FilterPillRow
 import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixStateMessage
@@ -67,7 +68,7 @@ fun FlixRankScreen(
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
         FlixScreenBar(
             title = stringResource(R.string.rankings),
-            subtitle = "Charts refreshed hourly",
+            subtitle = stringResource(R.string.rank_charts_hourly),
             onBack = onBack,
             actions = {
                 if (isLoading) CircularProgressIndicator(
@@ -98,9 +99,9 @@ fun FlixRankScreen(
             ) { CircularProgressIndicator(color = accent.primary) }
 
             items.isEmpty() -> FlixStateMessage(
-                title = "Nothing ranked yet",
+                title = if (error != null) "Could not load rankings" else "Nothing ranked yet",
                 message = error ?: "This chart is empty right now.",
-                actionLabel = "Retry",
+                actionLabel = stringResource(R.string.retry),
                 onAction = onRetry,
                 modifier = Modifier.padding(top = FlixDimen.s12),
             )
@@ -110,7 +111,7 @@ fun FlixRankScreen(
                     start = FlixDimen.screenPadding,
                     end = FlixDimen.screenPadding,
                     top = FlixDimen.s4,
-                    bottom = FlixDimen.s12,
+                    bottom = FlixDimen.overlayBottom(LocalBottomBarSpace.current),
                 ),
                 verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
             ) {

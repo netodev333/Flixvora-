@@ -21,14 +21,18 @@ import com.flixvora.core.AutoDeletePolicy
 import com.flixvora.core.AppOverlay
 import com.flixvora.core.BackLayer
 import com.flixvora.core.BackStack
+import com.flixvora.core.BrowseTabs
+import com.flixvora.core.CategoryErrorCopy
 import com.flixvora.core.CategoryFallback
 import com.flixvora.core.CategoryFilter
 import com.flixvora.core.DownloadMath
 import com.flixvora.core.DownloadQualityPolicy
 import com.flixvora.core.GenreMatcher
+import com.flixvora.core.HistoryGate
 import com.flixvora.core.LiveMirrorOrder
 import com.flixvora.core.MetaLine
 import com.flixvora.core.PinAttemptLimiter
+import com.flixvora.core.PinLockout
 import com.flixvora.core.PinPolicy
 import com.flixvora.core.sfx.DownloadFeedback
 import com.flixvora.core.sfx.FlixFeedback
@@ -148,6 +152,12 @@ data class FlixvoraUiState(
     val showPinDialogFor: ProfileType? = null,
     /** True while [showPinDialogFor] means "create the first PIN", not "enter the PIN". */
     val pinSetupRequired: Boolean = false,
+    /** A submitted PIN did not match; the dialog shows it inline instead of only a toast. */
+    val pinError: Boolean = false,
+    /** Seconds left on the wrong-PIN backoff, or null when the keypad is open. */
+    val pinLockSeconds: Int? = null,
+    /** PBKDF2 runs off the main thread, so the dialog needs a spinner state while it works. */
+    val pinBusy: Boolean = false,
     /** Title waiting on the parental PIN before it can play. */
     val pendingRestrictedPlay: MediaTitle? = null,
     val accentTheme: FlixvoraAccentTheme = FlixvoraAccentTheme.MONO_VOID,
@@ -329,6 +339,8 @@ data class FlixvoraUiState(
         get() = liveComingSoon
 }
 
+private const val MAX_TRACKED_PROGRESS = 64
+
 class FlixvoraViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefs = PreferencesManager(application)
@@ -352,7 +364,15 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     private var searchJob: Job? = null
     private var updateJob: Job? = null
-    private val lastSavedProgress = mutableMapOf<String, Long>()
+    /**
+     * Last written position per title, used to skip writes under 10 s of movement. Bounded
+     * because a long session touches every title it previews; an evicted title only costs one
+     * extra write if it is played again.
+     */
+    private val lastSavedProgress = object : LinkedHashMap<String, Long>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?): Boolean =
+            size > MAX_TRACKED_PROGRESS
+    }
     private val categoryCache = mutableMapOf<String, List<MediaTitle>>()
 
     /** Sources ExoPlayer already rejected in the current session. */
@@ -1024,7 +1044,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         val tabId = categoryTabId(category)
         _uiState.update { it.copy(categoryItems = emptyList(), categoryLoading = true) }
         viewModelScope.launch(Dispatchers.IO) {
+            // The first failure is what the empty grid has to explain: an empty response and a
+            // dead connection are different problems for the user.
+            var failure: Throwable? = null
             var subjects = runCatching { repository.getCategoryList(tabId, 1, CATEGORY_PAGE_SIZE) }
+                .onFailure { failure = it }
                 .getOrDefault(emptyList())
             if (subjects.isEmpty()) {
                 subjects = runCatching { repository.getTabOperatingSubjects(tabId, 1) }.getOrDefault(emptyList())
@@ -1066,7 +1090,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                         // no next page to ask the catalogue for.
                         categoryHasMore = titles.isNotEmpty(),
                         categoryError = if (resolved.isEmpty()) {
-                            "No $category titles could be loaded — the catalogue server is unreachable on this network"
+                            CategoryErrorCopy.message(category, failure)
                         } else null
                     )
                 }
@@ -1187,12 +1211,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         setCategory(category)
     }
 
-    private fun categoryTabId(category: String): Int = when (category) {
-        "Movies" -> 1
-        "Web Series" -> 5
-        "Anime" -> 8
-        else -> 1
-    }
+    private fun categoryTabId(category: String): Int = BrowseTabs.tabIdFor(category)
 
     fun setGenre(genre: String) {
         _uiState.update { it.copy(selectedGenre = genre) }
@@ -2098,7 +2117,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             val categories = runCatching { repository.getRankingCategories() }.getOrDefault(emptyList())
             val type = _uiState.value.rankCategoryType
                 ?: categories.firstOrNull { it.type.isNotBlank() }?.type
-            val subjects = runCatching { repository.getRankingList(type, 1) }.getOrDefault(emptyList())
+            // Only a failed chart request is an error; an empty chart is just empty.
+            var failure: Throwable? = null
+            val subjects = runCatching { repository.getRankingList(type, 1) }
+                .onFailure { failure = it }
+                .getOrDefault(emptyList())
             val mapped = subjects.map { DataBridge.movieSubjectToMediaTitle(it) }
             rememberRestricted(mapped)
             val items = visibleForProfile(mapped)
@@ -2110,7 +2133,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                         rankItems = items,
                         rankCategoryType = type,
                         rankLoading = false,
-                        rankError = if (items.isEmpty()) "No ranked titles right now" else null
+                        rankError = failure?.let {
+                            "Could not load rankings — check your connection and retry."
+                        }
                     )
                 }
             }
@@ -2139,7 +2164,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     fun loadInbox(force: Boolean = false) {
         _uiState.update { it.copy(inboxLoading = true, inboxError = null) }
         viewModelScope.launch(Dispatchers.IO) {
-            val messages = runCatching { repository.getInbox(1) }.getOrDefault(emptyList())
+            // An empty inbox is a state, not a failure: only a thrown request is an error.
+            var failure: Throwable? = null
+            val messages = runCatching { repository.getInbox(1) }
+                .onFailure { failure = it }
+                .getOrDefault(emptyList())
             val counts = runCatching { repository.getUnreadCounts() }.getOrNull()
             val unread = counts?.let {
                 it.systemCnt + it.interactiveCnt + it.commentCnt + it.likeCnt + it.newFollowerCnt + it.dmUnreadCnt
@@ -2160,7 +2189,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                         },
                         unreadCount = unread,
                         inboxLoading = false,
-                        inboxError = if (messages.isEmpty()) "No messages yet" else null
+                        inboxError = failure?.let {
+                            "Could not load messages — check your connection and retry."
+                        }
                     )
                 }
             }
@@ -2858,7 +2889,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     fun saveProgress(session: PlayerSession, positionMs: Long, durationMs: Long) {
         if (positionMs > 0) livePositionMs = positionMs
-        if (session.subjectId.isBlank() || session.isLive || durationMs <= 0L) return
+        if (session.subjectId.isBlank() || session.isLive) return
+        // A stream that failed before the first frame still reports position 0 with a known
+        // duration; writing that row put titles nobody watched into History at 0%.
+        if (!HistoryGate.shouldRecord(positionMs, durationMs)) return
         // The player reports every 15 s; writing every report meant a full row rewrite for a
         // position that had barely moved. Skip writes under 10 s of movement.
         val key = "${session.subjectId}:${session.season}:${session.episode}"
@@ -3205,14 +3239,23 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     fun verifyPinAndUnlock(pin: String) {
         val target = _uiState.value.showPinDialogFor ?: return
+        if (_uiState.value.pinBusy) return
+        _uiState.update { it.copy(pinBusy = true, pinError = false) }
         viewModelScope.launch {
             // PBKDF2 is deliberately slow; verifying it on the main thread would
             // stutter the dialog animation.
-            val ok = withContext(Dispatchers.Default) { pinMatches(pin) }
-            if (!ok) return@launch
+            val verdict = withContext(Dispatchers.Default) { checkPin(pin) }
+            _uiState.update { it.copy(pinBusy = false).withPinVerdict(verdict) }
+            if (verdict != PinVerdict.OK) return@launch
             finishUnlock(target)
         }
     }
+
+    /** Wrong PIN and locked keypad need different copy in the prompt, not just a toast. */
+    private fun FlixvoraUiState.withPinVerdict(verdict: PinVerdict): FlixvoraUiState = copy(
+        pinError = verdict == PinVerdict.WRONG,
+        pinLockSeconds = PinLockout.secondsLeft(pinLimiter.lockedForMs()),
+    )
 
     /** First-time path: no PIN exists yet, so the entered PIN becomes the lock for Adult mode. */
     fun createPinAndUnlockAdult(pin: String) {
@@ -3221,11 +3264,24 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             FlixFeedback.play(Sfx.PIN_ERROR)
             FlixFeedback.haptic(FlixHaptic.ERROR)
             showToast("PIN must be 4-6 digits")
+            _uiState.update { it.copy(pinError = true) }
             return
         }
-        prefs.parentalPinHash = PinPolicy.hash(pin)
-        _uiState.update { it.copy(hasParentalPin = true) }
-        viewModelScope.launch { finishUnlock(target) }
+        if (_uiState.value.pinBusy) return
+        _uiState.update { it.copy(pinBusy = true, pinError = false) }
+        viewModelScope.launch {
+            // Same PBKDF2 cost as verify: hashing on the UI thread froze the dialog long
+            // enough for the system to raise an ANR on slower devices.
+            val hash = withContext(Dispatchers.Default) { PinPolicy.hash(pin) }
+            prefs.parentalPinHash = hash
+            _uiState.update { it.copy(hasParentalPin = true, pinBusy = false) }
+            finishUnlock(target)
+        }
+    }
+
+    /** Typing clears the inline error so the dialog never looks stuck. */
+    fun clearPinError() {
+        if (_uiState.value.pinError) _uiState.update { it.copy(pinError = false) }
     }
 
     private suspend fun finishUnlock(target: ProfileType) {
@@ -3233,7 +3289,15 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         FlixFeedback.haptic(FlixHaptic.SUCCESS)
         prefs.unlockedProfiles = prefs.unlockedProfiles.apply { add(target.id) }
         prefs.adultContentEnabled = target == ProfileType.ADULT
-        _uiState.update { it.copy(showPinDialogFor = null, pinSetupRequired = false) }
+        _uiState.update {
+            it.copy(
+                showPinDialogFor = null,
+                pinSetupRequired = false,
+                pinError = false,
+                pinBusy = false,
+                pinLockSeconds = null,
+            )
+        }
         // Feeds were fetched and cached under the previous rule (adult rows dropped). Without
         // this purge the newly allowed rows stay hidden for the cache TTL, and the reverse case
         // (back to Safe) keeps serving rows that should be gone. applyProfile reloads.
@@ -3246,65 +3310,82 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun pinMatches(pin: String): Boolean {
-        val stored = prefs.parentalPinHash ?: return false
+    private enum class PinVerdict { OK, WRONG, LOCKED }
+
+    private fun pinMatches(pin: String): Boolean = checkPin(pin) == PinVerdict.OK
+
+    /**
+     * Wrong and locked are different answers: a locked keypad used to report "Incorrect PIN",
+     * which reads as "your PIN is wrong" when the real cause is the backoff.
+     */
+    private fun checkPin(pin: String): PinVerdict {
+        val stored = prefs.parentalPinHash ?: return PinVerdict.WRONG
         if (pinLimiter.isLocked()) {
             FlixFeedback.play(Sfx.PIN_ERROR)
             FlixFeedback.haptic(FlixHaptic.ERROR)
-            showToast("Too many attempts. Try again in ${(pinLimiter.lockedForMs() / 1000) + 1} s")
-            return false
+            return PinVerdict.LOCKED
         }
         if (!PinPolicy.verify(pin, stored)) {
             FlixFeedback.play(Sfx.PIN_ERROR)
             FlixFeedback.haptic(FlixHaptic.ERROR)
-            val lock = pinLimiter.registerFailure()
-            if (lock > 0L) showToast("Too many attempts. Try again in ${(lock / 1000) + 1} s")
-            return false
+            pinLimiter.registerFailure()
+            return if (pinLimiter.isLocked()) PinVerdict.LOCKED else PinVerdict.WRONG
         }
         pinLimiter.reset()
         // Hashes written before salting are upgraded the first time they verify.
         if (PinPolicy.needsUpgrade(stored)) prefs.parentalPinHash = PinPolicy.hash(pin)
-        return true
+        return PinVerdict.OK
     }
 
     /** Sets or replaces the parental PIN. When a PIN already exists the old one must match. */
-    fun setParentalPin(currentPin: String?, newPin: String): Boolean {
+    fun setParentalPin(currentPin: String?, newPin: String) {
         if (!PinRules.isValid(newPin)) {
             FlixFeedback.play(Sfx.PIN_ERROR)
             FlixFeedback.haptic(FlixHaptic.ERROR)
             showToast("PIN must be 4-6 digits")
-            return false
+            return
         }
-        val existing = prefs.parentalPinHash
-        if (existing != null && (currentPin == null || !pinMatches(currentPin))) {
-            showToast("Current PIN is incorrect")
-            return false
+        if (_uiState.value.pinBusy) return
+        _uiState.update { it.copy(pinBusy = true) }
+        viewModelScope.launch {
+            val existing = prefs.parentalPinHash
+            val currentOk = withContext(Dispatchers.Default) {
+                existing == null || (currentPin != null && pinMatches(currentPin))
+            }
+            if (!currentOk) {
+                _uiState.update { it.copy(pinBusy = false) }
+                showToast("Current PIN is incorrect")
+                return@launch
+            }
+            val hash = withContext(Dispatchers.Default) { PinPolicy.hash(newPin) }
+            prefs.parentalPinHash = hash
+            _uiState.update { it.copy(hasParentalPin = true, pinSetupRequired = false, pinBusy = false) }
+            FlixFeedback.play(Sfx.PIN_OK)
+            FlixFeedback.haptic(FlixHaptic.SUCCESS)
+            showToast("Parental PIN saved")
         }
-        prefs.parentalPinHash = PinPolicy.hash(newPin)
-        _uiState.update { it.copy(hasParentalPin = true, pinSetupRequired = false) }
-        FlixFeedback.play(Sfx.PIN_OK)
-        FlixFeedback.haptic(FlixHaptic.SUCCESS)
-        showToast("Parental PIN saved")
-        return true
     }
 
-    fun removeParentalPin(currentPin: String): Boolean {
-        if (!pinMatches(currentPin)) {
-            showToast("PIN is incorrect")
-            return false
-        }
-        prefs.parentalPinHash = null
-        prefs.unlockedProfiles = mutableSetOf()
-        _uiState.update { it.copy(hasParentalPin = false) }
-        FlixFeedback.play(Sfx.REMOVE)
-        FlixFeedback.haptic(FlixHaptic.LIGHT)
-        // Adult mode can never be reachable without a lock, so removing the PIN drops back to
-        // Safe mode instead of leaving the 18+ catalogue open.
-        viewModelScope.launch(Dispatchers.IO) {
-            applyProfile(ProfileType.SAFE)
+    fun removeParentalPin(currentPin: String) {
+        if (_uiState.value.pinBusy) return
+        _uiState.update { it.copy(pinBusy = true) }
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.Default) { pinMatches(currentPin) }
+            if (!ok) {
+                _uiState.update { it.copy(pinBusy = false) }
+                showToast("PIN is incorrect")
+                return@launch
+            }
+            prefs.parentalPinHash = null
+            prefs.unlockedProfiles = mutableSetOf()
+            _uiState.update { it.copy(hasParentalPin = false, pinBusy = false) }
+            FlixFeedback.play(Sfx.REMOVE)
+            FlixFeedback.haptic(FlixHaptic.LIGHT)
+            // Adult mode can never be reachable without a lock, so removing the PIN drops back to
+            // Safe mode instead of leaving the 18+ catalogue open.
+            withContext(Dispatchers.IO) { applyProfile(ProfileType.SAFE) }
             showToast("PIN removed. Switched to Safe mode")
         }
-        return true
     }
 
     private fun applyProfile(target: ProfileType) {
@@ -3423,16 +3504,25 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     fun dismissPinDialog() {
         _uiState.update {
-            it.copy(showPinDialogFor = null, pinSetupRequired = false, pendingRestrictedPlay = null)
+            it.copy(
+                showPinDialogFor = null,
+                pinSetupRequired = false,
+                pendingRestrictedPlay = null,
+                pinError = false,
+                pinBusy = false,
+            )
         }
     }
 
     /** PIN check for a single restricted title; does not switch the active profile. */
     fun verifyPinForPlayback(pin: String) {
         val pending = _uiState.value.pendingRestrictedPlay
+        if (_uiState.value.pinBusy) return
+        _uiState.update { it.copy(pinBusy = true, pinError = false) }
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.Default) { pinMatches(pin) }
-            if (!ok) return@launch
+            val verdict = withContext(Dispatchers.Default) { checkPin(pin) }
+            _uiState.update { it.copy(pinBusy = false).withPinVerdict(verdict) }
+            if (verdict != PinVerdict.OK) return@launch
             _uiState.update { it.copy(showPinDialogFor = null, pendingRestrictedPlay = null) }
             if (pending != null) play(pending, 0, 0)
         }

@@ -32,6 +32,7 @@ import com.flixvora.data.DiagnosticRow
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixType
 import com.flixvora.R
@@ -56,12 +57,12 @@ fun FlixDiagnosticsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(FlixColor.bg),
-        contentPadding = PaddingValues(bottom = 96.dp),
+        contentPadding = PaddingValues(bottom = FlixDimen.overlayBottom(LocalBottomBarSpace.current)),
     ) {
         item("bar") {
             FlixScreenBar(
-                title = "Connection check",
-                subtitle = "What each part of the catalogue answered",
+                title = stringResource(R.string.diagnostics_connection_check),
+                subtitle = stringResource(R.string.diagnostics_each_part),
                 onBack = onBack,
             )
         }

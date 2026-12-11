@@ -91,6 +91,7 @@ import com.flixvora.ui.design.AccentPill
 import com.flixvora.ui.components.FlixUpdateCard
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.GhostPill
+import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.glassAccent
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
@@ -112,6 +113,7 @@ import com.flixvora.core.sfx.HapticStrength
 import com.flixvora.core.sfx.Sfx
 import com.flixvora.core.sfx.toggle
 import com.flixvora.core.sfx.SfxGroup
+import androidx.annotation.StringRes
 import com.flixvora.core.TextPlural
 
 private val QUALITY_OPTIONS = listOf("Auto", "480p", "720p", "1080p")
@@ -123,26 +125,40 @@ private val SUBTITLE_LANGUAGES = listOf("English", "Hindi", "Arabic", "Spanish",
 // to offer Arabic, Spanish, French and Portuguese, which silently rendered
 // English because no translations existed.
 private val SUPPORTED_LANGUAGES = listOf(
-    "System default" to "",
+    SYSTEM_DEFAULT_LANGUAGE to "",
     "English" to "en",
     "हिन्दी (Hindi)" to "hi",
 )
 
+/** Sentinel label for "follow the device"; shown through [settings_language_label]. */
+private const val SYSTEM_DEFAULT_LANGUAGE = "System default"
+
+/** Stored preference values are English; only what the row shows is translated. */
+@Composable
+private fun choiceLabel(value: String): String = when (value) {
+    SYSTEM_DEFAULT_LANGUAGE -> stringResource(R.string.settings_system_default)
+    "Auto" -> stringResource(R.string.settings_quality_auto)
+    "Low" -> stringResource(R.string.settings_quality_low)
+    "Medium" -> stringResource(R.string.settings_quality_medium)
+    "Highest" -> stringResource(R.string.settings_quality_highest)
+    else -> value
+}
+
 /** The boxes on the settings home. Each one opens its own page; nothing is listed inline. */
 private enum class SettingsSectionId(
-    val label: String,
-    val summary: String,
+    @StringRes val labelRes: Int,
+    @StringRes val summaryRes: Int,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
 ) {
-    PLAYBACK("Playback", "Autoplay, background audio, quality", Icons.Filled.PlayArrow),
-    SOUND("Sound and haptics", "Volume, groups, haptic strength", Icons.Filled.GraphicEq),
-    DOWNLOADS("Downloads", "Quality, Wi-Fi only, auto delete", Icons.Filled.Download),
-    STORAGE("Storage", "Cache size, temp files", Icons.Filled.Storage),
-    PROFILES("Profiles and parental lock", "Who can watch what", Icons.Filled.Lock),
-    APPEARANCE("Appearance", "Theme, gradients, motion", Icons.Filled.Palette),
-    LANGUAGE("Language and notifications", "App language, alerts", Icons.Filled.Language),
-    PRIVACY("Privacy and data", "History, searches, country", Icons.Filled.PrivacyTip),
-    ABOUT("About", "Version and updates", Icons.Filled.Info),
+    PLAYBACK(R.string.settings_playback_title, R.string.settings_playback_summary, Icons.Filled.PlayArrow),
+    SOUND(R.string.settings_sound_title, R.string.settings_sound_summary, Icons.Filled.GraphicEq),
+    DOWNLOADS(R.string.settings_downloads_title, R.string.settings_downloads_summary, Icons.Filled.Download),
+    STORAGE(R.string.settings_storage_title, R.string.settings_storage_summary, Icons.Filled.Storage),
+    PROFILES(R.string.settings_profiles_title, R.string.settings_profiles_summary, Icons.Filled.Lock),
+    APPEARANCE(R.string.settings_appearance_title, R.string.settings_appearance_summary, Icons.Filled.Palette),
+    LANGUAGE(R.string.settings_language_title, R.string.settings_language_summary, Icons.Filled.Language),
+    PRIVACY(R.string.settings_privacy_title, R.string.settings_privacy_summary, Icons.Filled.PrivacyTip),
+    ABOUT(R.string.settings_about_title, R.string.settings_about_summary, Icons.Filled.Info),
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -214,13 +230,16 @@ fun FlixSettingsScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 96.dp),
+            // The last row of boxes sat under the floating nav bar; the scaffold publishes its
+            // height, and a docked bar reports 0.dp so nothing moves there.
+            contentPadding = PaddingValues(bottom = FlixDimen.overlayBottom(LocalBottomBarSpace.current)),
         ) {
             item("bar") {
                 val section = openSection
                 FlixScreenBar(
-                    title = section?.label ?: "Settings",
-                    subtitle = section?.summary ?: "Playback, storage and profiles",
+                    title = section?.let { stringResource(it.labelRes) } ?: stringResource(R.string.settings_title),
+                    subtitle = section?.let { stringResource(it.summaryRes) }
+                        ?: stringResource(R.string.settings_bar_subtitle),
                     onBack = { if (section != null) openSection = null else onBack() },
                 )
             }
@@ -261,11 +280,11 @@ fun FlixSettingsScreen(
                         Spacer(Modifier.height(4.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             InfoChip(uiState.activeProfile.label.uppercase())
-                            InfoChip("v${BuildConfig.VERSION_NAME}")
+                            InfoChip(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME))
                         }
                     }
                     AccentPill(
-                        text = "Manage",
+                        text = stringResource(R.string.settings_manage),
                         icon = null,
                         onClick = { openSection = SettingsSectionId.PROFILES },
                     )
@@ -274,7 +293,7 @@ fun FlixSettingsScreen(
 
             item("tiles") {
                 Column(Modifier.padding(horizontal = FlixDimen.screenPadding, vertical = FlixDimen.s2)) {
-                    SectionHeader(title = "Settings", icon = Icons.Filled.Tune)
+                    SectionHeader(title = stringResource(R.string.settings_title), icon = Icons.Filled.Tune)
                     Spacer(Modifier.height(FlixDimen.s2))
                     SettingsSectionId.entries.chunked(2).forEach { row ->
                         // Equal heights per row: a two-line summary must not leave its neighbour short.
@@ -305,31 +324,32 @@ fun FlixSettingsScreen(
                     item("playback") {
                         SettingsSection {
                             SettingsSwitchRow(
-                                title = "Autoplay next episode",
-                                subtitle = "Start the next episode automatically",
+                                title = stringResource(R.string.settings_autoplay_next),
+                                subtitle = stringResource(R.string.settings_autoplay_hint),
                                 checked = uiState.autoplayNext,
                                 onCheckedChange = onAutoplayChange,
                             )
                             SettingsSwitchRow(
-                                title = "Background audio",
-                                subtitle = "Keep audio playing when you leave the app",
+                                title = stringResource(R.string.settings_background_audio),
+                                subtitle = stringResource(R.string.settings_background_audio_hint),
                                 checked = uiState.backgroundAudioEnabled,
                                 onCheckedChange = { onBackgroundAudioChange() },
                             )
                             SettingsSwitchRow(
-                                title = "Data saver",
-                                subtitle = "Prefer lower bitrate streams on mobile data",
+                                title = stringResource(R.string.settings_data_saver),
+                                subtitle = stringResource(R.string.settings_data_saver_hint),
                                 checked = uiState.dataSaver,
                                 onCheckedChange = onDataSaverChange,
                             )
                             SettingsChoiceRow(
-                                title = "Stream quality",
+                                title = stringResource(R.string.settings_stream_quality),
                                 value = uiState.defaultStreamQuality,
                                 options = QUALITY_OPTIONS,
                                 onSelect = onStreamQualityChange,
+                                label = { choiceLabel(it) },
                             )
                             SettingsChoiceRow(
-                                title = "Subtitle language",
+                                title = stringResource(R.string.settings_subtitle_language),
                                 value = uiState.subtitleLanguage,
                                 options = SUBTITLE_LANGUAGES,
                                 onSelect = onSubtitleLanguageChange,
@@ -363,14 +383,14 @@ fun FlixSettingsScreen(
                     item("sound") {
                         SettingsSection {
                             SettingsSwitchRow(
-                                title = "Sound effects",
-                                subtitle = "Taps, swipes, downloads and alerts",
+                                title = stringResource(R.string.settings_sound_effects),
+                                subtitle = stringResource(R.string.settings_sound_hint),
                                 checked = uiState.sfx.soundEnabled,
                                 onCheckedChange = onSoundEnabledChange,
                             )
                             SettingsSwitchRow(
-                                title = "Haptics",
-                                subtitle = "A short vibration on taps, saves and switches",
+                                title = stringResource(R.string.settings_haptics),
+                                subtitle = stringResource(R.string.settings_haptic_hint),
                                 checked = uiState.sfx.hapticsEnabled,
                                 onCheckedChange = onHapticsEnabledChange,
                             )
@@ -393,15 +413,15 @@ fun FlixSettingsScreen(
                                 }
                             }
                             SettingsSwitchRow(
-                                title = "Respect silent mode",
-                                subtitle = "Stay quiet while the phone is on silent or Do Not Disturb",
+                                title = stringResource(R.string.settings_respect_silent),
+                                subtitle = stringResource(R.string.settings_respect_silent_hint),
                                 checked = uiState.sfx.respectSilent,
                                 onCheckedChange = onRespectSilentChange,
                             )
                             Column(Modifier.fillMaxWidth().padding(vertical = FlixDimen.s2)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        "Volume",
+                                        stringResource(R.string.settings_volume),
                                         color = FlixColor.textPrimary,
                                         fontSize = FlixType.bodyMd,
                                         modifier = Modifier.weight(1f),
@@ -428,7 +448,7 @@ fun FlixSettingsScreen(
                                 )
                             }
                             Text(
-                                "What plays",
+                                stringResource(R.string.settings_section_what_plays),
                                 color = FlixColor.textSecondary,
                                 fontSize = FlixType.caption,
                                 fontWeight = FontWeight.Bold,
@@ -446,9 +466,9 @@ fun FlixSettingsScreen(
                                 Modifier.fillMaxWidth().padding(top = FlixDimen.s2),
                                 horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
                             ) {
-                                AccentPill(text = "Preview tap", icon = null, onClick = { onPreviewSfx(Sfx.TAP) })
-                                AccentPill(text = "Preview save", icon = null, onClick = { onPreviewSfx(Sfx.WISHLIST_ADD) })
-                                AccentPill(text = "Preview done", icon = null, onClick = { onPreviewSfx(Sfx.DOWNLOAD_DONE) })
+                                AccentPill(text = stringResource(R.string.settings_preview_tap), icon = null, onClick = { onPreviewSfx(Sfx.TAP) })
+                                AccentPill(text = stringResource(R.string.settings_preview_save), icon = null, onClick = { onPreviewSfx(Sfx.WISHLIST_ADD) })
+                                AccentPill(text = stringResource(R.string.settings_preview_done), icon = null, onClick = { onPreviewSfx(Sfx.DOWNLOAD_DONE) })
                             }
                         }
                     }
@@ -458,22 +478,23 @@ fun FlixSettingsScreen(
                     item("downloads") {
                         SettingsSection {
                             SettingsSwitchRow(
-                                title = "Download on Wi-Fi only",
-                                subtitle = "Mobile data is never used for downloads",
+                                title = stringResource(R.string.settings_wifi_only),
+                                subtitle = stringResource(R.string.settings_wifi_only_hint),
                                 checked = uiState.storageConfig.wifiOnly,
                                 onCheckedChange = onWifiOnlyChange,
                             )
                             SettingsSwitchRow(
-                                title = "Delete after watching",
-                                subtitle = "Removes a downloaded episode once finished",
+                                title = stringResource(R.string.settings_delete_after_watching),
+                                subtitle = stringResource(R.string.settings_delete_after_hint),
                                 checked = uiState.storageConfig.autoDeleteWatched,
                                 onCheckedChange = onAutoDeleteChange,
                             )
                             SettingsChoiceRow(
-                                title = "Download quality",
+                                title = stringResource(R.string.settings_download_quality),
                                 value = uiState.defaultDownloadQuality,
                                 options = DOWNLOAD_QUALITY_OPTIONS,
                                 onSelect = onDownloadQualityChange,
+                                label = { choiceLabel(it) },
                             )
                         }
                     }
@@ -528,11 +549,11 @@ fun FlixSettingsScreen(
                                         )
                                         Text(
                                             when {
-                                                active && type == ProfileType.ADULT -> "Active · 18+ catalogue"
-                                                active -> "Active · family friendly titles only"
-                                                type == ProfileType.ADULT && locked -> "PIN required · unlocks 18+ catalogue"
-                                                type == ProfileType.ADULT -> "Unlocks 18+ catalogue · you will set a PIN"
-                                                else -> "Family friendly titles only · no PIN"
+                                                active && type == ProfileType.ADULT -> stringResource(R.string.settings_profile_adult_active)
+                                                active -> stringResource(R.string.settings_profile_safe_active)
+                                                type == ProfileType.ADULT && locked -> stringResource(R.string.settings_adult_mode_hint)
+                                                type == ProfileType.ADULT -> stringResource(R.string.settings_adult_mode)
+                                                else -> stringResource(R.string.settings_safe_mode_hint)
                                             },
                                             color = FlixColor.textTertiary,
                                             fontSize = FlixType.caption,
@@ -556,7 +577,11 @@ fun FlixSettingsScreen(
                                         shape = RoundedCornerShape(FlixDimen.radiusSm),
                                         colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = accent.onPrimary),
                                     ) {
-                                        Text(if (uiState.hasParentalPin) "Change PIN" else "Set PIN", fontWeight = FontWeight.Bold)
+                                        Text(
+                                            if (uiState.hasParentalPin) stringResource(R.string.settings_change_pin)
+                                            else stringResource(R.string.settings_set_pin),
+                                            fontWeight = FontWeight.Bold,
+                                        )
                                     }
                                     if (uiState.hasParentalPin) {
                                         TextButton(onClick = { pinDialog = PinDialogMode.REMOVE }) {
@@ -565,7 +590,7 @@ fun FlixSettingsScreen(
                                     }
                                 }
                                 Text(
-                                    "Switching to Safe mode never asks for the PIN. Removing it drops back to Safe mode.",
+                                    stringResource(R.string.settings_pin_hint),
                                     color = FlixColor.textTertiary,
                                     fontSize = FlixType.caption,
                                     modifier = Modifier.padding(top = FlixDimen.s1),
@@ -573,7 +598,7 @@ fun FlixSettingsScreen(
                             } else {
                                 Spacer(Modifier.height(FlixDimen.s1))
                                 Text(
-                                    "Safe mode needs no password. Open Adult (18+) to set a 4-6 digit PIN.",
+                                    stringResource(R.string.settings_profiles_hint),
                                     color = FlixColor.textTertiary,
                                     fontSize = FlixType.caption,
                                 )
@@ -592,20 +617,20 @@ fun FlixSettingsScreen(
                             )
                             Spacer(Modifier.height(FlixDimen.s2))
                             SettingsSwitchRow(
-                                title = "Pure black (OLED)",
-                                subtitle = "Drop every surface to #000000. Saves power on AMOLED panels",
+                                title = stringResource(R.string.settings_oled),
+                                subtitle = stringResource(R.string.settings_oled_hint),
                                 checked = uiState.oledBlack,
                                 onCheckedChange = onOledBlackChange,
                             )
                             SettingsSwitchRow(
-                                title = "Ambient light",
-                                subtitle = "Spill the light of the picture that is playing around the player",
+                                title = stringResource(R.string.settings_ambient_light),
+                                subtitle = stringResource(R.string.settings_ambient_hint),
                                 checked = uiState.playerGradient,
                                 onCheckedChange = onPlayerGradientChange,
                             )
                             SettingsSwitchRow(
-                                title = "Liquid glass",
-                                subtitle = "Blur whatever sits behind the bars, the mini player and the snackbar",
+                                title = stringResource(R.string.settings_liquid_glass),
+                                subtitle = stringResource(R.string.settings_liquid_glass_hint),
                                 checked = uiState.barGradient,
                                 onCheckedChange = onBarGradientChange,
                             )
@@ -617,23 +642,24 @@ fun FlixSettingsScreen(
                     item("language") {
                         SettingsSection {
                             SettingsSwitchRow(
-                                title = "Notifications",
+                                title = stringResource(R.string.notifications),
                                 subtitle = stringResource(R.string.notifications_permission_hint),
                                 checked = uiState.notificationsEnabled,
                                 onCheckedChange = onNotificationsChange,
                             )
                             SettingsChoiceRow(
-                                title = "App language",
+                                title = stringResource(R.string.settings_app_language),
                                 // The picker lists only locales with a values-* folder, and says so:
                                 // offering Arabic or Portuguese used to render plain English.
-                                subtitle = "Hindi translates the app's own labels. Titles keep their original language.",
+                                subtitle = stringResource(R.string.settings_language_hint),
                                 value = SUPPORTED_LANGUAGES.firstOrNull { it.second == uiState.appLanguage }?.first
-                                    ?: "System default",
+                                    ?: SYSTEM_DEFAULT_LANGUAGE,
                                 options = SUPPORTED_LANGUAGES.map { it.first },
                                 onSelect = { label ->
                                     val tag = SUPPORTED_LANGUAGES.firstOrNull { it.first == label }?.second.orEmpty()
                                     onLanguageChange(tag)
                                 },
+                                label = { choiceLabel(it) },
                             )
                         }
                     }
@@ -643,31 +669,31 @@ fun FlixSettingsScreen(
                     item("privacy") {
                         SettingsSection {
                             SettingsActionRow(
-                                title = "Watch history",
-                                subtitle = "Stored in this device's Room database",
-                                value = "${uiState.historyRows.size} entries",
-                                actionLabel = "Clear",
+                                title = stringResource(R.string.watch_history),
+                                subtitle = stringResource(R.string.settings_history_hint),
+                                value = TextPlural.count(uiState.historyRows.size, "entry", "entries"),
+                                actionLabel = stringResource(R.string.clear),
                                 onAction = onClearHistory,
                             )
                             SettingsActionRow(
-                                title = "Downloads",
-                                subtitle = "Offline files and queue metadata",
+                                title = stringResource(R.string.settings_downloads_title),
+                                subtitle = stringResource(R.string.settings_storage_detail),
                                 value = TextPlural.count(uiState.safeDownloads.size, "task"),
-                                actionLabel = "Clear",
+                                actionLabel = stringResource(R.string.clear),
                                 onAction = onClearDownloads,
                             )
                             SettingsActionRow(
-                                title = "Search history",
-                                subtitle = "Recent queries kept for quick access",
+                                title = stringResource(R.string.settings_search_history),
+                                subtitle = stringResource(R.string.settings_search_history_hint),
                                 value = "",
-                                actionLabel = "Clear",
+                                actionLabel = stringResource(R.string.clear),
                                 onAction = onClearSearchHistory,
                             )
                             SettingsActionRow(
-                                title = "Country and dial code",
-                                subtitle = "Used for login and the default Live TV region",
+                                title = stringResource(R.string.settings_country_dial),
+                                subtitle = stringResource(R.string.settings_country_hint),
                                 value = Countries.byIso(uiState.countryIso).let { "${it.name} (+${it.dial})" },
-                                actionLabel = "Change",
+                                actionLabel = stringResource(R.string.settings_change),
                                 onAction = { countrySheet = true },
                             )
                             Text(stringResource(R.string.flixvora_stores_these_lists_only_on_this_device_),
@@ -688,7 +714,11 @@ fun FlixSettingsScreen(
                                 onDownload = onDownloadUpdate,
                             )
                             Text(
-                                "Build ${BuildConfig.VERSION_CODE} · ${BuildConfig.VERSION_NAME}",
+                                stringResource(
+                                    R.string.settings_build,
+                                    BuildConfig.VERSION_CODE.toString(),
+                                    BuildConfig.VERSION_NAME,
+                                ),
                                 color = FlixColor.textTertiary,
                                 fontSize = FlixType.caption,
                                 modifier = Modifier.padding(top = FlixDimen.s1),
@@ -718,9 +748,9 @@ fun FlixSettingsScreen(
         when (pinDialog) {
             PinDialogMode.HIDDEN -> Unit
             PinDialogMode.SET -> PinEntryDialog(
-                title = if (uiState.hasParentalPin) "Change PIN" else "Set parental PIN",
+                title = if (uiState.hasParentalPin) "Change PIN" else stringResource(R.string.settings_set_parental_pin),
                 requiresCurrent = uiState.hasParentalPin,
-                confirmLabel = "Save",
+                confirmLabel = stringResource(R.string.settings_save),
                 onDismiss = { pinDialog = PinDialogMode.HIDDEN },
                 onConfirm = { current, next ->
                     onSetPin(current, next)
@@ -728,7 +758,7 @@ fun FlixSettingsScreen(
                 },
             )
             PinDialogMode.REMOVE -> PinEntryDialog(
-                title = "Remove parental PIN",
+                title = stringResource(R.string.settings_remove_pin),
                 requiresCurrent = true,
                 confirmLabel = "Remove",
                 onDismiss = { pinDialog = PinDialogMode.HIDDEN },
@@ -785,7 +815,7 @@ fun FlixSettingsScreen(
                                 if (selected) {
                                     Icon(
                                         Icons.Filled.Check,
-                                        contentDescription = "Selected",
+                                        contentDescription = stringResource(R.string.settings_selected),
                                         tint = accent.primary,
                                         modifier = Modifier.padding(start = FlixDimen.s2).size(18.dp),
                                     )
@@ -854,7 +884,7 @@ fun FlixSettingsScreen(
             }
             Spacer(Modifier.height(FlixDimen.s2))
             Text(
-                section.label,
+                stringResource(section.labelRes),
                 color = FlixColor.textPrimary,
                 fontSize = FlixType.bodyMd,
                 fontWeight = FontWeight.Bold,
@@ -862,7 +892,7 @@ fun FlixSettingsScreen(
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
             Text(
-                section.summary,
+                stringResource(section.summaryRes),
                 color = FlixColor.textTertiary,
                 fontSize = FlixType.caption,
                 maxLines = 2,
@@ -949,6 +979,7 @@ fun FlixSettingsScreen(
         options: List<String>,
         onSelect: (String) -> Unit,
         subtitle: String? = null,
+        label: @Composable (String) -> String = { it },
     ) {
         val accent = LocalAccentTheme.current
         Column(Modifier.fillMaxWidth().padding(vertical = FlixDimen.s2)) {
@@ -964,7 +995,7 @@ fun FlixSettingsScreen(
                 options.forEach { option ->
                     val selected = option == value
                     Text(
-                        option,
+                        label(option),
                         color = if (selected) accent.onPrimary else FlixColor.textSecondary,
                         fontSize = FlixType.caption,
                         fontWeight = FontWeight.SemiBold,
@@ -1003,12 +1034,12 @@ fun FlixSettingsScreen(
             text = {
                 Column {
                     if (requiresCurrent) {
-                        PinField("Current PIN", current) { current = it }
+                        PinField(stringResource(R.string.settings_current_pin), current) { current = it }
                         Spacer(Modifier.height(FlixDimen.s2))
                     }
-                    PinField("New PIN (4-6 digits)", next) { next = it }
+                    PinField(stringResource(R.string.settings_new_pin), next) { next = it }
                     Spacer(Modifier.height(FlixDimen.s2))
-                    PinField("Confirm new PIN", confirm) { confirm = it }
+                    PinField(stringResource(R.string.settings_confirm_new_pin), confirm) { confirm = it }
                     if (mismatch) {
                         Spacer(Modifier.height(FlixDimen.s1))
                         Text(stringResource(R.string.pins_do_not_match), color = FlixColor.error, fontSize = FlixType.caption)
@@ -1061,8 +1092,8 @@ private fun ThemePicker(
     onSelect: (FlixvoraAccentTheme) -> Unit,
 ) {
     val groups = listOf(
-        "Monochrome" to FlixvoraAccentTheme.entries.filter { it.mono },
-        "Colour" to FlixvoraAccentTheme.entries.filterNot { it.mono },
+        stringResource(R.string.settings_monochrome) to FlixvoraAccentTheme.entries.filter { it.mono },
+        stringResource(R.string.settings_colour) to FlixvoraAccentTheme.entries.filterNot { it.mono },
     )
     Column(verticalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
         groups.forEach { (title, themes) ->

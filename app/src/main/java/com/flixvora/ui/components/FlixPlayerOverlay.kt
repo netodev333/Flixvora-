@@ -703,6 +703,9 @@ fun FlixPlayerOverlay(
         durationMs > 0 &&
         remainingMs in 1..NEXT_EPISODE_WINDOW_MS
 
+    val showControlsLabel = stringResource(R.string.player_show_controls)
+    val playingHint = stringResource(R.string.player_playing_hint, session.title)
+
     val density = LocalDensity.current
     val statusBarTop = if (fullscreen) {
         0.dp
@@ -735,8 +738,8 @@ fun FlixPlayerOverlay(
             )
             .semantics {
                 if (!showControls) {
-                    contentDescription = "Playing ${session.title}. Double tap to show controls"
-                    onClick(label = "Show player controls") {
+                    contentDescription = playingHint
+                    onClick(label = showControlsLabel) {
                         controlsVisible = true
                         interactionTick++
                         true
@@ -1237,7 +1240,7 @@ fun FlixPlayerOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (fullscreen) {
-                            CircleControl(size = 52.dp, label = "Rewind 10 seconds", onClick = {
+                            CircleControl(size = 52.dp, label = stringResource(R.string.player_rewind_10), onClick = {
                                 player.seekTo((player.currentPosition - SEEK_STEP_MS).coerceAtLeast(0))
                                 interactionTick++
                             }) {
@@ -1263,7 +1266,7 @@ fun FlixPlayerOverlay(
                             )
                         }
                         if (fullscreen) {
-                            CircleControl(size = 52.dp, label = "Forward 10 seconds", onClick = {
+                            CircleControl(size = 52.dp, label = stringResource(R.string.player_forward_10), onClick = {
                                 player.seekTo(player.currentPosition + SEEK_STEP_MS)
                                 interactionTick++
                             }) {
@@ -1373,7 +1376,7 @@ fun FlixPlayerOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             EpisodeStepButton(
-                                label = "Previous episode",
+                                label = stringResource(R.string.player_previous_episode),
                                 size = if (fullscreen) 46.dp else 40.dp,
                                 iconSize = if (fullscreen) 24.dp else 20.dp,
                                 enabled = previousEpisode != null,
@@ -1382,7 +1385,7 @@ fun FlixPlayerOverlay(
                             )
                             Spacer(Modifier.width(if (fullscreen) FlixDimen.s5 else 24.dp))
                             EpisodeStepButton(
-                                label = "Next episode",
+                                label = stringResource(R.string.player_next_episode),
                                 size = if (fullscreen) 46.dp else 40.dp,
                                 iconSize = if (fullscreen) 24.dp else 20.dp,
                                 enabled = nextEpisode != null,

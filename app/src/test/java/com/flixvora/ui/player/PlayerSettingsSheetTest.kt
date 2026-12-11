@@ -1,5 +1,7 @@
 package com.flixvora.ui.player
 
+import androidx.annotation.StringRes
+import com.flixvora.R
 import com.flixvora.data.AudioTrackMetadata
 import com.flixvora.data.StreamSource
 import org.junit.Assert.assertEquals
@@ -69,17 +71,18 @@ class PlayerSettingsSheetTest {
 
     private fun rows() = playerSettingsSections(state).flatMap { it.rows }
 
-    private fun row(title: String) = rows().firstOrNull { it.title == title }
+    private fun row(@StringRes titleRes: Int) = rows().firstOrNull { it.titleRes == titleRes }
 
     @Test
     fun `every option the player has is on the index`() {
-        val titles = rows().map { it.title }
+        val titles = rows().map { it.titleRes }
         listOf(
-            "Quality", "Aspect", "Ambient light",
-            "Speed", "Autoplay next", "Episodes",
-            "Audio language",
-            "Subtitles", "Language & size",
-            "Lock controls", "Player", "Picture in picture", "Download this video",
+            R.string.quality, R.string.ps_aspect, R.string.settings_ambient_light,
+            R.string.ps_speed, R.string.ps_autoplay_next, R.string.episodes,
+            R.string.audio_language,
+            R.string.subtitles, R.string.ps_language_size,
+            R.string.ps_lock_controls, R.string.ps_player, R.string.ps_picture_in_picture,
+            R.string.ps_download_this_video,
         ).forEach { expected ->
             assertTrue("missing row: $expected", titles.contains(expected))
         }
@@ -87,56 +90,56 @@ class PlayerSettingsSheetTest {
 
     @Test
     fun `each row shows the value in force`() {
-        assertEquals("1080p · Flixvora", row("Quality")?.value)
-        assertEquals("Fit", row("Aspect")?.value)
-        assertEquals("Follows the picture", row("Ambient light")?.value)
-        assertEquals("1.25x", row("Speed")?.value)
-        assertEquals("On", row("Autoplay next")?.value)
-        assertEquals("S1 · E3", row("Episodes")?.value)
-        assertEquals("Hindi", row("Audio language")?.value)
-        assertEquals("English", row("Subtitles")?.value)
-        assertEquals("18 sp", row("Language & size")?.value)
-        assertEquals("Stage", row("Player")?.value)
+        assertEquals("1080p · Flixvora", row(R.string.quality)?.value)
+        assertEquals("Fit", row(R.string.ps_aspect)?.value)
+        assertEquals(PLAYER_VALUE_FOLLOWS, row(R.string.settings_ambient_light)?.value)
+        assertEquals("1.25x", row(R.string.ps_speed)?.value)
+        assertEquals(PLAYER_VALUE_ON, row(R.string.ps_autoplay_next)?.value)
+        assertEquals("S1 · E3", row(R.string.episodes)?.value)
+        assertEquals("Hindi", row(R.string.audio_language)?.value)
+        assertEquals("English", row(R.string.subtitles)?.value)
+        assertEquals("18 sp", row(R.string.ps_language_size)?.value)
+        assertEquals("Stage", row(R.string.ps_player)?.value)
     }
 
     @Test
     fun `switches carry their state and everything else navigates`() {
-        assertTrue(row("Ambient light")!!.checked)
-        assertEquals(PlayerSettingsRowKind.SWITCH, row("Ambient light")?.kind)
-        assertEquals(PlayerSettingsAction.AMBIENT, row("Ambient light")?.action)
+        assertTrue(row(R.string.settings_ambient_light)!!.checked)
+        assertEquals(PlayerSettingsRowKind.SWITCH, row(R.string.settings_ambient_light)?.kind)
+        assertEquals(PlayerSettingsAction.AMBIENT, row(R.string.settings_ambient_light)?.action)
 
-        assertEquals(PlayerSettingsRowKind.SWITCH, row("Subtitles")?.kind)
-        assertEquals(PlayerSettingsAction.SUBTITLES, row("Subtitles")?.action)
+        assertEquals(PlayerSettingsRowKind.SWITCH, row(R.string.subtitles)?.kind)
+        assertEquals(PlayerSettingsAction.SUBTITLES, row(R.string.subtitles)?.action)
 
-        assertEquals(PlayerSettingsPage.QUALITY, row("Quality")?.page)
-        assertEquals(PlayerSettingsPage.SPEED, row("Speed")?.page)
-        assertEquals(PlayerSettingsPage.AUDIO, row("Audio language")?.page)
-        assertEquals(PlayerSettingsPage.SUBTITLES, row("Language & size")?.page)
-        assertEquals(PlayerSettingsPage.EPISODES, row("Episodes")?.page)
+        assertEquals(PlayerSettingsPage.QUALITY, row(R.string.quality)?.page)
+        assertEquals(PlayerSettingsPage.SPEED, row(R.string.ps_speed)?.page)
+        assertEquals(PlayerSettingsPage.AUDIO, row(R.string.audio_language)?.page)
+        assertEquals(PlayerSettingsPage.SUBTITLES, row(R.string.ps_language_size)?.page)
+        assertEquals(PlayerSettingsPage.EPISODES, row(R.string.episodes)?.page)
     }
 
     @Test
     fun `ambient and subtitles report the state they are in`() {
         val off = state.copy(ambient = false, subtitlesOn = false)
         val offRows = playerSettingsSections(off).flatMap { it.rows }
-        assertEquals("Off", offRows.first { it.title == "Ambient light" }.value)
-        assertFalse(offRows.first { it.title == "Ambient light" }.checked)
-        assertEquals("Off", offRows.first { it.title == "Subtitles" }.value)
+        assertEquals(PLAYER_VALUE_OFF, offRows.first { it.titleRes == R.string.settings_ambient_light }.value)
+        assertFalse(offRows.first { it.titleRes == R.string.settings_ambient_light }.checked)
+        assertEquals(PLAYER_VALUE_OFF, offRows.first { it.titleRes == R.string.subtitles }.value)
     }
 
     @Test
     fun `rows that cannot apply are hidden`() {
         val lean = state.copy(hasEpisodes = false, canDownload = false)
-        val titles = playerSettingsSections(lean).flatMap { it.rows }.map { it.title }
-        assertFalse(titles.contains("Episodes"))
-        assertFalse(titles.contains("Download this video"))
-        assertNotNull(playerSettingsSections(lean).firstOrNull { it.label == "Display" })
+        val titles = playerSettingsSections(lean).flatMap { it.rows }.map { it.titleRes }
+        assertFalse(titles.contains(R.string.episodes))
+        assertFalse(titles.contains(R.string.ps_download_this_video))
+        assertNotNull(playerSettingsSections(lean).firstOrNull { it.labelRes == R.string.ps_display })
     }
 
     @Test
     fun `fullscreen is named on the player row`() {
         val full = state.copy(mode = PlayerMode.FULLSCREEN)
-        assertEquals("Fullscreen", playerSettingsSections(full).flatMap { it.rows }.first { it.title == "Player" }.value)
+        assertEquals("Fullscreen", playerSettingsSections(full).flatMap { it.rows }.first { it.titleRes == R.string.ps_player }.value)
     }
 
     @Test
@@ -160,7 +163,7 @@ class PlayerSettingsSheetTest {
 
         assertEquals(20, rows.size)
         assertEquals(1, rows.count { it.selected })
-        assertEquals("Playing now", rows.first { it.selected }.subtitle)
+        assertEquals(PLAYER_VALUE_PLAYING_NOW, rows.first { it.selected }.subtitle)
         assertEquals("E12 · Night 12", rows.first { it.season == 1 && it.episode == 12 }.title)
         assertEquals("E8 · Wind 8", rows.last().title)
         assertEquals("Season 1", rows.first().seasonHeader)
@@ -185,17 +188,17 @@ class PlayerSettingsSheetTest {
 
     @Test
     fun `next episode and lock appear only when they can do something`() {
-        assertNull(row("Next episode"))
-        assertEquals("Off", row("Lock controls")?.value)
-        assertFalse(row("Lock controls")!!.checked)
+        assertNull(row(R.string.player_next_episode))
+        assertEquals(PLAYER_VALUE_OFF, row(R.string.ps_lock_controls)?.value)
+        assertFalse(row(R.string.ps_lock_controls)!!.checked)
 
         val withNext = state.copy(hasNextEpisode = true, locked = true)
         val nextRows = playerSettingsSections(withNext).flatMap { it.rows }
         assertEquals(
             PlayerSettingsAction.NEXT_EPISODE,
-            nextRows.first { it.title == "Next episode" }.action,
+            nextRows.first { it.titleRes == R.string.player_next_episode }.action,
         )
-        assertEquals("On", nextRows.first { it.title == "Lock controls" }.value)
-        assertTrue(nextRows.first { it.title == "Lock controls" }.checked)
+        assertEquals(PLAYER_VALUE_ON, nextRows.first { it.titleRes == R.string.ps_lock_controls }.value)
+        assertTrue(nextRows.first { it.titleRes == R.string.ps_lock_controls }.checked)
     }
 }
