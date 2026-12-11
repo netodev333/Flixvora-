@@ -107,4 +107,39 @@ class DataBridgeTest {
         val hindi = title.audioTracks.first { it.language == "Hindi" }
         assertEquals("dub_9001", hindi.dubResourceId)
     }
+
+    @Test
+    fun `audio tracks never invent a codec or a channel layout`() {
+        val movie = MovieSubject(
+            id = "555",
+            name = "Honest Audio",
+            poster = "https://cdn/poster.jpg",
+            description = "",
+            dubs = listOf("Hindi"),
+        )
+
+        val title = DataBridge.movieSubjectToMediaTitle(movie)
+
+        title.audioTracks.forEach { track ->
+            assertEquals("", track.codec)
+            assertEquals("", track.channels)
+            assertEquals("", track.bitrate)
+            assertEquals(null, track.techSummary)
+        }
+    }
+
+    @Test
+    fun `the original track does not claim a language the payload never states`() {
+        val movie = MovieSubject(
+            id = "556",
+            name = "No Language Field",
+            poster = "https://cdn/poster.jpg",
+            description = "",
+        )
+
+        val original = DataBridge.movieSubjectToMediaTitle(movie).audioTracks.first()
+
+        assertEquals("Original", original.language)
+        assertEquals("", original.code)
+    }
 }

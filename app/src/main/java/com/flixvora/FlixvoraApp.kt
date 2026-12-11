@@ -641,17 +641,21 @@ fun FlixvoraApp(
             if (uiState.pinSetupRequired) {
                 PinSetupDialog(
                     onConfirm = { pin -> viewModel.createPinAndUnlockAdult(pin) },
+                    busy = uiState.pinBusy,
                     onDismiss = { viewModel.dismissPinDialog() },
                 )
             } else {
                 PinLockDialog(
+                    error = uiState.pinError,
+                    busy = uiState.pinBusy,
+                    lockSeconds = uiState.pinLockSeconds,
                     onVerify = { pin ->
-                        // Verification is async (PBKDF2); the dialog stays composed while
-                        // uiState.showPinDialogFor is set, so clearing the field is safe.
+                        // Verification is async (PBKDF2): the dialog stays composed while
+                        // uiState.showPinDialogFor is set and reads the result back from state.
                         if (uiState.pendingRestrictedPlay != null) viewModel.verifyPinForPlayback(pin)
                         else viewModel.verifyPinAndUnlock(pin)
-                        true
                     },
+                    onTyped = { viewModel.clearPinError() },
                     onDismiss = { viewModel.dismissPinDialog() }
                 )
             }

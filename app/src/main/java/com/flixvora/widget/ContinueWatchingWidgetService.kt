@@ -1,12 +1,13 @@
 package com.flixvora.widget
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.flixvora.R
-import com.flixvora.core.ProfileVisibility
 import com.flixvora.data.ProfileType
 import com.flixvora.data.preferences.PreferencesManager
 
@@ -14,13 +15,6 @@ class ContinueWatchingWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
         ContinueWatchingFactory(applicationContext)
 }
-
-private data class WidgetRow(
-    val subjectId: String,
-    val title: String,
-    val detail: String,
-    val posterUrl: String
-)
 
 private class ContinueWatchingFactory(private val context: Context) : RemoteViewsService.RemoteViewsFactory {
 
@@ -31,33 +25,23 @@ private class ContinueWatchingFactory(private val context: Context) : RemoteView
     override fun onDataSetChanged() {
         // The widget renders on the home screen, outside the app's own filtering:
         // it has to apply the profile rule itself or a Kids profile sees adult
-        // history through the widget.
-        val prefs = PreferencesManager(context)
-        // The widget is on the launcher, where anyone can see it, and it cannot ask for the
-        // PIN: it always renders the Safe rule, whatever profile the app is in.
-        val profile = ProfileType.SAFE
-        val restricted = prefs.restrictedTitleIds
-        rows = context.recentHistory(12)
-            .filter { entity ->
-                ProfileVisibility.isVisibleById(entity.subjectId, restricted, profile)
-            }
-            .map { entity ->
-                val progress = if (entity.totalTime > 0) {
-                    ((entity.seeTime * 100) / entity.totalTime).coerceIn(0, 100)
-                } else 0
-                val detail = buildString {
-                    if (entity.isTvShow && entity.season > 0) append("S${entity.season} E${entity.episode} · ")
-                    append("$progress% watched")
-                }
-                WidgetRow(
-                    subjectId = entity.subjectId,
-                    title = entity.name,
-                    detail = detail,
-                    posterUrl = entity.poster
-                )
-            }
-        // Fetch posters here, off the row path: getViewAt must not block on HTTP.
-        WidgetPosters.prefetch(rows.map { it.posterUrl })
+        // history through the widget. It also cannot ask for the PIN, so it always
+        // renders the Safe rule, whatever profile the app is in.
+        val restricted = PreferencesManager(context).restrictedTitleIds
+        rows = WidgetRows.from(context.recentHistory(12), restricted, ProfileType.SAFE)
+        // Posters are fetched in the background; the rows that have one already cached draw it
+        // now, and the rest trigger one re-render when the batch lands.
+        WidgetPosters.prefetchAsync(rows.map { it.posterUrl }) { notifyRowsChanged() }
+    }
+
+    private fun notifyRowsChanged() {
+        runCatching {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(
+                ComponentName(context, ContinueWatchingWidgetProvider::class.java)
+            )
+            if (ids.isNotEmpty()) manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
+        }
     }
 
     override fun onDestroy() {

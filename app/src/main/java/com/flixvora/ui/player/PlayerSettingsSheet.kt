@@ -37,7 +37,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.flixvora.R
 import com.flixvora.data.AudioTrackMetadata
 import com.flixvora.data.StreamSource
 import com.flixvora.ui.design.FlixColor
@@ -112,7 +115,7 @@ enum class PlayerSettingsAction { RESIZE, AMBIENT, AUTOPLAY, SUBTITLES, MODE, PI
 enum class PlayerSettingsRowKind { NAV, SWITCH }
 
 data class PlayerSettingsRow(
-    val title: String,
+    @StringRes val titleRes: Int,
     val value: String,
     val kind: PlayerSettingsRowKind,
     /** Sub-page a NAV row opens; null when the row acts in place. */
@@ -122,9 +125,35 @@ data class PlayerSettingsRow(
     val checked: Boolean = false,
 )
 
-data class PlayerSettingsSection(val label: String, val rows: List<PlayerSettingsRow>)
+data class PlayerSettingsSection(@StringRes val labelRes: Int, val rows: List<PlayerSettingsRow>)
 
 val PLAYER_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+
+/**
+ * Fixed row values travel as sentinels because the index is built outside composition; the sheet
+ * resolves them, and anything else (a quality, a speed, an episode label) is shown as it is.
+ */
+internal const val PLAYER_VALUE_ON = "\u0000on"
+internal const val PLAYER_VALUE_OFF = "\u0000off"
+internal const val PLAYER_VALUE_DEFAULT = "\u0000default"
+internal const val PLAYER_VALUE_FOLLOWS = "\u0000follows"
+internal const val PLAYER_VALUE_NEXT = "\u0000next"
+internal const val PLAYER_VALUE_OUTSIDE = "\u0000outside"
+internal const val PLAYER_VALUE_SAVED = "\u0000saved"
+internal const val PLAYER_VALUE_PLAYING_NOW = "\u0000playing"
+
+@Composable
+internal fun playerValue(value: String): String = when (value) {
+    PLAYER_VALUE_ON -> stringResource(R.string.ps_on)
+    PLAYER_VALUE_OFF -> stringResource(R.string.ps_off)
+    PLAYER_VALUE_DEFAULT -> stringResource(R.string.ps_default)
+    PLAYER_VALUE_FOLLOWS -> stringResource(R.string.ps_follows_picture)
+    PLAYER_VALUE_NEXT -> stringResource(R.string.ps_play_the_next_one)
+    PLAYER_VALUE_OUTSIDE -> stringResource(R.string.ps_keep_watching_outside)
+    PLAYER_VALUE_SAVED -> stringResource(R.string.ps_saved_to_downloads)
+    PLAYER_VALUE_PLAYING_NOW -> stringResource(R.string.ps_playing_now)
+    else -> value
+}
 
 /**
  * The index of the sheet, as data.
@@ -136,7 +165,7 @@ val PLAYER_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 fun playerSettingsSections(state: PlayerSheetState): List<PlayerSettingsSection> {
     val video = mutableListOf(
         PlayerSettingsRow(
-            title = "Quality",
+            titleRes = R.string.quality,
             value = state.sources.firstOrNull { it.id == state.activeSourceId }
                 ?.let { "${it.quality} · ${it.provider}" }
                 ?: "Auto",
@@ -144,14 +173,14 @@ fun playerSettingsSections(state: PlayerSheetState): List<PlayerSettingsSection>
             page = PlayerSettingsPage.QUALITY,
         ),
         PlayerSettingsRow(
-            title = "Aspect",
+            titleRes = R.string.ps_aspect,
             value = state.resizeLabel,
             kind = PlayerSettingsRowKind.NAV,
             action = PlayerSettingsAction.RESIZE,
         ),
         PlayerSettingsRow(
-            title = "Ambient light",
-            value = if (state.ambient) "Follows the picture" else "Off",
+            titleRes = R.string.settings_ambient_light,
+            value = if (state.ambient) PLAYER_VALUE_FOLLOWS else PLAYER_VALUE_OFF,
             kind = PlayerSettingsRowKind.SWITCH,
             action = PlayerSettingsAction.AMBIENT,
             checked = state.ambient,
@@ -160,14 +189,14 @@ fun playerSettingsSections(state: PlayerSheetState): List<PlayerSettingsSection>
 
     val playback = mutableListOf(
         PlayerSettingsRow(
-            title = "Speed",
+            titleRes = R.string.ps_speed,
             value = "${formatPlayerSpeed(state.speed)}x",
             kind = PlayerSettingsRowKind.NAV,
             page = PlayerSettingsPage.SPEED,
         ),
         PlayerSettingsRow(
-            title = "Autoplay next",
-            value = if (state.autoplayNext) "On" else "Off",
+            titleRes = R.string.ps_autoplay_next,
+            value = if (state.autoplayNext) PLAYER_VALUE_ON else PLAYER_VALUE_OFF,
             kind = PlayerSettingsRowKind.SWITCH,
             action = PlayerSettingsAction.AUTOPLAY,
             checked = state.autoplayNext,
@@ -175,15 +204,15 @@ fun playerSettingsSections(state: PlayerSheetState): List<PlayerSettingsSection>
     )
     if (state.hasNextEpisode) {
         playback += PlayerSettingsRow(
-            title = "Next episode",
-            value = "Play the next one",
+            titleRes = R.string.player_next_episode,
+            value = PLAYER_VALUE_NEXT,
             kind = PlayerSettingsRowKind.NAV,
             action = PlayerSettingsAction.NEXT_EPISODE,
         )
     }
     if (state.hasEpisodes) {
         playback += PlayerSettingsRow(
-            title = "Episodes",
+            titleRes = R.string.episodes,
             value = "S${state.season} · E${state.episode}",
             kind = PlayerSettingsRowKind.NAV,
             page = PlayerSettingsPage.EPISODES,
@@ -192,10 +221,10 @@ fun playerSettingsSections(state: PlayerSheetState): List<PlayerSettingsSection>
 
     val audio = listOf(
         PlayerSettingsRow(
-            title = "Audio language",
+            titleRes = R.string.audio_language,
             value = state.audioLanguages.firstOrNull { it.id == state.activeAudioLanguageId }?.language
                 ?: state.inStreamAudio.firstOrNull { it.id == state.activeAudio }?.label
-                ?: "Default",
+                ?: PLAYER_VALUE_DEFAULT,
             kind = PlayerSettingsRowKind.NAV,
             page = PlayerSettingsPage.AUDIO,
         ),
@@ -203,17 +232,17 @@ fun playerSettingsSections(state: PlayerSheetState): List<PlayerSettingsSection>
 
     val captions = listOf(
         PlayerSettingsRow(
-            title = "Subtitles",
+            titleRes = R.string.subtitles,
             value = when {
-                !state.subtitlesOn -> "Off"
-                else -> state.textTracks.firstOrNull { it.id == state.activeText }?.label ?: "On"
+                !state.subtitlesOn -> PLAYER_VALUE_OFF
+                else -> state.textTracks.firstOrNull { it.id == state.activeText }?.label ?: PLAYER_VALUE_ON
             },
             kind = PlayerSettingsRowKind.SWITCH,
             action = PlayerSettingsAction.SUBTITLES,
             checked = state.subtitlesOn,
         ),
         PlayerSettingsRow(
-            title = "Language & size",
+            titleRes = R.string.ps_language_size,
             value = "${state.subtitleSizeSp} sp",
             kind = PlayerSettingsRowKind.NAV,
             page = PlayerSettingsPage.SUBTITLES,
@@ -222,40 +251,40 @@ fun playerSettingsSections(state: PlayerSheetState): List<PlayerSettingsSection>
 
     val display = mutableListOf(
         PlayerSettingsRow(
-            title = "Lock controls",
-            value = if (state.locked) "On" else "Off",
+            titleRes = R.string.ps_lock_controls,
+            value = if (state.locked) PLAYER_VALUE_ON else PLAYER_VALUE_OFF,
             kind = PlayerSettingsRowKind.SWITCH,
             action = PlayerSettingsAction.LOCK,
             checked = state.locked,
         ),
         PlayerSettingsRow(
-            title = "Player",
+            titleRes = R.string.ps_player,
             value = PlayerModePolicy.label(state.mode),
             kind = PlayerSettingsRowKind.NAV,
             action = PlayerSettingsAction.MODE,
         ),
         PlayerSettingsRow(
-            title = "Picture in picture",
-            value = "Keep watching outside the app",
+            titleRes = R.string.ps_picture_in_picture,
+            value = PLAYER_VALUE_OUTSIDE,
             kind = PlayerSettingsRowKind.NAV,
             action = PlayerSettingsAction.PIP,
         ),
     )
     if (state.canDownload) {
         display += PlayerSettingsRow(
-            title = "Download this video",
-            value = "Saved to Downloads",
+            titleRes = R.string.ps_download_this_video,
+            value = PLAYER_VALUE_SAVED,
             kind = PlayerSettingsRowKind.NAV,
             action = PlayerSettingsAction.DOWNLOAD,
         )
     }
 
     return listOf(
-        PlayerSettingsSection("Video", video),
-        PlayerSettingsSection("Playback", playback),
-        PlayerSettingsSection("Audio", audio),
-        PlayerSettingsSection("Captions", captions),
-        PlayerSettingsSection("Display", display),
+        PlayerSettingsSection(R.string.ps_video, video),
+        PlayerSettingsSection(R.string.ps_playback, playback),
+        PlayerSettingsSection(R.string.ps_audio, audio),
+        PlayerSettingsSection(R.string.ps_captions, captions),
+        PlayerSettingsSection(R.string.ps_display, display),
     )
 }
 
@@ -310,7 +339,7 @@ fun playerEpisodeRows(state: PlayerSheetState): List<PlayerEpisodeRow> = buildLi
                         "E${episode.number} · ${episode.title}"
                     },
                     subtitle = when {
-                        playing -> "Playing now"
+                        playing -> PLAYER_VALUE_PLAYING_NOW
                         episode.runtime.isNotBlank() -> episode.runtime
                         else -> null
                     },
@@ -396,13 +425,13 @@ fun PlayerSettingsSheet(
                 ) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to settings",
+                        contentDescription = stringResource(R.string.ps_back_to_settings),
                         tint = FlixColor.textPrimary,
                         modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(FlixDimen.s2))
                     Text(
-                        page.title(),
+                        stringResource(page.titleRes()),
                         color = FlixColor.textPrimary,
                         fontSize = FlixType.titleSm,
                         fontWeight = FontWeight.Bold,
@@ -418,7 +447,7 @@ fun PlayerSettingsSheet(
             ) {
                 Icon(
                     Icons.Filled.Close,
-                    contentDescription = "Close settings",
+                    contentDescription = stringResource(R.string.ps_close_settings),
                     tint = FlixColor.textSecondary,
                     modifier = Modifier.size(18.dp),
                 )
@@ -428,14 +457,14 @@ fun PlayerSettingsSheet(
 
         when (page) {
             PlayerSettingsPage.MAIN -> playerSettingsSections(state).forEach { section ->
-                SectionLabel(section.label)
+                SectionLabel(stringResource(section.labelRes))
                 SettingsGroup {
                     section.rows.forEach { row ->
                         if (row.kind == PlayerSettingsRowKind.SWITCH) {
                             SwitchRow(
                                 icon = iconFor(row),
-                                title = row.title,
-                                value = row.value,
+                                title = stringResource(row.titleRes),
+                                value = playerValue(row.value),
                                 checked = row.checked,
                                 onCheckedChange = { checked ->
                                     when (row.action) {
@@ -450,8 +479,8 @@ fun PlayerSettingsSheet(
                         } else {
                             NavRow(
                                 icon = iconFor(row),
-                                title = row.title,
-                                value = row.value,
+                                title = stringResource(row.titleRes),
+                                value = playerValue(row.value),
                                 onClick = { onRow(row) },
                             )
                         }
@@ -461,7 +490,7 @@ fun PlayerSettingsSheet(
 
             PlayerSettingsPage.QUALITY -> ChoicePage {
                 if (state.sources.isEmpty()) {
-                    EmptyNote("The quality list is unavailable for this stream.")
+                    EmptyNote(stringResource(R.string.ps_quality_unavailable))
                 } else {
                     state.sources.forEach { source ->
                         ChoiceRow(
@@ -478,7 +507,7 @@ fun PlayerSettingsSheet(
                 PLAYER_SPEEDS.forEach { option ->
                     ChoiceRow(
                         title = "${formatPlayerSpeed(option)}x",
-                        subtitle = if (option == 1f) "Normal" else null,
+                        subtitle = if (option == 1f) stringResource(R.string.ps_normal) else null,
                         selected = abs(option - state.speed) < 0.01f,
                         onClick = { onSpeedChange(option) },
                     )
@@ -488,18 +517,18 @@ fun PlayerSettingsSheet(
             PlayerSettingsPage.AUDIO -> ChoicePage {
                 val hasChoices = state.audioLanguages.size > 1 || state.inStreamAudio.size > 1
                 if (!hasChoices) {
-                    EmptyNote("This stream carries one audio track.")
+                    EmptyNote(stringResource(R.string.ps_one_audio_track))
                 } else {
                     state.audioLanguages.forEach { track ->
                         ChoiceRow(
                             title = track.language,
-                            subtitle = "${track.codec} · ${track.channels}",
+                            subtitle = track.techSummary,
                             selected = track.id == state.activeAudioLanguageId,
                             onClick = { onSelectAudioLanguage(track) },
                         )
                     }
                     if (state.inStreamAudio.isNotEmpty()) {
-                        SectionLabel("In this stream")
+                        SectionLabel(stringResource(R.string.ps_in_this_stream))
                         state.inStreamAudio.forEach { option ->
                             ChoiceRow(
                                 title = option.label,
@@ -514,13 +543,13 @@ fun PlayerSettingsSheet(
             PlayerSettingsPage.SUBTITLES -> ChoicePage {
                 SwitchRow(
                     icon = Icons.Filled.Subtitles,
-                    title = "Subtitles",
-                    value = if (state.subtitlesOn) "On" else "Off",
+                    title = stringResource(R.string.subtitles),
+                    value = playerValue(if (state.subtitlesOn) PLAYER_VALUE_ON else PLAYER_VALUE_OFF),
                     checked = state.subtitlesOn,
                     onCheckedChange = onSubtitlesToggle,
                 )
                 if (state.textTracks.isEmpty()) {
-                    EmptyNote("This stream has no embedded subtitle tracks.")
+                    EmptyNote(stringResource(R.string.this_stream_has_no_embedded_subtitle_tracks))
                 } else {
                     state.textTracks.forEach { option ->
                         ChoiceRow(
@@ -530,10 +559,10 @@ fun PlayerSettingsSheet(
                         )
                     }
                 }
-                SectionLabel("Text size")
+                SectionLabel(stringResource(R.string.ps_text_size))
                 ChoiceRow(
                     title = "${state.subtitleSizeSp} sp",
-                    subtitle = "Applies to the whole app",
+                    subtitle = stringResource(R.string.ps_applies_to_whole_app),
                     selected = true,
                     onClick = {
                         val next = if (state.subtitleSizeSp >= 24) 12 else state.subtitleSizeSp + 2
@@ -545,11 +574,14 @@ fun PlayerSettingsSheet(
             PlayerSettingsPage.EPISODES -> ChoicePage {
                 val episodes = playerEpisodeRows(state)
                 if (episodes.isEmpty()) {
-                    EmptyNote("This title has no episodes.")
+                    EmptyNote(stringResource(R.string.ps_no_episodes))
                 } else {
                     episodes.forEach { row ->
                         row.seasonHeader?.let { header ->
-                            SectionLabel(if (row.season == state.season) "$header · playing" else header)
+                            SectionLabel(
+                                if (row.season == state.season) "$header · ${stringResource(R.string.ps_playing_suffix)}"
+                                else header
+                            )
                         }
                         ChoiceRow(
                             title = row.title,
@@ -725,13 +757,14 @@ private fun EmptyNote(text: String) {
     )
 }
 
-private fun PlayerSettingsPage.title(): String = when (this) {
-    PlayerSettingsPage.MAIN -> "Player settings"
-    PlayerSettingsPage.QUALITY -> "Quality"
-    PlayerSettingsPage.SPEED -> "Playback speed"
-    PlayerSettingsPage.AUDIO -> "Audio language"
-    PlayerSettingsPage.SUBTITLES -> "Subtitles"
-    PlayerSettingsPage.EPISODES -> "Episodes"
+@StringRes
+private fun PlayerSettingsPage.titleRes(): Int = when (this) {
+    PlayerSettingsPage.MAIN -> R.string.ps_player_settings
+    PlayerSettingsPage.QUALITY -> R.string.quality
+    PlayerSettingsPage.SPEED -> R.string.ps_playback_speed
+    PlayerSettingsPage.AUDIO -> R.string.audio_language
+    PlayerSettingsPage.SUBTITLES -> R.string.subtitles
+    PlayerSettingsPage.EPISODES -> R.string.episodes
 }
 
 internal fun formatPlayerSpeed(value: Float): String =

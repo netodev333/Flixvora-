@@ -169,14 +169,14 @@ fun FlixMeScreen(
                 Spacer(Modifier.height(FlixDimen.s2))
                 Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
                     TileCard(
-                        label = "Watch history",
+                        label = stringResource(R.string.watch_history),
                         icon = Icons.Filled.History,
                         watermark = Icons.Filled.History,
                         modifier = Modifier.weight(1f),
                         onClick = onOpenHistory,
                     )
                     TileCard(
-                        label = "Downloads",
+                        label = stringResource(R.string.downloads),
                         icon = Icons.Filled.Download,
                         watermark = Icons.Filled.Download,
                         modifier = Modifier.weight(1f),
@@ -186,14 +186,14 @@ fun FlixMeScreen(
                 Spacer(Modifier.height(FlixDimen.s2))
                 Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
                     TileCard(
-                        label = "Rankings",
+                        label = stringResource(R.string.rankings),
                         icon = Icons.Filled.TrendingUp,
                         watermark = Icons.Filled.TrendingUp,
                         modifier = Modifier.weight(1f),
                         onClick = onOpenRank,
                     )
                     TileCard(
-                        label = "Connection check",
+                        label = stringResource(R.string.diagnostics_connection_check),
                         icon = Icons.Filled.BugReport,
                         watermark = Icons.Filled.BugReport,
                         modifier = Modifier.weight(1f),
@@ -323,11 +323,11 @@ fun FlixMeScreen(
                         onClick = onClearTempCache,
                     )
                     ActionRow(
-                        label = "Clear downloads",
+                        label = stringResource(R.string.me_clear_downloads),
                         value = ByteSize.fromMb(uiState.safeDownloads.sumOf { it.sizeMb }),
                         onClick = onClearDownloads,
                     )
-                    ActionRow(label = "All settings", value = "", onClick = onOpenSettings)
+                    ActionRow(label = stringResource(R.string.me_all_settings), value = "", onClick = onOpenSettings)
                 }
             }
         }

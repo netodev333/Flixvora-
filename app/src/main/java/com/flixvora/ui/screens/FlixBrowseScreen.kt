@@ -41,6 +41,7 @@ import com.flixvora.core.MetaLine
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.GridScrollSound
 import com.flixvora.ui.design.FlixType
@@ -144,25 +145,25 @@ fun FlixBrowseScreen(
             }
 
             items.isEmpty() && error != null -> FlixStateMessage(
-                title = "Could not load this section",
+                title = stringResource(R.string.browse_section_failed),
                 message = error,
-                actionLabel = "Retry",
+                actionLabel = stringResource(R.string.retry),
                 onAction = onRetry,
                 modifier = Modifier.padding(top = FlixDimen.s12),
             )
 
             items.isEmpty() -> FlixStateMessage(
-                title = "Nothing here yet",
-                message = "This section has no titles right now.",
-                actionLabel = "Retry",
+                title = stringResource(R.string.browse_nothing_here),
+                message = stringResource(R.string.browse_empty_body),
+                actionLabel = stringResource(R.string.retry),
                 onAction = onRetry,
                 modifier = Modifier.padding(top = FlixDimen.s12),
             )
 
             visibleItems.isEmpty() -> FlixStateMessage(
-                title = "No match",
-                message = "No title in this section matches the selected filters.",
-                actionLabel = "Clear filters",
+                title = stringResource(R.string.browse_no_match),
+                message = stringResource(R.string.browse_no_match_body),
+                actionLabel = stringResource(R.string.browse_clear_filters),
                 onAction = {
                     genreFilter = null
                     yearFilter = null
@@ -176,7 +177,7 @@ fun FlixBrowseScreen(
                 contentPadding = PaddingValues(
                     start = FlixDimen.screenPadding,
                     end = FlixDimen.screenPadding,
-                    bottom = FlixDimen.s12,
+                    bottom = FlixDimen.overlayBottom(LocalBottomBarSpace.current),
                     top = FlixDimen.s2,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
