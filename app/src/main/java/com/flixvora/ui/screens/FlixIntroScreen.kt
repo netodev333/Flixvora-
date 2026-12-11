@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.flixvora.R
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -149,7 +151,7 @@ fun FlixIntroScreen(
                 Spacer(Modifier.weight(1f))
                 if (!lastPage) {
                     Text(
-                        text = "Skip",
+                        text = stringResource(R.string.intro_skip),
                         color = FlixColor.textSecondary,
                         fontSize = FlixType.bodySm,
                         fontWeight = FontWeight.Medium,
@@ -225,7 +227,7 @@ fun FlixIntroScreen(
             }
 
             Text(
-                text = "You can change everything later in Settings.",
+                text = stringResource(R.string.intro_change_later),
                 color = FlixColor.textTertiary,
                 fontSize = FlixType.caption,
                 textAlign = TextAlign.Center,

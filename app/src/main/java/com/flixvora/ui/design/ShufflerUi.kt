@@ -48,6 +48,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.flixvora.R
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -759,7 +761,7 @@ fun HeroDeck(
             )
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AccentPill(text = "View Details", onClick = { onDetails(current) })
+                AccentPill(text = stringResource(R.string.shuffler_view_details), onClick = { onDetails(current) })
                 Spacer(Modifier.width(14.dp))
                 Text(
                     text = "${(index + 1).toString().padStart(2, '0')} / ${items.size.toString().padStart(2, '0')}",
@@ -804,7 +806,7 @@ fun HeroDeck(
                 exit = fadeOut(tween(FlixMotion.instant)),
             ) {
                 Text(
-                    text = "Swipe the deck",
+                    text = stringResource(R.string.shuffler_swipe_deck),
                     color = FlixColor.textTertiary,
                     fontSize = FlixType.micro,
                     letterSpacing = 0.8.sp,
@@ -1037,6 +1039,9 @@ fun CentreSheet(
                         elevation = 18,
                     )
                     .navigationBarsPadding()
+                    // The floating nav bar is drawn over the content, so the last row of entries
+                    // needs the scaffold's bar height on top of the system inset.
+                    .padding(bottom = LocalBottomBarSpace.current)
                     .padding(horizontal = 16.dp, vertical = 18.dp),
             ) {
                 Box(

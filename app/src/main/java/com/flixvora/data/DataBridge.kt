@@ -1,5 +1,6 @@
 package com.flixvora.data
 
+import com.flixvora.core.AudioLanguageLabel
 import com.flixvora.data.model.MovieSubject
 import com.flixvora.data.model.TvChannel
 
@@ -44,33 +45,36 @@ object DataBridge {
      * Reading only `movie.dubs` (names, no ids) is why the download sheet could offer nothing but
      * "Original" and downloaded the original audio whatever the user picked.
      */
-    private fun audioTracksOf(movie: MovieSubject, category: MediaCategory): List<AudioTrackMetadata> {
+    private fun audioTracksOf(movie: MovieSubject): List<AudioTrackMetadata> {
         val dubDetectors = movie.resourceDetectors.filter { it.resourceId.startsWith("dub_") }
         val dubLanguages = if (dubDetectors.isNotEmpty()) {
             dubDetectors.map { detector -> detector.name.trim() to detector.resourceId }
         } else {
             movie.dubs.filter { it.isNotBlank() }.map { it.trim() to "" }
         }
+        // Nothing in the payload names the title's own audio language, and a guessed "EN" or
+        // "Japanese (Original)" is worse than saying what we know: this track is the original.
         val original = AudioTrackMetadata(
             id = "${movie.id}_audio_original",
-            language = if (category == MediaCategory.ANIME) "Japanese (Original)" else "Original",
-            code = if (category == MediaCategory.ANIME) "JA" else "EN",
-            codec = "AAC",
-            channels = "2.0 Stereo",
-            bitrate = "-",
+            language = "Original",
+            code = "",
+            codec = "",
+            channels = "",
+            bitrate = "",
             isDefault = true
         )
         val dubs = dubLanguages
             .filter { (language, _) -> language.isNotBlank() }
+            .map { (language, resourceId) -> AudioLanguageLabel.label(language) to resourceId }
             .distinctBy { (language, _) -> language.lowercase() }
             .mapIndexed { index, (language, resourceId) ->
                 AudioTrackMetadata(
                     id = "${movie.id}_audio_dub_$index",
                     language = language,
-                    code = language.take(2).uppercase(),
-                    codec = "AAC",
-                    channels = "2.0 Stereo",
-                    bitrate = "-",
+                    code = AudioLanguageLabel.code(language),
+                    codec = "",
+                    channels = "",
+                    bitrate = "",
                     isDefault = false,
                     dubResourceId = resourceId
                 )
@@ -142,7 +146,7 @@ object DataBridge {
             isRestricted = movie.isAdult,
             cast = movie.cast.map { CastMember(it.name, it.role, it.avatar) },
             seasons = seasons,
-            audioTracks = audioTracksOf(movie, category),
+            audioTracks = audioTracksOf(movie),
             releaseEpochMs = parseReleaseEpoch(movie.releaseDate)
         )
     }

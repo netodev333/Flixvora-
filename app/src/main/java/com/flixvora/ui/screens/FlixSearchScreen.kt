@@ -48,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.FlixPosterCard
 import com.flixvora.core.sfx.FlixHaptic
 import com.flixvora.core.sfx.LocalFeedback
@@ -81,7 +82,7 @@ fun FlixSearchScreen(
         .take(12)
 
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
-        FlixScreenBar(title = "Search", subtitle = TextPlural.count(uiState.safeCatalog.size, "title") + " in catalogue", onBack = onBack)
+        FlixScreenBar(title = stringResource(R.string.search_title), subtitle = TextPlural.count(uiState.safeCatalog.size, "title") + " in catalogue", onBack = onBack)
 
         OutlinedTextField(
             value = query,
@@ -256,7 +257,7 @@ fun FlixSearchScreen(
 private fun ResultsGrid(items: List<com.flixvora.data.MediaTitle>, onOpenTitle: (String) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
-        contentPadding = PaddingValues(start = FlixDimen.screenPadding, end = FlixDimen.screenPadding, bottom = 96.dp),
+        contentPadding = PaddingValues(start = FlixDimen.screenPadding, end = FlixDimen.screenPadding, bottom = FlixDimen.overlayBottom(LocalBottomBarSpace.current)),
         horizontalArrangement = Arrangement.spacedBy(FlixDimen.cardGap),
         verticalArrangement = Arrangement.spacedBy(FlixDimen.s3),
     ) {

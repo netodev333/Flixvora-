@@ -48,6 +48,7 @@ import com.flixvora.core.sfx.Sfx
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.state.FlixvoraUiState
@@ -95,7 +96,7 @@ fun FlixHistoryScreen(
 
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
         FlixScreenBar(
-            title = "Watch history",
+            title = stringResource(R.string.watch_history),
             subtitle = TextPlural.count(rows.size, "title") + " in history",
             onBack = onBack,
             actions = {
@@ -129,7 +130,7 @@ fun FlixHistoryScreen(
         }
 
         LazyColumn(
-            contentPadding = PaddingValues(start = FlixDimen.screenPadding, end = FlixDimen.screenPadding, bottom = 96.dp),
+            contentPadding = PaddingValues(start = FlixDimen.screenPadding, end = FlixDimen.screenPadding, bottom = FlixDimen.overlayBottom(LocalBottomBarSpace.current)),
             verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
         ) {
             items(rows, key = { it.id }) { row ->

@@ -34,6 +34,7 @@ import com.flixvora.data.AppNotification
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.FlixDimen
+import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
 import com.flixvora.R
@@ -84,9 +85,9 @@ fun FlixNotificationsScreen(
             }
 
             items.isEmpty() -> FlixStateMessage(
-                title = "Nothing new",
+                title = if (error != null) "Could not load notifications" else "Nothing new",
                 message = error ?: "Messages from MovieBox will appear here.",
-                actionLabel = "Refresh",
+                actionLabel = stringResource(R.string.refresh),
                 onAction = onRetry,
                 modifier = Modifier.padding(top = FlixDimen.s12),
             )
@@ -96,7 +97,7 @@ fun FlixNotificationsScreen(
                     start = FlixDimen.screenPadding,
                     end = FlixDimen.screenPadding,
                     top = FlixDimen.s2,
-                    bottom = FlixDimen.s12,
+                    bottom = FlixDimen.overlayBottom(LocalBottomBarSpace.current),
                 ),
                 verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
             ) {

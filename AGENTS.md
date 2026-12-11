@@ -983,3 +983,36 @@ be pasted from `/workspace/tools/rea-mcp.json`.
   the clock used to be dead black. `AmbientSpill(fade = AmbientSpillFade.Up, height = statusBarTop)`
   now lights exactly that strip from the picture's own top edge (mirrored up, out at the top of the
   screen) using the same 10 Hz sampler, so it is as accurate as the light below the frame.
+
+## Deep testing (device)
+
+- Emulator: `flixtest` (Pixel 5, android-33 google_apis, x86_64). No KVM here, so boot with
+  `-gpu guest -accel off` (TCG); a cold boot takes ~8 min and every tap ~2-4 s.
+- `adb exec-out screencap` returns a **black** frame in this headless setup. `adb emu screenrecord
+  screenshot <dir>` also renders blank. Visual truth comes from Robolectric
+  (`app/build/screens/*.png`); the device is used for behaviour through `uiautomator dump`.
+- `uiautomator dump` reports `clickable=true` only on the parent row, so tap **row centres**, and
+  match labels exactly — `"Me"` also matches "Medium", `"Storage"` matches the header subtitle.
+- The upstream (MovieBox) answers `403 Service not available in current region` from this network,
+  so streams, downloads and some category tabs stay empty here. That is the environment, not the app.
+- Bug log from the v1.0.15 sweep: `DEEP-TEST-BUGS.md`.
+
+## 2026-12-11 — deep-test pass and the ten bugs (session record)
+
+Full record: `bug-audit/17-2026-12-11-deep-test-and-fixes.md`. Imported from conversation
+`fe146ba7ebe94e3e8df5090e61dc54ad` (2,974 events, 06:27–15:19 UTC).
+
+- **Device sweep** on emulator `flixtest` (Pixel 5, android-33 google_apis, TCG, no KVM) produced
+  `DEEP-TEST-BUGS.md` with **B-01…B-10** (PIN PBKDF2 on the UI thread → ANR, dead wrong-PIN error
+  state, "See all" opening the wrong screen, menu sheet under the nav bar, plurals, empty-vs-network
+  copy, Inbox/Rank error state, "Dub 1/2/3" labels, Settings overlap, 0 % history rows).
+- A second audit closed **N-01…N-06**: overlay bottom inset for Rank/Inbox, widget bitmap decode off
+  the binder thread (`widget/WidgetRows`), no invented audio codec/channels, `core/PinLockout`,
+  `core/HistoryGate`, and a **real Hindi switch** (`values-hi` at full parity, Settings/Player/Home
+  literals on `stringResource`).
+- Verification: 544 tests green, `assembleDebug` successful. Playback was verified through the
+  pipeline tests (55), not decode — the box has no KVM.
+- The work is on **`main`**, cherry-picked from **`origin/fix/deep-test-bugs-hindi` @ `8d1f2e3`**
+  (48 files, +2,840/−424). The branch was pushed first; no PR was opened (the `create_pr` call failed).
+- **REA toolchain: never install it again.** The owner explicitly forbade it on 2026-12-11 and had
+  every trace removed. Do not reintroduce its install steps, paths or client registrations.
