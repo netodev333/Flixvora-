@@ -60,6 +60,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -160,6 +161,12 @@ fun FlixHomeScreen(
     val profileGlass = rememberLiquidGlass(enabled = uiState.barGradient)
     val tabsGlass = rememberLiquidGlass(enabled = uiState.barGradient)
     val searchGlass = rememberLiquidGlass(enabled = uiState.barGradient)
+    // The strip behind the bar is empty by design; sample the hero just below it so the glass
+    // refracts artwork instead of black. Only the home chrome uses this offset.
+    val heroSample = with(LocalDensity.current) { 56.dp.toPx() }
+    profileGlass.sampleOffsetY = heroSample
+    tabsGlass.sampleOffsetY = heroSample
+    searchGlass.sampleOffsetY = heroSample
     LaunchedEffect(tabsGlass, uiState.selectedCategory) {
         val index = HOME_CATEGORIES.indexOf(uiState.selectedCategory)
         tabsGlass.glideLightTo(glassLightFraction(index, HOME_CATEGORIES.size))
@@ -628,6 +635,7 @@ private fun FlixTopBar(
         Box(
             Modifier
                 .size(42.dp)
+                .then(if (profileGlass != null) Modifier.glassLightTracking(profileGlass) else Modifier)
                 .then(
                     if (profileGlass != null) {
                         Modifier.liquidGlass(profileGlass, CircleShape, 21.dp)
@@ -653,6 +661,7 @@ private fun FlixTopBar(
         Box(
             Modifier
                 .size(42.dp)
+                .then(if (searchGlass != null) Modifier.glassLightTracking(searchGlass) else Modifier)
                 .then(
                     if (searchGlass != null) {
                         Modifier.liquidGlass(searchGlass, CircleShape, 21.dp)

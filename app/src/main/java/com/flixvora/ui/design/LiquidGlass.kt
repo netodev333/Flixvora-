@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -28,10 +29,13 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,6 +48,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -214,7 +219,7 @@ class GlassFrame internal constructor() {
     internal companion object {
         /** Window pixels per sample. 7 keeps the bars smooth without costing a full-frame blur. */
         const val DOWNSCALE = 7
-        const val BLUR_RADIUS = 4
+        const val BLUR_RADIUS = 5
         const val BLUR_PASSES = 3
 
         /** Painted under the window sample, so unpainted areas read as the app background. */
@@ -235,6 +240,12 @@ class LiquidGlassState internal constructor(
 ) {
     internal var enabled: Boolean = true
     internal var density: Float = 1f
+
+    /**
+     * Samples the backdrop this far below the element. The home top bar uses it to refract the
+     * hero image that sits just under the bar instead of the empty strip above it.
+     */
+    var sampleOffsetY: Float = 0f
 
     /** Where the specular spot sits, 0..1 across the element. */
     var lightTarget by mutableFloatStateOf(0.5f)
@@ -308,7 +319,12 @@ class LiquidGlassState internal constructor(
         if (!enabled || rect == null || image == null) {
             scope.drawRect(tint.copy(alpha = max(tintAlpha, SOLID_ALPHA)))
         } else {
-            val crop = frame.cropOf(rect)
+            val sampleRect = if (sampleOffsetY != 0f) {
+                Rect(rect.left, rect.top + sampleOffsetY, rect.right, rect.bottom + sampleOffsetY)
+            } else {
+                rect
+            }
+            val crop = frame.cropOf(sampleRect)
             adaptTint(frame.luminance(crop))
             scope.drawImage(
                 image = image,
@@ -322,6 +338,7 @@ class LiquidGlassState internal constructor(
                 colorFilter = vibrancy,
             )
             scope.drawRect(tint.copy(alpha = tintAlpha))
+            scope.drawRefraction(image, crop, width, height, cornerRadiusPx)
         }
 
         scope.drawRect(
@@ -379,6 +396,51 @@ class LiquidGlassState internal constructor(
         )
     }
 
+    /**
+     * The edge of real glass bends the backdrop. A magnified copy of the same blurred crop, clipped
+     * to a ring just inside the rim, gives that lens read.
+     */
+    private fun DrawScope.drawRefraction(
+        image: ImageBitmap,
+        crop: Pair<IntOffset, IntSize>,
+        width: Float,
+        height: Float,
+        cornerRadiusPx: Float,
+    ) {
+        val inset = min(width, height) * 0.10f
+        if (inset < 1f) return
+        val outer = Path().apply {
+            addRoundRect(RoundRect(Rect(0f, 0f, width, height), CornerRadius(cornerRadiusPx)))
+        }
+        val inner = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    Rect(inset, inset, width - inset, height - inset),
+                    CornerRadius(max(0f, cornerRadiusPx - inset)),
+                )
+            )
+        }
+        val ring = Path().apply { op(outer, inner, PathOperation.Difference) }
+        val zoom = 1.08f
+        val dstW = (width * zoom).roundToInt()
+        val dstH = (height * zoom).roundToInt()
+        val dstX = ((width - dstW) / 2f).roundToInt()
+        val dstY = ((height - dstH) / 2f).roundToInt()
+        val dstSize = IntSize(dstW, dstH)
+        clipPath(ring) {
+            drawImage(
+                image = image,
+                srcOffset = crop.first,
+                srcSize = crop.second,
+                dstOffset = IntOffset(dstX, dstY),
+                dstSize = dstSize,
+                filterQuality = FilterQuality.High,
+                colorFilter = vibrancy,
+                alpha = 0.55f,
+            )
+        }
+    }
+
     /** Small controls get a smaller highlight; a 42dp circle should not read as a headlight. */
     private fun glowScale(heightPx: Float): Float =
         (heightPx / (GLOW_REFERENCE_DP * density)).coerceIn(0.45f, 1f)
@@ -391,7 +453,7 @@ class LiquidGlassState internal constructor(
         // Night glass is smoked: the brighter the content behind it, the denser the pane has to be,
         // or light labels lose their contrast. Over dark content it opens up and shows the blur.
         tintAlpha = if (night) {
-            (tint.alpha * (0.9f + luminance * 1.15f)).coerceIn(0.34f, 0.86f)
+            (tint.alpha * (0.9f + luminance * 1.15f)).coerceIn(0.24f, 0.82f)
         } else {
             (tint.alpha * (1.15f - luminance * 0.75f)).coerceIn(0.10f, 0.86f)
         }
@@ -400,10 +462,10 @@ class LiquidGlassState internal constructor(
     }
 
     private companion object {
-        const val SATURATION = 1.85f
+        const val SATURATION = 2.0f
         const val CONTRAST = 1.06f
-        const val INNER_SHADE = 0.20f
-        const val STREAK = 0.035f
+        const val INNER_SHADE = 0.26f
+        const val STREAK = 0.06f
         const val SOLID_ALPHA = 0.55f
         const val GLOW_REFERENCE_DP = 56f
     }
@@ -457,7 +519,7 @@ val LocalLiquidGlassEnabled = staticCompositionLocalOf { true }
 
 object LiquidGlassDefaults {
     /** The reference app's night palette, which is what a dark app wants: smoked glass, not milk. */
-    val tint = Color(0x73141416)
+    val tint = Color(0x59141416)
     val sheen = Color(0x1FFFFFFF)
     val rimTop = Color(0x80FFFFFF)
     val rimBottom = Color(0x14FFFFFF)
