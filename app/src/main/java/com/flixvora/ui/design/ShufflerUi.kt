@@ -126,20 +126,17 @@ fun PillTabs(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     frosted: Boolean = false,
-    glass: LiquidGlassState? = null,
+    haze: HazeState? = null,
 ) {
     val accent = LocalAccentTheme.current
-    val haze = LocalFlixHaze.current
-    val feedback = LocalFeedback.current
     val pill = RoundedCornerShape(FlixDimen.pill)
-    val glassStyle = glass != null || frosted
+    val glassStyle = haze != null || frosted
     Row(
         modifier = modifier
-            .then(if (glass != null) Modifier.glassLightTracking(glass) else Modifier)
             .then(
                 when {
-                    glass != null -> Modifier.liquidGlass(glass, pill, FlixDimen.pill)
-                    frosted && haze != null -> Modifier.flixFrosted(haze, pill)
+                    haze != null -> Modifier.flixLiquidGlass(haze, pill)
+                    frosted && LocalFlixHaze.current != null -> Modifier.flixFrosted(LocalFlixHaze.current, pill)
                     else -> Modifier.glassControl(shape = pill)
                 }
             )
@@ -918,32 +915,24 @@ fun ShufflerNavBar(
     onSelect: (Int) -> Unit,
     onCentre: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Live backdrop blur inside the pill; null falls back to the plain glass panel. */
-    glass: LiquidGlassState? = null,
+    /** Live liquid glass blur inside the pill; null falls back to the plain glass panel. */
+    haze: HazeState? = null,
 ) {
     val accent = LocalAccentTheme.current
-    val haze = LocalFlixHaze.current
     val feedback = LocalFeedback.current
     // Odd counts (three tabs) split as 1 + 2 so the raised button stays near the middle.
     val left = entries.take((entries.size + 1) / 2)
     val right = entries.drop((entries.size + 1) / 2)
     val pill = RoundedCornerShape(FlixDimen.pill)
-    // The spot of light rests over the selected tab and follows the finger from there.
-    LaunchedEffect(glass, selected, entries.size) {
-        glass?.glideLightTo(glassLightFraction(selected, entries.size))
-    }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp)
-            .then(if (glass != null) Modifier.glassLightTracking(glass) else Modifier)
             .then(
                 when {
-                    glass != null -> Modifier
-                        .shadow(10.dp, pill, clip = false)
-                        .liquidGlass(glass, pill, FlixDimen.pill)
-                    haze != null -> Modifier.flixFrosted(haze, pill)
+                    haze != null -> Modifier.flixLiquidGlass(haze, pill)
+                    LocalFlixHaze.current != null -> Modifier.flixFrosted(LocalFlixHaze.current, pill)
                     else -> Modifier.glassPanel(shape = pill, elevation = 10)
                 }
             )

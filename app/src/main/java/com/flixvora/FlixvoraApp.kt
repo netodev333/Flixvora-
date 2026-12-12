@@ -48,8 +48,8 @@ import com.flixvora.core.UpdatePromptPolicy
 import com.flixvora.data.*
 import com.flixvora.ui.components.*
 import com.flixvora.ui.design.CentreEntry
-import com.flixvora.ui.design.liquidGlass
-import com.flixvora.ui.design.rememberLiquidGlass
+import com.flixvora.ui.design.flixLiquidGlass
+import com.flixvora.ui.design.rememberFlixHazeState
 import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.LocalFlixHaze
@@ -92,7 +92,7 @@ fun FlixvoraApp(
     // The bars wear the colours of the title on screen, so the chrome belongs to the film instead
     // of to the app.
     // The bar blurs whatever is behind it, so it needs nothing from the feed but the window.
-    val navGlass = rememberLiquidGlass(enabled = true)
+    val navHaze = rememberFlixHazeState()
 
     // System back pops one layer (player, detail, filters, tab) before exiting. A single gesture
     // is never allowed to pop a screen and then count as the "press again to exit" press.
@@ -224,7 +224,7 @@ fun FlixvoraApp(
                                     }
                                 )
                             },
-                            glass = navGlass,
+                            haze = navHaze,
                             onCentre = { centreOpen = true }
                         )
                     }

@@ -77,11 +77,6 @@ import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.glassPanel
 import com.flixvora.ui.design.FlixFilterChips
 import com.flixvora.ui.design.FlixHeroCarousel
-import com.flixvora.ui.design.glassLightFraction
-import com.flixvora.ui.design.glassLightTracking
-import com.flixvora.ui.design.LiquidGlassState
-import com.flixvora.ui.design.liquidGlass
-import com.flixvora.ui.design.rememberLiquidGlass
 import com.flixvora.ui.design.FlixMediaRow
 import com.flixvora.ui.design.FlixPosterTriplet
 import com.flixvora.ui.design.FlixRowLayout
@@ -90,6 +85,8 @@ import com.flixvora.ui.design.FeedScrollSound
 import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.GridScrollSound
 import com.flixvora.ui.design.FlixType
+import dev.chrisbanes.haze.HazeState
+import com.flixvora.ui.design.flixLiquidGlass
 import com.flixvora.ui.design.HeroDeck
 import com.flixvora.ui.design.LandscapeCard
 import com.flixvora.ui.design.PillTabs
@@ -157,20 +154,6 @@ fun FlixHomeScreen(
     val catalog = if (uiState.searchQuery.isNotBlank()) uiState.safeSearchResults else uiState.safeCatalog
     val hero = remember(catalog) { catalog.take(5) }
     var heroCard by remember(hero) { mutableStateOf(hero.firstOrNull()) }
-    // Live backdrop blur: the profile button, the category pill and search each wear their own glass.
-    val profileGlass = rememberLiquidGlass(enabled = true)
-    val tabsGlass = rememberLiquidGlass(enabled = true)
-    val searchGlass = rememberLiquidGlass(enabled = true)
-    // The strip behind the bar is empty by design; sample the hero just below it so the glass
-    // refracts artwork instead of black. Only the home chrome uses this offset.
-    val heroSample = with(LocalDensity.current) { 56.dp.toPx() }
-    profileGlass.sampleOffsetY = heroSample
-    tabsGlass.sampleOffsetY = heroSample
-    searchGlass.sampleOffsetY = heroSample
-    LaunchedEffect(tabsGlass, uiState.selectedCategory) {
-        val index = HOME_CATEGORIES.indexOf(uiState.selectedCategory)
-        tabsGlass.glideLightTo(glassLightFraction(index, HOME_CATEGORIES.size))
-    }
     val continueWatching = remember(catalog, uiState.historyRows) {
         // Recency, not percent: the title watched an hour ago belongs first.
         ContinueWatchingOrder.byRecency(
@@ -422,9 +405,7 @@ fun FlixHomeScreen(
             onSelectCategory = onSelectCategory,
             onOpenSearch = onOpenSearch,
             onOpenProfile = onOpenProfile,
-            profileGlass = profileGlass,
-            tabsGlass = tabsGlass,
-            searchGlass = searchGlass,
+            haze = haze,
         )
     }
 }
@@ -619,9 +600,7 @@ private fun FlixTopBar(
     onSelectCategory: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenProfile: () -> Unit,
-    profileGlass: LiquidGlassState? = null,
-    tabsGlass: LiquidGlassState? = null,
-    searchGlass: LiquidGlassState? = null,
+    haze: HazeState? = null,
 ) {
     val accent = LocalAccentTheme.current
     Row(
@@ -631,17 +610,13 @@ private fun FlixTopBar(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Each control wears its own glass, the way the reference app's header does.
+        // Each control wears its own liquid glass, the way the reference app's header does.
         Box(
             Modifier
                 .size(42.dp)
-                .then(if (profileGlass != null) Modifier.glassLightTracking(profileGlass) else Modifier)
                 .then(
-                    if (profileGlass != null) {
-                        Modifier.liquidGlass(profileGlass, CircleShape, 21.dp)
-                    } else {
-                        Modifier.glassAccent(accent.primary, shape = CircleShape)
-                    }
+                    if (haze != null) Modifier.flixLiquidGlass(haze, CircleShape)
+                    else Modifier.glassAccent(accent.primary, shape = CircleShape)
                 )
                 .clickable(onClick = onOpenProfile),
             contentAlignment = Alignment.Center,
@@ -655,19 +630,15 @@ private fun FlixTopBar(
             onSelect = { onSelectCategory(categories[it]) },
             modifier = Modifier.weight(1f),
             frosted = true,
-            glass = tabsGlass,
+            haze = haze,
         )
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
                 .size(42.dp)
-                .then(if (searchGlass != null) Modifier.glassLightTracking(searchGlass) else Modifier)
                 .then(
-                    if (searchGlass != null) {
-                        Modifier.liquidGlass(searchGlass, CircleShape, 21.dp)
-                    } else {
-                        Modifier.glassControl(shape = CircleShape)
-                    }
+                    if (haze != null) Modifier.flixLiquidGlass(haze, CircleShape)
+                    else Modifier.glassControl(shape = CircleShape)
                 )
                 .clickable(onClick = onOpenSearch),
             contentAlignment = Alignment.Center,

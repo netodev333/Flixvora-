@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
@@ -62,4 +64,58 @@ fun Modifier.flixFrosted(
         alpha = 1f
     }
     .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+
+/**
+ * Liquid glass bar: content behind is really blurred and tinted so it shows through like
+ * frosted glass, with a gradient hairline border that catches light along the top edge.
+ *
+ * Stronger and more translucent than [flixFrosted]: the blur radius is larger, the base tint
+ * is lighter so the catalogue content behind the bar remains visible, and the border gradient
+ * gives it the liquid-glass highlight read. Below Android 12 haze falls back to a near-opaque
+ * tint so the bar is never see-through on older devices.
+ */
+@Composable
+fun Modifier.flixLiquidGlass(
+    state: HazeState,
+    shape: Shape,
+    blurRadius: Dp = 32.dp,
+): Modifier = this
+    .clip(shape)
+    .hazeEffect(state) {
+        style = HazeStyle(
+            backgroundColor = Color.Transparent,
+            tints = listOf(
+                HazeTint(Color.White.copy(alpha = 0.10f)),
+                HazeTint(FlixColor.bg.copy(alpha = 0.22f)),
+            ),
+            blurRadius = blurRadius,
+            noiseFactor = 0.04f,
+            fallbackTint = HazeTint(FlixColor.bg.copy(alpha = 0.90f)),
+        )
+        alpha = 1f
+    }
+    .border(
+        width = 1.5.dp,
+        brush = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.45f),
+                Color.White.copy(alpha = 0.08f),
+                Color.White.copy(alpha = 0.45f),
+            ),
+            start = Offset.Zero,
+            end = Offset.Infinite,
+        ),
+        shape = shape,
+    )
+    .background(
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.07f),
+                Color.Transparent,
+                Color.White.copy(alpha = 0.04f),
+            ),
+            start = Offset.Zero,
+            end = Offset.Infinite,
+        )
+    )
 }
