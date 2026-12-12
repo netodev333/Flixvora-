@@ -70,12 +70,17 @@ fun Modifier.flixFrosted(
 /**
  * Liquid glass bar: content behind is really blurred and shows through like frosted glass.
  *
- * Strong, visible liquid glass effect:
- * - Semi-transparent dark base tint so content behind shines through but looks like glass
- * - Bright white gradient hairline border with strong highlight on top edge
- * - Inner sheen gradient for liquid-glass depth
- * - Inner shadow for the frosted look
- * - Real backdrop blur via haze when [state] is provided (bonus effect)
+ * Strong, visible liquid glass effect — ported so the blur actually works:
+ *
+ * 1. [hazeEffect] is applied RIGHT AFTER [clip] (before any backgrounds), exactly like [flixFrosted],
+ *    so it captures the window content behind the element and blurs it first.
+ * 2. A semi-transparent dark base tint so content behind shines through but looks like glass.
+ * 3. A bright white gradient hairline border with strong highlight along the top edge.
+ * 4. Inner sheen gradients for liquid-glass depth.
+ * 5. Real backdrop blur via haze when [state] is provided (bonus effect on top of the visuals).
+ *
+ * Works with or without haze — the gradient layers guarantee a visible glass look even when the
+ * window capture isn't available.
  *
  * Below Android 12 haze falls back to a near-opaque tint so the bar is never see-through.
  */
@@ -87,13 +92,33 @@ fun Modifier.flixLiquidGlass(
     val bg = FlixColor.bg
     var modifier: Modifier = this
         .clip(shape)
+
+    // Apply haze blur FIRST — before backgrounds — so it captures the window content behind
+    // the element, exactly like flixFrosted does.
+    if (state != null) {
+        modifier = modifier.hazeEffect(state) {
+            style = HazeStyle(
+                backgroundColor = Color.Transparent,
+                tints = listOf(
+                    HazeTint(Color.White.copy(alpha = 0.05f)),
+                    HazeTint(bg.copy(alpha = 0.10f)),
+                ),
+                blurRadius = 80.dp,
+                noiseFactor = 0.05f,
+                fallbackTint = HazeTint(bg.copy(alpha = 0.75f)),
+            )
+            alpha = 1f
+        }
+    }
+
+    modifier = modifier
         // Strong semi-transparent base — content behind shows through but looks like glass
         .background(
             Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF0B0D0C).copy(alpha = 0.55f),
-                    Color(0xFF0B0D0C).copy(alpha = 0.40f),
-                    Color(0xFF0B0D0C).copy(alpha = 0.55f),
+                    Color(0xFF0B0D0C).copy(alpha = 0.50f),
+                    Color(0xFF0B0D0C).copy(alpha = 0.35f),
+                    Color(0xFF0B0D0C).copy(alpha = 0.50f),
                 ),
                 start = Offset.Zero,
                 end = Offset.Infinite,
@@ -148,23 +173,6 @@ fun Modifier.flixLiquidGlass(
                 end = Offset.Infinite,
             )
         )
-
-    // Apply real backdrop blur when haze state is available (bonus effect)
-    if (state != null) {
-        modifier = modifier.hazeEffect(state) {
-            style = HazeStyle(
-                backgroundColor = Color.Transparent,
-                tints = listOf(
-                    HazeTint(Color.White.copy(alpha = 0.05f)),
-                    HazeTint(bg.copy(alpha = 0.10f)),
-                ),
-                blurRadius = 80.dp,
-                noiseFactor = 0.05f,
-                fallbackTint = HazeTint(bg.copy(alpha = 0.75f)),
-            )
-            alpha = 1f
-        }
-    }
 
     return modifier
 }
