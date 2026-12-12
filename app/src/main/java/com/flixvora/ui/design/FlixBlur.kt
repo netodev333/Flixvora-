@@ -65,6 +65,7 @@ fun Modifier.flixFrosted(
         alpha = 1f
     }
     .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+}
 
 /**
  * Liquid glass bar: content behind is really blurred and tinted so it shows through like
