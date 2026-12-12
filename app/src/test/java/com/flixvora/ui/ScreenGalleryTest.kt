@@ -20,8 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.flixvora.ui.design.NavEntry
-import com.flixvora.ui.design.liquidGlass
-import com.flixvora.ui.design.rememberLiquidGlass
+import com.flixvora.ui.design.flixLiquidGlass
+import com.flixvora.ui.design.rememberFlixHazeState
 import com.flixvora.ui.design.PillTabs
 import com.flixvora.ui.design.ShufflerNavBar
 import androidx.compose.foundation.layout.Box
@@ -366,8 +366,8 @@ class ScreenGalleryTest {
   /** The glass over a loud backdrop: rim, sheen, streak and the blurred poster wall behind. */
   @Test
   fun glass() = capture("20-glass") {
-    val navGlass = rememberLiquidGlass()
-    val barGlass = rememberLiquidGlass()
+    val navGlass = rememberFlixHazeState()
+    val barGlass = rememberFlixHazeState()
     Box(Modifier.fillMaxSize().background(FlixColor.bg)) {
       // A loud backdrop, so the blurred sample under each bar has something to show.
       Box(
@@ -388,7 +388,7 @@ class ScreenGalleryTest {
         Box(
           Modifier
             .size(42.dp)
-            .then(Modifier.liquidGlass(barGlass, CircleShape, 21.dp)),
+            .then(Modifier.flixLiquidGlass(barGlass, CircleShape)),
           contentAlignment = Alignment.Center,
         ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Profile", tint = FlixColor.textPrimary) }
         PillTabs(
@@ -396,12 +396,12 @@ class ScreenGalleryTest {
           selected = 1,
           onSelect = {},
           modifier = Modifier.weight(1f),
-          glass = barGlass,
+          haze = barGlass,
         )
         Box(
           Modifier
             .size(42.dp)
-            .then(Modifier.liquidGlass(barGlass, CircleShape, 21.dp)),
+            .then(Modifier.flixLiquidGlass(barGlass, CircleShape)),
           contentAlignment = Alignment.Center,
         ) { Icon(Icons.Filled.Search, contentDescription = "Search", tint = FlixColor.textPrimary) }
       }
@@ -415,7 +415,7 @@ class ScreenGalleryTest {
         selected = 0,
         onSelect = {},
         onCentre = {},
-        glass = navGlass,
+        haze = navGlass,
       )
       }
     }
