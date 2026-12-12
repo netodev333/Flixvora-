@@ -168,7 +168,6 @@ fun FlixSettingsScreen(
     onBack: () -> Unit,
     onAutoplayChange: (Boolean) -> Unit,
     onPlayerGradientChange: (Boolean) -> Unit = {},
-    onBarGradientChange: (Boolean) -> Unit = {},
     onDataSaverChange: (Boolean) -> Unit,
     onSubtitleSizeChange: (Int) -> Unit,
     onSubtitleLanguageChange: (String) -> Unit,
@@ -627,12 +626,6 @@ fun FlixSettingsScreen(
                                 subtitle = stringResource(R.string.settings_ambient_hint),
                                 checked = uiState.playerGradient,
                                 onCheckedChange = onPlayerGradientChange,
-                            )
-                            SettingsSwitchRow(
-                                title = stringResource(R.string.settings_liquid_glass),
-                                subtitle = stringResource(R.string.settings_liquid_glass_hint),
-                                checked = uiState.barGradient,
-                                onCheckedChange = onBarGradientChange,
                             )
                         }
                     }

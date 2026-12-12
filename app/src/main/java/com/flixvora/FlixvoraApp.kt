@@ -92,8 +92,7 @@ fun FlixvoraApp(
     // The bars wear the colours of the title on screen, so the chrome belongs to the film instead
     // of to the app.
     // The bar blurs whatever is behind it, so it needs nothing from the feed but the window.
-    val navGlass = rememberLiquidGlass(enabled = uiState.barGradient)
-    val snackbarGlass = rememberLiquidGlass(enabled = uiState.barGradient)
+    val navGlass = rememberLiquidGlass(enabled = true)
 
     // System back pops one layer (player, detail, filters, tab) before exiting. A single gesture
     // is never allowed to pop a screen and then count as the "press again to exit" press.
@@ -150,7 +149,7 @@ fun FlixvoraApp(
     FlixvoraTheme(
         accentTheme = uiState.accentTheme,
         oledBlack = uiState.oledBlack,
-        glassBars = uiState.barGradient,
+        glassBars = true,
     ) {
         val accent = LocalAccentTheme.current
         // The catalogue tabs let their feed run under the bars; every other screen keeps the bars
@@ -181,19 +180,9 @@ fun FlixvoraApp(
                         modifier = Modifier
                             .navigationBarsPadding()
                             .padding(horizontal = 10.dp, vertical = 4.dp)
-                            .then(
-                                if (uiState.barGradient) {
-                                    Modifier.liquidGlass(
-                                        snackbarGlass,
-                                        RoundedCornerShape(FlixDimen.radiusMd),
-                                        FlixDimen.radiusMd,
-                                    )
-                                } else {
-                                    Modifier.glassPanel(
-                                        shape = RoundedCornerShape(FlixDimen.radiusMd),
-                                        elevation = 16,
-                                    )
-                                }
+                            .glassPanel(
+                                shape = RoundedCornerShape(FlixDimen.radiusMd),
+                                elevation = 16,
                             ),
                     )
                 }
@@ -235,7 +224,7 @@ fun FlixvoraApp(
                                     }
                                 )
                             },
-                            glass = navGlass.takeIf { uiState.barGradient },
+                            glass = navGlass,
                             onCentre = { centreOpen = true }
                         )
                     }
@@ -309,7 +298,6 @@ fun FlixvoraApp(
                             onBack = { viewModel.closeOverlay() },
                             onAutoplayChange = { viewModel.setAutoplayNext(it) },
                             onPlayerGradientChange = { viewModel.setPlayerGradient(it) },
-                            onBarGradientChange = { viewModel.setBarGradient(it) },
                             onDataSaverChange = { viewModel.setDataSaver(it) },
                             onSubtitleSizeChange = { viewModel.setSubtitleSize(it) },
                             onSubtitleLanguageChange = { viewModel.setSubtitleLanguage(it) },

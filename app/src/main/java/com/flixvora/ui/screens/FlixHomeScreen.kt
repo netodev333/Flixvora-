@@ -158,9 +158,9 @@ fun FlixHomeScreen(
     val hero = remember(catalog) { catalog.take(5) }
     var heroCard by remember(hero) { mutableStateOf(hero.firstOrNull()) }
     // Live backdrop blur: the profile button, the category pill and search each wear their own glass.
-    val profileGlass = rememberLiquidGlass(enabled = uiState.barGradient)
-    val tabsGlass = rememberLiquidGlass(enabled = uiState.barGradient)
-    val searchGlass = rememberLiquidGlass(enabled = uiState.barGradient)
+    val profileGlass = rememberLiquidGlass(enabled = true)
+    val tabsGlass = rememberLiquidGlass(enabled = true)
+    val searchGlass = rememberLiquidGlass(enabled = true)
     // The strip behind the bar is empty by design; sample the hero just below it so the glass
     // refracts artwork instead of black. Only the home chrome uses this offset.
     val heroSample = with(LocalDensity.current) { 56.dp.toPx() }
@@ -422,9 +422,9 @@ fun FlixHomeScreen(
             onSelectCategory = onSelectCategory,
             onOpenSearch = onOpenSearch,
             onOpenProfile = onOpenProfile,
-            profileGlass = profileGlass.takeIf { uiState.barGradient },
-            tabsGlass = tabsGlass.takeIf { uiState.barGradient },
-            searchGlass = searchGlass.takeIf { uiState.barGradient },
+            profileGlass = profileGlass,
+            tabsGlass = tabsGlass,
+            searchGlass = searchGlass,
         )
     }
 }

@@ -453,7 +453,7 @@ class LiquidGlassState internal constructor(
         // Night glass is smoked: the brighter the content behind it, the denser the pane has to be,
         // or light labels lose their contrast. Over dark content it opens up and shows the blur.
         tintAlpha = if (night) {
-            (tint.alpha * (0.9f + luminance * 1.15f)).coerceIn(0.24f, 0.82f)
+            (tint.alpha * (0.9f + luminance * 1.15f)).coerceIn(0.14f, 0.58f)
         } else {
             (tint.alpha * (1.15f - luminance * 0.75f)).coerceIn(0.10f, 0.86f)
         }
@@ -464,9 +464,9 @@ class LiquidGlassState internal constructor(
     private companion object {
         const val SATURATION = 2.0f
         const val CONTRAST = 1.06f
-        const val INNER_SHADE = 0.26f
+        const val INNER_SHADE = 0.16f
         const val STREAK = 0.06f
-        const val SOLID_ALPHA = 0.55f
+        const val SOLID_ALPHA = 0.35f
         const val GLOW_REFERENCE_DP = 56f
     }
 }
@@ -519,7 +519,7 @@ val LocalLiquidGlassEnabled = staticCompositionLocalOf { true }
 
 object LiquidGlassDefaults {
     /** The reference app's night palette, which is what a dark app wants: smoked glass, not milk. */
-    val tint = Color(0x59141416)
+    val tint = Color(0x3D141416)
     val sheen = Color(0x1FFFFFFF)
     val rimTop = Color(0x80FFFFFF)
     val rimBottom = Color(0x14FFFFFF)
