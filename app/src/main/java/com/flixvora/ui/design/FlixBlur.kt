@@ -74,9 +74,10 @@ fun Modifier.flixFrosted(
  *
  * 1. [hazeEffect] is applied RIGHT AFTER [clip] (before any backgrounds), exactly like [flixFrosted],
  *    so it captures the window content behind the element and blurs it first.
- * 2. A semi-transparent dark base tint so content behind shines through but looks like glass.
+ * 2. Translucent WHITE base tint (glassmorphism standard on dark mode) so content behind shines
+ *    through but looks like real glass.
  * 3. A bright white gradient hairline border with strong highlight along the top edge.
- * 4. Inner sheen gradients for liquid-glass depth.
+ * 4. Inner sheen gradients for liquid-glass depth — bright rim, specular glow.
  * 5. Real backdrop blur via haze when [state] is provided (bonus effect on top of the visuals).
  *
  * Works with or without haze — the gradient layers guarantee a visible glass look even when the
@@ -100,77 +101,78 @@ fun Modifier.flixLiquidGlass(
             style = HazeStyle(
                 backgroundColor = Color.Transparent,
                 tints = listOf(
-                    HazeTint(Color.White.copy(alpha = 0.05f)),
-                    HazeTint(bg.copy(alpha = 0.10f)),
+                    HazeTint(Color.White.copy(alpha = 0.10f)),
+                    HazeTint(Color.White.copy(alpha = 0.20f)),
                 ),
                 blurRadius = 80.dp,
                 noiseFactor = 0.05f,
-                fallbackTint = HazeTint(bg.copy(alpha = 0.75f)),
+                fallbackTint = HazeTint(Color.White.copy(alpha = 0.60f)),
             )
             alpha = 1f
         }
     }
 
     modifier = modifier
-        // Strong semi-transparent base — content behind shows through but looks like glass
+        // Translucent WHITE base — glassmorphism standard on dark mode.
+        // Content behind shines through but clearly reads as glass.
         .background(
             Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF0B0D0C).copy(alpha = 0.50f),
-                    Color(0xFF0B0D0C).copy(alpha = 0.35f),
-                    Color(0xFF0B0D0C).copy(alpha = 0.50f),
+                    Color.White.copy(alpha = 0.30f),
+                    Color.White.copy(alpha = 0.20f),
+                    Color.White.copy(alpha = 0.30f),
                 ),
                 start = Offset.Zero,
                 end = Offset.Infinite,
             )
         )
-        // Inner sheen: bright top, darker bottom for glass depth
+        // Inner sheen: bright white top rim fading to transparent below — glass depth.
         .background(
             Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.25f),
+                    Color.White.copy(alpha = 0.35f),
                     Color.Transparent,
-                    Color.Black.copy(alpha = 0.20f),
+                    Color.Transparent,
                 ),
                 start = Offset.Zero,
                 end = Offset.Infinite,
             )
         )
-        // Bright hairline border: strong white highlight along top edge
+        // Bright hairline border: strong white highlight along top edge — thicker and brighter.
         .border(
-            width = 2.dp,
+            width = 2.5.dp,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.90f),
-                    Color.White.copy(alpha = 0.40f),
-                    Color.White.copy(alpha = 0.90f),
+                    Color.White.copy(alpha = 1.0f),
+                    Color.White.copy(alpha = 0.60f),
+                    Color.White.copy(alpha = 1.0f),
                 ),
                 start = Offset.Zero,
                 end = Offset.Infinite,
             ),
             shape = shape,
         )
-        // Diagonal specular sheen for glass depth
+        // Diagonal specular sheen for glass depth — stronger highlight.
         .background(
             Brush.linearGradient(
                 colors = listOf(
                     Color.Transparent,
-                    Color.White.copy(alpha = 0.10f),
+                    Color.White.copy(alpha = 0.25f),
                     Color.Transparent,
                 ),
                 start = Offset(x = -0.5f, y = -0.5f),
                 end = Offset(x = 1.5f, y = 1.5f),
             )
         )
-        // Inner shadow for frosted look
+        // Inner bottom shadow for frosted depth.
         .background(
             Brush.linearGradient(
                 colors = listOf(
-                    Color.Black.copy(alpha = 0.10f),
                     Color.Transparent,
+                    Color.Black.copy(alpha = 0.20f),
                 ),
-                start = Offset.Zero,
-                end = Offset.Infinite,
+                start = Offset(x = 0f, y = 0.7f),
+                end = Offset(x = 0f, y = 1f),
             )
         )
 
