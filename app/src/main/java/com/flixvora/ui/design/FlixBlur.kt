@@ -89,6 +89,7 @@ fun Modifier.flixFrosted(
 fun Modifier.flixLiquidGlass(
     state: HazeState? = null,
     shape: Shape,
+    active: Boolean = false,
 ): Modifier {
     val bg = FlixColor.bg
     var modifier: Modifier = this
@@ -112,25 +113,26 @@ fun Modifier.flixLiquidGlass(
         }
     }
 
+    // Base tint: translucent WHITE — glassmorphism standard on dark mode.
+    // Stronger when active so the selected tab clearly reads as glass.
+    val baseAlpha = if (active) 0.55f else 0.30f
     modifier = modifier
-        // Translucent WHITE base — glassmorphism standard on dark mode.
-        // Content behind shines through but clearly reads as glass.
         .background(
             Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.30f),
-                    Color.White.copy(alpha = 0.20f),
-                    Color.White.copy(alpha = 0.30f),
+                    Color.White.copy(alpha = baseAlpha),
+                    Color.White.copy(alpha = baseAlpha * 0.8f),
+                    Color.White.copy(alpha = baseAlpha),
                 ),
                 start = Offset.Zero,
                 end = Offset.Infinite,
             )
         )
-        // Inner sheen: bright white top rim fading to transparent below — glass depth.
+        // Inner sheen: bright white top rim — stronger when active.
         .background(
             Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.35f),
+                    Color.White.copy(alpha = if (active) 0.50f else 0.35f),
                     Color.Transparent,
                     Color.Transparent,
                 ),
@@ -138,9 +140,9 @@ fun Modifier.flixLiquidGlass(
                 end = Offset.Infinite,
             )
         )
-        // Bright hairline border: strong white highlight along top edge — thicker and brighter.
+        // Bright hairline border: strong white highlight along top edge.
         .border(
-            width = 2.5.dp,
+            width = if (active) 3.0.dp else 2.5.dp,
             brush = Brush.linearGradient(
                 colors = listOf(
                     Color.White.copy(alpha = 1.0f),
@@ -152,7 +154,7 @@ fun Modifier.flixLiquidGlass(
             ),
             shape = shape,
         )
-        // Diagonal specular sheen for glass depth — stronger highlight.
+        // Diagonal specular sheen for glass depth.
         .background(
             Brush.linearGradient(
                 colors = listOf(
@@ -169,12 +171,27 @@ fun Modifier.flixLiquidGlass(
             Brush.linearGradient(
                 colors = listOf(
                     Color.Transparent,
-                    Color.Black.copy(alpha = 0.20f),
+                    Color.Black.copy(alpha = 0.25f),
                 ),
                 start = Offset(x = 0f, y = 0.7f),
                 end = Offset(x = 0f, y = 1f),
             )
         )
+
+    // Selected item gets an accent glow tint overlay.
+    if (active) {
+        modifier = modifier.background(
+            Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFF00913F).copy(alpha = 0.15f),
+                    Color(0xFF00913F).copy(alpha = 0.08f),
+                    Color(0xFF00913F).copy(alpha = 0.15f),
+                ),
+                start = Offset.Zero,
+                end = Offset.Infinite,
+            )
+        )
+    }
 
     return modifier
 }

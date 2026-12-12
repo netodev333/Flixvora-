@@ -135,9 +135,6 @@ fun PillTabs(
     val hazeState = if (haze != null) haze else LocalFlixHaze.current
     Row(
         modifier = modifier
-            .then(
-                Modifier.flixLiquidGlass(state = hazeState, shape = pill)
-            )
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -151,8 +148,7 @@ fun PillTabs(
                         scaleX = activeScale.value
                         scaleY = activeScale.value
                     }
-                    .clip(RoundedCornerShape(FlixDimen.pill))
-                    .background(if (active) Color.White.copy(alpha = 0.10f) else Color.Transparent)
+                    .then(Modifier.flixLiquidGlass(state = hazeState, shape = RoundedCornerShape(FlixDimen.pill), active = active))
                     .bounceClickable(pressedScale = 0.94f, sound = null, haptic = null) {
                         feedback.selection()
                         onSelect(index)
