@@ -69,60 +69,91 @@ fun Modifier.flixFrosted(
 
 /**
  * Liquid glass bar: content behind is really blurred and shows through like frosted glass with a
- * gradient hairline border that catches light along the top edge.
+ * strong gradient border and inner sheen for depth.
  *
- * Much stronger and more translucent than [flixFrosted]: larger blur radius, lighter tint so the
- * catalogue content behind the bar remains clearly visible, gradient border for the liquid-glass
- * highlight read, and an inner sheen for depth. Below Android 12 haze falls back to a near-opaque
- * tint so the bar is never see-through on older devices.
+ * Works with or without haze. When [state] is provided, real backdrop blur is applied. When null,
+ * strong gradient layers simulate the glass look. The tint is very light so content behind shines
+ * through clearly. Bright gradient hairline border and multi-layer inner sheen give the liquid-glass
+ * highlight and depth.
+ *
+ * Below Android 12 haze falls back to a near-opaque tint so the bar is never see-through on older
+ * devices.
  */
 @Composable
 fun Modifier.flixLiquidGlass(
-    state: HazeState,
+    state: HazeState? = null,
     shape: Shape,
-    blurRadius: Dp = 44.dp,
 ): Modifier {
     val bg = FlixColor.bg
-    return this
-    .clip(shape)
-    .hazeEffect(state) {
-        style = HazeStyle(
-            backgroundColor = Color.Transparent,
-            tints = listOf(
-                // Very light tint so blurred content behind shines through
-                HazeTint(Color.White.copy(alpha = 0.08f)),
-                HazeTint(bg.copy(alpha = 0.18f)),
-            ),
-            blurRadius = blurRadius,
-            noiseFactor = 0.04f,
-            fallbackTint = HazeTint(bg.copy(alpha = 0.85f)),
+    var modifier: Modifier = this
+        .clip(shape)
+        // Strong transparent base tint — lets content show through while giving the glass read
+        .background(
+            Brush.linearGradient(
+                colors = listOf(
+                    bg.copy(alpha = 0.50f),
+                    bg.copy(alpha = 0.35f),
+                    bg.copy(alpha = 0.50f),
+                ),
+                start = Offset.Zero,
+                end = Offset.Infinite,
+            )
         )
-        alpha = 1f
+        // Inner sheen for liquid-glass depth
+        .background(
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.20f),
+                    Color.Transparent,
+                    Color.Black.copy(alpha = 0.18f),
+                ),
+                start = Offset.Zero,
+                end = Offset.Infinite,
+            )
+        )
+        // Bright gradient hairline border: strong highlight along top edge
+        .border(
+            width = 2.dp,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.85f),
+                    Color.White.copy(alpha = 0.35f),
+                    Color.White.copy(alpha = 0.85f),
+                ),
+                start = Offset.Zero,
+                end = Offset.Infinite,
+            ),
+            shape = shape,
+        )
+        // Diagonal sheen for extra glass depth
+        .background(
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.06f),
+                    Color.Transparent,
+                ),
+                start = Offset(x = -0.3f, y = -0.3f),
+                end = Offset(x = 1.3f, y = 1.3f),
+            )
+        )
+
+    // Apply real backdrop blur when haze state is available (bonus effect)
+    if (state != null) {
+        modifier = modifier.hazeEffect(state) {
+            style = HazeStyle(
+                backgroundColor = Color.Transparent,
+                tints = listOf(
+                    HazeTint(Color.White.copy(alpha = 0.05f)),
+                    HazeTint(bg.copy(alpha = 0.10f)),
+                ),
+                blurRadius = 80.dp,
+                noiseFactor = 0.05f,
+                fallbackTint = HazeTint(bg.copy(alpha = 0.75f)),
+            )
+            alpha = 1f
+        }
     }
-    // Gradient hairline border: bright along the top edge, fading towards bottom
-    .border(
-        width = 1.5.dp,
-        brush = Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.55f),
-                Color.White.copy(alpha = 0.15f),
-                Color.White.copy(alpha = 0.40f),
-            ),
-            start = Offset.Zero,
-            end = Offset.Infinite,
-        ),
-        shape = shape,
-    )
-    // Inner sheen gradient for liquid-glass depth
-    .background(
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.10f),
-                Color.Transparent,
-                Color.Black.copy(alpha = 0.08f),
-            ),
-            start = Offset.Zero,
-            end = Offset.Infinite,
-        )
-    )
+
+    return modifier
 }

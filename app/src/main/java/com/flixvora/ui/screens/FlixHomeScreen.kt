@@ -72,7 +72,6 @@ import androidx.compose.ui.res.stringResource
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
-import com.flixvora.ui.design.glassAccent
 import com.flixvora.ui.design.glassControl
 import com.flixvora.ui.design.glassPanel
 import com.flixvora.ui.design.FlixFilterChips
@@ -615,8 +614,7 @@ private fun FlixTopBar(
             Modifier
                 .size(42.dp)
                 .then(
-                    if (haze != null) Modifier.flixLiquidGlass(haze, CircleShape)
-                    else Modifier.glassAccent(accent.primary, shape = CircleShape)
+                    Modifier.flixLiquidGlass(state = haze, shape = CircleShape)
                 )
                 .clickable(onClick = onOpenProfile),
             contentAlignment = Alignment.Center,
@@ -637,8 +635,7 @@ private fun FlixTopBar(
             Modifier
                 .size(42.dp)
                 .then(
-                    if (haze != null) Modifier.flixLiquidGlass(haze, CircleShape)
-                    else Modifier.glassControl(shape = CircleShape)
+                    Modifier.flixLiquidGlass(state = haze, shape = CircleShape)
                 )
                 .clickable(onClick = onOpenSearch),
             contentAlignment = Alignment.Center,

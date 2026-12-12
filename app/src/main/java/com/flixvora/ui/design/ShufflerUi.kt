@@ -133,15 +133,10 @@ fun PillTabs(
     val feedback = LocalFeedback.current
     val pill = RoundedCornerShape(FlixDimen.pill)
     val hazeState = if (haze != null) haze else LocalFlixHaze.current
-    val glassStyle = hazeState != null || frosted
     Row(
         modifier = modifier
             .then(
-                when {
-                    hazeState != null -> Modifier.flixLiquidGlass(hazeState, pill)
-                    frosted && hazeState != null -> Modifier.flixFrosted(hazeState, pill)
-                    else -> Modifier.glassControl(shape = pill)
-                }
+                Modifier.flixLiquidGlass(state = hazeState, shape = pill)
             )
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -149,11 +144,6 @@ fun PillTabs(
         items.forEachIndexed { index, label ->
             val active = index == selected
             val activeScale = bouncySelectedScale(active, selectedScale = 1.05f)
-            val activeWash by animateColorAsState(
-                targetValue = if (active && !glassStyle) FlixColor.selected else Color.Transparent,
-                animationSpec = tween(FlixMotion.fast),
-                label = "pillWash",
-            )
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -162,16 +152,7 @@ fun PillTabs(
                         scaleY = activeScale.value
                     }
                     .clip(RoundedCornerShape(FlixDimen.pill))
-                    .background(activeWash)
-                    .then(
-                        if (active && glassStyle) {
-                            Modifier
-                                .background(Color.White.copy(alpha = 0.06f))
-                                .border(1.dp, accent.primary.copy(alpha = 0.55f), RoundedCornerShape(FlixDimen.pill))
-                        } else {
-                            Modifier
-                        }
-                    )
+                    .background(if (active) Color.White.copy(alpha = 0.10f) else Color.Transparent)
                     .bounceClickable(pressedScale = 0.94f, sound = null, haptic = null) {
                         feedback.selection()
                         onSelect(index)
@@ -181,11 +162,7 @@ fun PillTabs(
             ) {
                 Text(
                     text = label,
-                    color = if (active) {
-                        if (glassStyle) FlixColor.textPrimary else FlixColor.onSelected
-                    } else {
-                        FlixColor.textSecondary
-                    },
+                    color = if (active) accent.primary else FlixColor.textSecondary,
                     fontSize = if (items.size > 3) 10.sp else FlixType.bodySm,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
@@ -934,10 +911,7 @@ fun ShufflerNavBar(
             .navigationBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp)
             .then(
-                when {
-                    hazeState != null -> Modifier.flixLiquidGlass(hazeState, pill)
-                    else -> Modifier.glassPanel(shape = pill, elevation = 10)
-                }
+                Modifier.flixLiquidGlass(state = hazeState, shape = pill)
             )
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
