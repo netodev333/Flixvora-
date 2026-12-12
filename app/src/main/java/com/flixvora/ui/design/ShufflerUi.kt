@@ -936,7 +936,6 @@ fun ShufflerNavBar(
             .then(
                 when {
                     hazeState != null -> Modifier.flixLiquidGlass(hazeState, pill)
-                    frosted && hazeState != null -> Modifier.flixFrosted(hazeState, pill)
                     else -> Modifier.glassPanel(shape = pill, elevation = 10)
                 }
             )
