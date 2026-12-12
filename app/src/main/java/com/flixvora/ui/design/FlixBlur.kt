@@ -1,5 +1,6 @@
 package com.flixvora.ui.design
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember

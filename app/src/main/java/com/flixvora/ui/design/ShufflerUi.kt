@@ -88,6 +88,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
+import dev.chrisbanes.haze.HazeState
 
 /**
  * Shuffler-style primitives: black canvas, per-section accent, pill controls,
@@ -129,14 +130,16 @@ fun PillTabs(
     haze: HazeState? = null,
 ) {
     val accent = LocalAccentTheme.current
+    val feedback = LocalFeedback.current
     val pill = RoundedCornerShape(FlixDimen.pill)
-    val glassStyle = haze != null || frosted
+    val hazeState = if (haze != null) haze else LocalFlixHaze.current
+    val glassStyle = hazeState != null || frosted
     Row(
         modifier = modifier
             .then(
                 when {
-                    haze != null -> Modifier.flixLiquidGlass(haze, pill)
-                    frosted && LocalFlixHaze.current != null -> Modifier.flixFrosted(LocalFlixHaze.current, pill)
+                    hazeState != null -> Modifier.flixLiquidGlass(hazeState, pill)
+                    frosted && hazeState != null -> Modifier.flixFrosted(hazeState, pill)
                     else -> Modifier.glassControl(shape = pill)
                 }
             )
@@ -924,6 +927,7 @@ fun ShufflerNavBar(
     val left = entries.take((entries.size + 1) / 2)
     val right = entries.drop((entries.size + 1) / 2)
     val pill = RoundedCornerShape(FlixDimen.pill)
+    val hazeState = if (haze != null) haze else LocalFlixHaze.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -931,8 +935,8 @@ fun ShufflerNavBar(
             .padding(horizontal = 10.dp, vertical = 8.dp)
             .then(
                 when {
-                    haze != null -> Modifier.flixLiquidGlass(haze, pill)
-                    LocalFlixHaze.current != null -> Modifier.flixFrosted(LocalFlixHaze.current, pill)
+                    hazeState != null -> Modifier.flixLiquidGlass(hazeState, pill)
+                    frosted && hazeState != null -> Modifier.flixFrosted(hazeState, pill)
                     else -> Modifier.glassPanel(shape = pill, elevation = 10)
                 }
             )
