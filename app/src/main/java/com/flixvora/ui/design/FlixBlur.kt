@@ -68,19 +68,19 @@ fun Modifier.flixFrosted(
 }
 
 /**
- * Liquid glass bar: content behind is really blurred and tinted so it shows through like
- * frosted glass, with a gradient hairline border that catches light along the top edge.
+ * Liquid glass bar: content behind is really blurred and shows through like frosted glass with a
+ * gradient hairline border that catches light along the top edge.
  *
- * Stronger and more translucent than [flixFrosted]: the blur radius is larger, the base tint
- * is lighter so the catalogue content behind the bar remains visible, and the border gradient
- * gives it the liquid-glass highlight read. Below Android 12 haze falls back to a near-opaque
+ * Much stronger and more translucent than [flixFrosted]: larger blur radius, lighter tint so the
+ * catalogue content behind the bar remains clearly visible, gradient border for the liquid-glass
+ * highlight read, and an inner sheen for depth. Below Android 12 haze falls back to a near-opaque
  * tint so the bar is never see-through on older devices.
  */
 @Composable
 fun Modifier.flixLiquidGlass(
     state: HazeState,
     shape: Shape,
-    blurRadius: Dp = 32.dp,
+    blurRadius: Dp = 44.dp,
 ): Modifier {
     val bg = FlixColor.bg
     return this
@@ -89,34 +89,37 @@ fun Modifier.flixLiquidGlass(
         style = HazeStyle(
             backgroundColor = Color.Transparent,
             tints = listOf(
-                HazeTint(Color.White.copy(alpha = 0.10f)),
-                HazeTint(bg.copy(alpha = 0.22f)),
+                // Very light tint so blurred content behind shines through
+                HazeTint(Color.White.copy(alpha = 0.08f)),
+                HazeTint(bg.copy(alpha = 0.18f)),
             ),
             blurRadius = blurRadius,
             noiseFactor = 0.04f,
-            fallbackTint = HazeTint(bg.copy(alpha = 0.90f)),
+            fallbackTint = HazeTint(bg.copy(alpha = 0.85f)),
         )
         alpha = 1f
     }
+    // Gradient hairline border: bright along the top edge, fading towards bottom
     .border(
         width = 1.5.dp,
         brush = Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.45f),
-                Color.White.copy(alpha = 0.08f),
-                Color.White.copy(alpha = 0.45f),
+                Color.White.copy(alpha = 0.55f),
+                Color.White.copy(alpha = 0.15f),
+                Color.White.copy(alpha = 0.40f),
             ),
             start = Offset.Zero,
             end = Offset.Infinite,
         ),
         shape = shape,
     )
+    // Inner sheen gradient for liquid-glass depth
     .background(
         Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.07f),
+                Color.White.copy(alpha = 0.10f),
                 Color.Transparent,
-                Color.White.copy(alpha = 0.04f),
+                Color.Black.copy(alpha = 0.08f),
             ),
             start = Offset.Zero,
             end = Offset.Infinite,
