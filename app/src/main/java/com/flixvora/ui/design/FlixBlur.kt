@@ -83,15 +83,16 @@ fun Modifier.flixLiquidGlass(
 ): Modifier = this
     .clip(shape)
     .hazeEffect(state) {
+        val bg = FlixColor.bg
         style = HazeStyle(
             backgroundColor = Color.Transparent,
             tints = listOf(
                 HazeTint(Color.White.copy(alpha = 0.10f)),
-                HazeTint(FlixColor.bg.copy(alpha = 0.22f)),
+                HazeTint(bg.copy(alpha = 0.22f)),
             ),
             blurRadius = blurRadius,
             noiseFactor = 0.04f,
-            fallbackTint = HazeTint(FlixColor.bg.copy(alpha = 0.90f)),
+            fallbackTint = HazeTint(bg.copy(alpha = 0.90f)),
         )
         alpha = 1f
     }
