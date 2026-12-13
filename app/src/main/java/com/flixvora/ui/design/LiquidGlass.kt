@@ -214,7 +214,7 @@ class GlassFrame internal constructor() {
 
     internal companion object {
         /** Window pixels per sample. 7 keeps the bars smooth without costing a full-frame blur. */
-        const val DOWNSCALE = 6
+        const val DOWNSCALE = 7
         const val BLUR_RADIUS = 5
         const val BLUR_PASSES = 3
 
