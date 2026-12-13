@@ -157,7 +157,10 @@ fun FlixvoraApp(
             uiState.selectedDetail == null &&
             uiState.browseTabId == null &&
             uiState.activePlayerSession == null
-        val navGlass = rememberLiquidGlass(enabled = uiState.barGradient, useHazeBackdrop = barsFloat)
+        val navGlass = rememberLiquidGlass(
+            enabled = uiState.barGradient,
+            useHazeBackdrop = barsFloat && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S,
+        )
         val snackbarGlass = rememberLiquidGlass(enabled = uiState.barGradient)
         var bottomBarSpace by remember { mutableStateOf(0.dp) }
         val density = LocalDensity.current.density

@@ -337,43 +337,19 @@ class LiquidGlassState internal constructor(
             scope.drawRect(tint.copy(alpha = max(tintAlpha, SOLID_ALPHA)))
         }
 
-        // Subtle diagonal liquid-glass gradient wash so the frosted surface carries rich colour depth
-        // while keeping the real blurred content clearly visible underneath.
-        if (enabled) {
-            scope.drawRect(
-                Brush.linearGradient(
-                    colors = listOf(
-                        glowStart.copy(alpha = 0.13f),
-                        Color.Transparent,
-                        glowEnd.copy(alpha = 0.13f),
-                    ),
-                    start = Offset.Zero,
-                    end = Offset(width, height),
-                )
-            )
-        }
-
         // Crisp overhead liquid-lens specular highlight along the top bevel.
         scope.drawRect(
             Brush.verticalGradient(
                 listOf(sheen, sheen.copy(alpha = sheen.alpha * 0.25f), Color.Transparent),
                 startY = 0f,
-                endY = height * 0.36f,
+                endY = height * 0.42f,
             )
         )
-        // Subtle lower-edge thickness without darkening out the blurred real content.
+        // Subtle lower-edge glass thickness without darkening out the blurred real content.
         scope.drawRect(
             Brush.verticalGradient(
                 listOf(Color.Transparent, Color.Black.copy(alpha = INNER_SHADE)),
-                startY = height * 0.68f,
-                endY = height,
-            )
-        )
-        // Bottom caustic light bounce (light refracting out the lower rim of the glass).
-        scope.drawRect(
-            Brush.verticalGradient(
-                listOf(Color.Transparent, glowEnd.copy(alpha = 0.14f)),
-                startY = height * 0.80f,
+                startY = height * 0.65f,
                 endY = height,
             )
         )
@@ -385,46 +361,21 @@ class LiquidGlassState internal constructor(
                 end = Offset(light * width + width * 0.30f, height),
             )
         )
-        val gScale = glowScale(height)
-        // Colored gradient glow tracking the active tab / finger (no milky white wash).
+        // Subtle white specular reflection spot tracking the active tab / finger.
         scope.drawRect(
             Brush.radialGradient(
-                colors = listOf(
-                    glowStart.copy(alpha = 0.32f * gScale),
-                    glowEnd.copy(alpha = 0.14f * gScale),
-                    Color.Transparent,
-                ),
+                colors = listOf(glow.copy(alpha = glow.alpha * glowScale(height)), Color.Transparent),
                 center = Offset(light * width, 0f),
-                radius = max(height * 1.45f, 1f),
-            )
-        )
-        // Counter-edge ambient gradient glow along the lower rim for depth.
-        scope.drawRect(
-            Brush.radialGradient(
-                colors = listOf(
-                    glowEnd.copy(alpha = 0.26f * gScale),
-                    Color.Transparent,
-                ),
-                center = Offset((1f - light * 0.5f) * width, height),
-                radius = max(height * 1.35f, 1f),
+                radius = max(height * 1.25f, 1f),
             )
         )
 
-        val stroke = max(1f, 1.35f * density)
+        val stroke = max(1f, 1.15f * density)
         val inset = stroke / 2f
         val corner = CornerRadius(max(0f, cornerRadiusPx - inset))
-        // Iridescent specular rim: bright glass bevel blending into the liquid gradient glow.
+        // Clean liquid-glass specular bevel rim.
         scope.drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    rimTop,
-                    glowStart.copy(alpha = 0.72f),
-                    glowEnd.copy(alpha = 0.65f),
-                    rimBottom,
-                ),
-                start = Offset.Zero,
-                end = Offset(width, height),
-            ),
+            brush = Brush.verticalGradient(listOf(rimTop, rimBottom)),
             topLeft = Offset(inset, inset),
             size = Size(width - stroke, height - stroke),
             cornerRadius = corner,
@@ -433,14 +384,14 @@ class LiquidGlassState internal constructor(
         // The rim catches the light: brighter right where the spot is.
         scope.drawRoundRect(
             brush = Brush.radialGradient(
-                colors = listOf(rimGlow, glowStart.copy(alpha = 0.55f), Color.Transparent),
+                colors = listOf(rimGlow, Color.Transparent),
                 center = Offset(light * width, 0f),
-                radius = max(width * 0.42f, 1f),
+                radius = max(width * 0.35f, 1f),
             ),
             topLeft = Offset(inset, inset),
             size = Size(width - stroke, height - stroke),
             cornerRadius = corner,
-            style = Stroke(stroke * 1.4f),
+            style = Stroke(stroke * 1.3f),
         )
     }
 
@@ -530,16 +481,15 @@ object LiquidGlassDefaults {
     /** The reference app's night palette, which is what a dark app wants: smoked glass, not milk. */
     val tint = Color(0x73141416)
     val sheen = Color(0x26FFFFFF)
-    val rimTop = Color(0x99FFFFFF)
+    val rimTop = Color(0x8CFFFFFF)
     val rimBottom = Color(0x1EFFFFFF)
-    val glow = Color(0x40FFFFFF)
+    val glow = Color(0x22FFFFFF)
     val glowStart = Color(0x661CB7FF)
     val glowEnd = Color(0x662FF58B)
 }
 
 /**
- * Draws the glass behind whatever the element paints, clipped to [shape], with a soft outer
- * gradient glow aura when enabled.
+ * Draws the liquid glass behind whatever the element paints, clipped to [shape].
  */
 @Composable
 fun Modifier.liquidGlass(
@@ -549,35 +499,7 @@ fun Modifier.liquidGlass(
     drawBackdrop: Boolean = true,
 ): Modifier {
     val radiusPx = with(LocalDensity.current) { cornerRadius.toPx() }
-    val glowInnerPx = with(LocalDensity.current) { 2.dp.toPx() }
-    val glowMidPx = with(LocalDensity.current) { 5.dp.toPx() }
-    val glowOuterPx = with(LocalDensity.current) { 9.dp.toPx() }
     return this
-        .drawBehind {
-            if (state.enabled) {
-                val midColor = Color(0xFF8B5CF6)
-                val layers = listOf(
-                    glowOuterPx to 0.10f,
-                    glowMidPx to 0.20f,
-                    glowInnerPx to 0.34f,
-                )
-                layers.forEach { (spread, alpha) ->
-                    drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                state.glowStart.copy(alpha = alpha),
-                                midColor.copy(alpha = alpha * 0.9f),
-                                state.glowEnd.copy(alpha = alpha),
-                            ),
-                        ),
-                        topLeft = Offset(-spread, -spread),
-                        size = Size(size.width + spread * 2f, size.height + spread * 2f),
-                        cornerRadius = CornerRadius(radiusPx + spread),
-                        style = Stroke(width = spread * 1.6f),
-                    )
-                }
-            }
-        }
         .clip(shape)
         .onGloballyPositioned { state.updateBounds(it.boundsInWindow()) }
         .drawBehind { state.drawGlass(this, radiusPx, drawBackdrop = drawBackdrop) }

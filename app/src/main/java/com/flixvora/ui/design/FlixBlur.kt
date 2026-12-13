@@ -15,6 +15,7 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 /**
  * The blur source while a catalogue tab is on screen, null everywhere else.
@@ -31,7 +32,7 @@ val LocalFlixHaze = staticCompositionLocalOf<HazeState?> { null }
 val LocalBottomBarSpace = staticCompositionLocalOf { 0.dp }
 
 @Composable
-fun rememberFlixHazeState(): HazeState = remember { HazeState() }
+fun rememberFlixHazeState(): HazeState = rememberHazeState(blurEnabled = true)
 
 /** Marks a scrolling area as the content the bars blur. */
 fun Modifier.flixBlurSource(state: HazeState): Modifier = hazeSource(state)
@@ -46,21 +47,25 @@ fun Modifier.flixBlurSource(state: HazeState): Modifier = hazeSource(state)
 fun Modifier.flixFrosted(
     state: HazeState,
     shape: Shape,
-    blurRadius: Dp = 14.dp,
-    tintAlpha: Float = 0.66f,
+    blurRadius: Dp = 18.dp,
+    tintAlpha: Float = 0.24f,
 ): Modifier {
     val bg = FlixColor.bg
     return this
         .clip(shape)
         .hazeEffect(state) {
+            blurEnabled = true
             style = HazeStyle(
                 backgroundColor = Color.Transparent,
-                tints = listOf(HazeTint(bg.copy(alpha = tintAlpha))),
+                tints = listOf(
+                    HazeTint(bg.copy(alpha = tintAlpha)),
+                    HazeTint(Color.White.copy(alpha = 0.06f)),
+                ),
                 blurRadius = blurRadius,
-                noiseFactor = 0.025f,
+                noiseFactor = 0.04f,
                 fallbackTint = HazeTint(bg.copy(alpha = 0.90f)),
             )
             alpha = 1f
         }
-        .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+        .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
 }

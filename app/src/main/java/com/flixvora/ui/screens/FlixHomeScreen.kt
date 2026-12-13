@@ -157,10 +157,11 @@ fun FlixHomeScreen(
     val hero = remember(catalog) { catalog.take(5) }
     var heroCard by remember(hero) { mutableStateOf(hero.firstOrNull()) }
     val haze = LocalFlixHaze.current
+    val canHazeBlur = haze != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     // Live backdrop blur: the profile button, the category pill and search each wear their own glass.
-    val profileGlass = rememberLiquidGlass(enabled = uiState.barGradient, useHazeBackdrop = haze != null)
-    val tabsGlass = rememberLiquidGlass(enabled = uiState.barGradient, useHazeBackdrop = haze != null)
-    val searchGlass = rememberLiquidGlass(enabled = uiState.barGradient, useHazeBackdrop = haze != null)
+    val profileGlass = rememberLiquidGlass(enabled = uiState.barGradient, useHazeBackdrop = canHazeBlur)
+    val tabsGlass = rememberLiquidGlass(enabled = uiState.barGradient, useHazeBackdrop = canHazeBlur)
+    val searchGlass = rememberLiquidGlass(enabled = uiState.barGradient, useHazeBackdrop = canHazeBlur)
     LaunchedEffect(tabsGlass, uiState.selectedCategory) {
         val index = HOME_CATEGORIES.indexOf(uiState.selectedCategory)
         tabsGlass.glideLightTo(glassLightFraction(index, HOME_CATEGORIES.size))
@@ -606,6 +607,7 @@ private fun FlixTopBar(
 ) {
     val accent = LocalAccentTheme.current
     val haze = LocalFlixHaze.current
+    val canHazeBlur = haze != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     Row(
         Modifier
             .fillMaxWidth()
@@ -619,8 +621,8 @@ private fun FlixTopBar(
                 .size(42.dp)
                 .then(
                     when {
-                        profileGlass != null && haze != null -> Modifier
-                            .flixFrosted(haze, CircleShape, blurRadius = 14.dp, tintAlpha = 0.15f)
+                        profileGlass != null && canHazeBlur -> Modifier
+                            .flixFrosted(haze!!, CircleShape, blurRadius = 18.dp, tintAlpha = 0.24f)
                             .liquidGlass(profileGlass, CircleShape, 21.dp, drawBackdrop = false)
                         profileGlass != null -> Modifier.liquidGlass(profileGlass, CircleShape, 21.dp)
                         haze != null -> Modifier.flixFrosted(haze, CircleShape)
@@ -647,8 +649,8 @@ private fun FlixTopBar(
                 .size(42.dp)
                 .then(
                     when {
-                        searchGlass != null && haze != null -> Modifier
-                            .flixFrosted(haze, CircleShape, blurRadius = 14.dp, tintAlpha = 0.15f)
+                        searchGlass != null && canHazeBlur -> Modifier
+                            .flixFrosted(haze!!, CircleShape, blurRadius = 18.dp, tintAlpha = 0.24f)
                             .liquidGlass(searchGlass, CircleShape, 21.dp, drawBackdrop = false)
                         searchGlass != null -> Modifier.liquidGlass(searchGlass, CircleShape, 21.dp)
                         haze != null -> Modifier.flixFrosted(haze, CircleShape)
