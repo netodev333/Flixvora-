@@ -194,6 +194,7 @@ fun FlixHomeScreen(
             .map { entry -> entry.key to catalog.filter { entry.key in it.genres }.take(20) }
     }
 
+    val haze = LocalFlixHaze.current
     val bottomSpace = LocalBottomBarSpace.current
     // The feed starts at the top of the window, so the bar height and the status bar are both
     // padding the list has to clear before its first row.
