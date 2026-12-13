@@ -135,6 +135,9 @@ fun PillTabs(
             .then(if (glass != null) Modifier.glassLightTracking(glass) else Modifier)
             .then(
                 when {
+                    glass != null && frosted && haze != null -> Modifier
+                        .flixFrosted(haze, pill, blurRadius = 26.dp, tintAlpha = 0.42f)
+                        .liquidGlass(glass, pill, FlixDimen.pill, drawBackdrop = false)
                     glass != null -> Modifier.liquidGlass(glass, pill, FlixDimen.pill)
                     frosted && haze != null -> Modifier.flixFrosted(haze, pill)
                     else -> Modifier.glassControl(shape = pill)
@@ -151,6 +154,7 @@ fun PillTabs(
                 animationSpec = tween(FlixMotion.fast),
                 label = "pillColor",
             )
+            val tabShape = RoundedCornerShape(FlixDimen.pill)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -158,8 +162,25 @@ fun PillTabs(
                         scaleX = activeScale.value
                         scaleY = activeScale.value
                     }
-                    .clip(RoundedCornerShape(FlixDimen.pill))
+                    .clip(tabShape)
                     .background(pillColor)
+                    .then(
+                        if (active) {
+                            Modifier.border(
+                                width = 1.dp,
+                                brush = Brush.horizontalGradient(
+                                    listOf(
+                                        accent.primary.copy(alpha = 0.85f),
+                                        FlixColor.gradStart.copy(alpha = 0.85f),
+                                        FlixColor.gradEnd.copy(alpha = 0.75f),
+                                    )
+                                ),
+                                shape = tabShape,
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
                     .bounceClickable(pressedScale = 0.94f, sound = null, haptic = null) {
                         feedback.selection()
                         onSelect(index)
@@ -924,8 +945,12 @@ fun ShufflerNavBar(
             .then(if (glass != null) Modifier.glassLightTracking(glass) else Modifier)
             .then(
                 when {
+                    glass != null && haze != null -> Modifier
+                        .shadow(12.dp, pill, clip = false)
+                        .flixFrosted(haze, pill, blurRadius = 26.dp, tintAlpha = 0.42f)
+                        .liquidGlass(glass, pill, FlixDimen.pill, drawBackdrop = false)
                     glass != null -> Modifier
-                        .shadow(10.dp, pill, clip = false)
+                        .shadow(12.dp, pill, clip = false)
                         .liquidGlass(glass, pill, FlixDimen.pill)
                     haze != null -> Modifier.flixFrosted(haze, pill)
                     else -> Modifier.glassPanel(shape = pill, elevation = 10)
@@ -948,7 +973,12 @@ fun ShufflerNavBar(
             modifier = Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .background(accent.primary)
+                .background(
+                    Brush.linearGradient(
+                        listOf(accent.primary, FlixColor.gradStart)
+                    )
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
                 .bounceClickable(pressedScale = 0.88f, onClick = onCentre),
             contentAlignment = Alignment.Center,
         ) {
@@ -966,6 +996,7 @@ fun ShufflerNavBar(
 
 @Composable
 private fun NavIcon(entry: NavEntry, active: Boolean, onClick: () -> Unit) {
+    val accent = LocalAccentTheme.current
     val scale = bouncySelectedScale(active, selectedScale = 1.12f)
     val shape = RoundedCornerShape(FlixDimen.radiusSm)
     Box(
@@ -976,7 +1007,16 @@ private fun NavIcon(entry: NavEntry, active: Boolean, onClick: () -> Unit) {
                     Modifier
                         .clip(shape)
                         .background(FlixColor.selected)
-                        .border(1.dp, Color.White.copy(alpha = 0.45f), shape)
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.linearGradient(
+                                listOf(
+                                    accent.primary.copy(alpha = 0.90f),
+                                    FlixColor.gradStart.copy(alpha = 0.85f),
+                                )
+                            ),
+                            shape = shape,
+                        )
                 } else {
                     Modifier
                 }

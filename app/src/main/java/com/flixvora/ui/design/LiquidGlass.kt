@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.flixvora.ui.theme.LocalAccentTheme
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -232,6 +233,8 @@ class LiquidGlassState internal constructor(
     private val rimBottom: Color,
     private val glow: Color,
     private val night: Boolean,
+    internal val glowStart: Color = LiquidGlassDefaults.glowStart,
+    internal val glowEnd: Color = LiquidGlassDefaults.glowEnd,
 ) {
     internal var enabled: Boolean = true
     internal var density: Float = 1f
@@ -292,11 +295,17 @@ class LiquidGlassState internal constructor(
         lightTarget = fraction.coerceIn(0f, 1f)
     }
 
-    internal fun drawGlass(scope: DrawScope, cornerRadiusPx: Float) {
-        @Suppress("UNUSED_EXPRESSION") frame.version
-        // While the window is being sampled the bars must paint nothing, or the sample would
-        // contain the previous frame's glass and every capture would feed the next one.
-        if (frame.capturing) return
+    internal fun drawGlass(
+        scope: DrawScope,
+        cornerRadiusPx: Float,
+        drawBackdrop: Boolean = true,
+    ) {
+        if (drawBackdrop) {
+            @Suppress("UNUSED_EXPRESSION") frame.version
+            // While the window is being sampled the bars must paint nothing, or the sample would
+            // contain the previous frame's glass and every capture would feed the next one.
+            if (frame.capturing) return
+        }
 
         val width = scope.size.width
         val height = scope.size.height
@@ -305,23 +314,42 @@ class LiquidGlassState internal constructor(
 
         // A switched-off bar is a solid panel: the shared frame may still be live for another
         // element, and blurring here would ignore the user's preference.
-        if (!enabled || rect == null || image == null) {
+        if (drawBackdrop) {
+            if (!enabled || rect == null || image == null) {
+                scope.drawRect(tint.copy(alpha = max(tintAlpha, SOLID_ALPHA)))
+            } else {
+                val crop = frame.cropOf(rect)
+                adaptTint(frame.luminance(crop))
+                scope.drawImage(
+                    image = image,
+                    srcOffset = crop.first,
+                    srcSize = crop.second,
+                    dstOffset = IntOffset.Zero,
+                    dstSize = IntSize(width.roundToInt(), height.roundToInt()),
+                    // Cubic sampling: the sample is a seventh of the window, and bilinear leaves the
+                    // blur visibly blocky on a wide bar. Bars are small, so the cost stays tiny.
+                    filterQuality = FilterQuality.High,
+                    colorFilter = vibrancy,
+                )
+                scope.drawRect(tint.copy(alpha = tintAlpha))
+            }
+        } else if (!enabled) {
             scope.drawRect(tint.copy(alpha = max(tintAlpha, SOLID_ALPHA)))
-        } else {
-            val crop = frame.cropOf(rect)
-            adaptTint(frame.luminance(crop))
-            scope.drawImage(
-                image = image,
-                srcOffset = crop.first,
-                srcSize = crop.second,
-                dstOffset = IntOffset.Zero,
-                dstSize = IntSize(width.roundToInt(), height.roundToInt()),
-                // Cubic sampling: the sample is a seventh of the window, and bilinear leaves the
-                // blur visibly blocky on a wide bar. Bars are small, so the cost stays tiny.
-                filterQuality = FilterQuality.High,
-                colorFilter = vibrancy,
+        }
+
+        // Subtle diagonal liquid-glass gradient wash so the frosted surface carries rich colour depth.
+        if (enabled) {
+            scope.drawRect(
+                Brush.linearGradient(
+                    colors = listOf(
+                        glowStart.copy(alpha = 0.14f),
+                        Color.Transparent,
+                        glowEnd.copy(alpha = 0.14f),
+                    ),
+                    start = Offset.Zero,
+                    end = Offset(width, height),
+                )
             )
-            scope.drawRect(tint.copy(alpha = tintAlpha))
         }
 
         scope.drawRect(
@@ -347,19 +375,46 @@ class LiquidGlassState internal constructor(
                 end = Offset(light * width + width * 0.35f, height),
             )
         )
+        val gScale = glowScale(height)
+        // Primary specular gradient glow tracking the active tab / finger.
         scope.drawRect(
             Brush.radialGradient(
-                colors = listOf(glow.copy(alpha = glow.alpha * glowScale(height)), Color.Transparent),
+                colors = listOf(
+                    glow.copy(alpha = glow.alpha * gScale),
+                    glowStart.copy(alpha = 0.34f * gScale),
+                    Color.Transparent,
+                ),
                 center = Offset(light * width, 0f),
+                radius = max(height * 1.55f, 1f),
+            )
+        )
+        // Counter-edge ambient gradient glow along the lower rim for depth.
+        scope.drawRect(
+            Brush.radialGradient(
+                colors = listOf(
+                    glowEnd.copy(alpha = 0.24f * gScale),
+                    Color.Transparent,
+                ),
+                center = Offset((1f - light * 0.5f) * width, height),
                 radius = max(height * 1.4f, 1f),
             )
         )
 
-        val stroke = max(1f, 1.1f * density)
+        val stroke = max(1f, 1.25f * density)
         val inset = stroke / 2f
         val corner = CornerRadius(max(0f, cornerRadiusPx - inset))
+        // Iridescent specular rim: top highlight blending into the liquid gradient glow.
         scope.drawRoundRect(
-            brush = Brush.verticalGradient(listOf(rimTop, rimBottom)),
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    rimTop,
+                    glowStart.copy(alpha = 0.50f),
+                    glowEnd.copy(alpha = 0.40f),
+                    rimBottom,
+                ),
+                start = Offset.Zero,
+                end = Offset(width, height),
+            ),
             topLeft = Offset(inset, inset),
             size = Size(width - stroke, height - stroke),
             cornerRadius = corner,
@@ -368,14 +423,14 @@ class LiquidGlassState internal constructor(
         // The rim catches the light: brighter right where the spot is.
         scope.drawRoundRect(
             brush = Brush.radialGradient(
-                colors = listOf(rimGlow, Color.Transparent),
+                colors = listOf(rimGlow, glowStart.copy(alpha = 0.45f), Color.Transparent),
                 center = Offset(light * width, 0f),
-                radius = max(width * 0.35f, 1f),
+                radius = max(width * 0.40f, 1f),
             ),
             topLeft = Offset(inset, inset),
             size = Size(width - stroke, height - stroke),
             cornerRadius = corner,
-            style = Stroke(stroke * 1.3f),
+            style = Stroke(stroke * 1.4f),
         )
     }
 
@@ -422,16 +477,22 @@ fun rememberLiquidGlass(
     rimTop: Color = LiquidGlassDefaults.rimTop,
     rimBottom: Color = LiquidGlassDefaults.rimBottom,
     glow: Color = LiquidGlassDefaults.glow,
+    glowStart: Color = LocalAccentTheme.current.primary.copy(alpha = 0.45f),
+    glowEnd: Color = FlixColor.gradStart.copy(alpha = 0.45f),
+    useHazeBackdrop: Boolean = false,
 ): LiquidGlassState {
     val view = LocalView.current
     val density = LocalDensity.current.density
     val frame = remember(view) { GlassFrames.of(view.rootView) }
-    val state = remember(frame, tint, sheen, rimTop, rimBottom, glow, night) {
-        LiquidGlassState(frame, tint, sheen, rimTop, rimBottom, glow, night).also { it.density = density }
+    val state = remember(frame, tint, sheen, rimTop, rimBottom, glow, glowStart, glowEnd, night) {
+        LiquidGlassState(frame, tint, sheen, rimTop, rimBottom, glow, night, glowStart, glowEnd).also {
+            it.density = density
+        }
     }
     state.enabled = enabled
-    DisposableEffect(state, enabled) {
-        if (enabled) state.retain(view.rootView) else state.release()
+    val retainFrame = enabled && !useHazeBackdrop
+    DisposableEffect(state, retainFrame) {
+        if (retainFrame) state.retain(view.rootView) else state.release()
         onDispose { state.release() }
     }
     val light by animateFloatAsState(
@@ -458,20 +519,48 @@ val LocalLiquidGlassEnabled = staticCompositionLocalOf { true }
 object LiquidGlassDefaults {
     /** The reference app's night palette, which is what a dark app wants: smoked glass, not milk. */
     val tint = Color(0x73141416)
-    val sheen = Color(0x1FFFFFFF)
-    val rimTop = Color(0x80FFFFFF)
-    val rimBottom = Color(0x14FFFFFF)
-    val glow = Color(0x33FFFFFF)
+    val sheen = Color(0x26FFFFFF)
+    val rimTop = Color(0x99FFFFFF)
+    val rimBottom = Color(0x1EFFFFFF)
+    val glow = Color(0x40FFFFFF)
+    val glowStart = Color(0x661CB7FF)
+    val glowEnd = Color(0x662FF58B)
 }
 
-/** Draws the glass behind whatever the element paints, clipped to [shape]. */
+/**
+ * Draws the glass behind whatever the element paints, clipped to [shape], with a soft outer
+ * gradient glow aura when enabled.
+ */
 @Composable
-fun Modifier.liquidGlass(state: LiquidGlassState, shape: Shape, cornerRadius: Dp): Modifier {
+fun Modifier.liquidGlass(
+    state: LiquidGlassState,
+    shape: Shape,
+    cornerRadius: Dp,
+    drawBackdrop: Boolean = true,
+): Modifier {
     val radiusPx = with(LocalDensity.current) { cornerRadius.toPx() }
+    val glowHaloPx = with(LocalDensity.current) { 3.dp.toPx() }
     return this
+        .drawBehind {
+            if (state.enabled) {
+                val corner = CornerRadius(radiusPx + glowHaloPx)
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            state.glowStart.copy(alpha = 0.22f),
+                            state.glowEnd.copy(alpha = 0.22f),
+                        ),
+                    ),
+                    topLeft = Offset(-glowHaloPx, -glowHaloPx),
+                    size = Size(size.width + glowHaloPx * 2f, size.height + glowHaloPx * 2f),
+                    cornerRadius = corner,
+                    style = Stroke(width = glowHaloPx * 2f),
+                )
+            }
+        }
         .clip(shape)
         .onGloballyPositioned { state.updateBounds(it.boundsInWindow()) }
-        .drawBehind { state.drawGlass(this, radiusPx) }
+        .drawBehind { state.drawGlass(this, radiusPx, drawBackdrop = drawBackdrop) }
 }
 
 /**

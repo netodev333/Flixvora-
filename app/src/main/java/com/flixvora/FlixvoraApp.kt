@@ -89,11 +89,6 @@ fun FlixvoraApp(
     // Scroll positions, filter chips and pager offsets of every screen that has been visited.
     // Without it, leaving a screen to open a title and coming back rebuilt it from scratch.
     val screenStateHolder = rememberSaveableStateHolder()
-    // The bars wear the colours of the title on screen, so the chrome belongs to the film instead
-    // of to the app.
-    // The bar blurs whatever is behind it, so it needs nothing from the feed but the window.
-    val navGlass = rememberLiquidGlass(enabled = uiState.barGradient)
-    val snackbarGlass = rememberLiquidGlass(enabled = uiState.barGradient)
 
     // System back pops one layer (player, detail, filters, tab) before exiting. A single gesture
     // is never allowed to pop a screen and then count as the "press again to exit" press.
@@ -162,6 +157,8 @@ fun FlixvoraApp(
             uiState.selectedDetail == null &&
             uiState.browseTabId == null &&
             uiState.activePlayerSession == null
+        val navGlass = rememberLiquidGlass(enabled = uiState.barGradient, useHazeBackdrop = barsFloat)
+        val snackbarGlass = rememberLiquidGlass(enabled = uiState.barGradient)
         var bottomBarSpace by remember { mutableStateOf(0.dp) }
         val density = LocalDensity.current.density
 

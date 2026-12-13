@@ -96,6 +96,7 @@ import com.flixvora.ui.design.PosterCard
 import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.LocalFlixHaze
 import com.flixvora.ui.design.flixBlurSource
+import com.flixvora.ui.design.flixFrosted
 import com.flixvora.ui.design.SectionHeader
 import com.flixvora.ui.design.TopTenRow
 import androidx.compose.material.icons.filled.PlayArrow
@@ -155,10 +156,11 @@ fun FlixHomeScreen(
     val catalog = if (uiState.searchQuery.isNotBlank()) uiState.safeSearchResults else uiState.safeCatalog
     val hero = remember(catalog) { catalog.take(5) }
     var heroCard by remember(hero) { mutableStateOf(hero.firstOrNull()) }
+    val haze = LocalFlixHaze.current
     // Live backdrop blur: the profile button, the category pill and search each wear their own glass.
-    val profileGlass = rememberLiquidGlass(enabled = uiState.barGradient)
-    val tabsGlass = rememberLiquidGlass(enabled = uiState.barGradient)
-    val searchGlass = rememberLiquidGlass(enabled = uiState.barGradient)
+    val profileGlass = rememberLiquidGlass(enabled = uiState.barGradient, useHazeBackdrop = haze != null)
+    val tabsGlass = rememberLiquidGlass(enabled = uiState.barGradient, useHazeBackdrop = haze != null)
+    val searchGlass = rememberLiquidGlass(enabled = uiState.barGradient, useHazeBackdrop = haze != null)
     LaunchedEffect(tabsGlass, uiState.selectedCategory) {
         val index = HOME_CATEGORIES.indexOf(uiState.selectedCategory)
         tabsGlass.glideLightTo(glassLightFraction(index, HOME_CATEGORIES.size))
@@ -193,7 +195,6 @@ fun FlixHomeScreen(
             .map { entry -> entry.key to catalog.filter { entry.key in it.genres }.take(20) }
     }
 
-    val haze = LocalFlixHaze.current
     val bottomSpace = LocalBottomBarSpace.current
     // The feed starts at the top of the window, so the bar height and the status bar are both
     // padding the list has to clear before its first row.
@@ -604,6 +605,7 @@ private fun FlixTopBar(
     searchGlass: LiquidGlassState? = null,
 ) {
     val accent = LocalAccentTheme.current
+    val haze = LocalFlixHaze.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -616,10 +618,13 @@ private fun FlixTopBar(
             Modifier
                 .size(42.dp)
                 .then(
-                    if (profileGlass != null) {
-                        Modifier.liquidGlass(profileGlass, CircleShape, 21.dp)
-                    } else {
-                        Modifier.glassAccent(accent.primary, shape = CircleShape)
+                    when {
+                        profileGlass != null && haze != null -> Modifier
+                            .flixFrosted(haze, CircleShape, blurRadius = 26.dp, tintAlpha = 0.42f)
+                            .liquidGlass(profileGlass, CircleShape, 21.dp, drawBackdrop = false)
+                        profileGlass != null -> Modifier.liquidGlass(profileGlass, CircleShape, 21.dp)
+                        haze != null -> Modifier.flixFrosted(haze, CircleShape)
+                        else -> Modifier.glassAccent(accent.primary, shape = CircleShape)
                     }
                 )
                 .clickable(onClick = onOpenProfile),
@@ -641,10 +646,13 @@ private fun FlixTopBar(
             Modifier
                 .size(42.dp)
                 .then(
-                    if (searchGlass != null) {
-                        Modifier.liquidGlass(searchGlass, CircleShape, 21.dp)
-                    } else {
-                        Modifier.glassControl(shape = CircleShape)
+                    when {
+                        searchGlass != null && haze != null -> Modifier
+                            .flixFrosted(haze, CircleShape, blurRadius = 26.dp, tintAlpha = 0.42f)
+                            .liquidGlass(searchGlass, CircleShape, 21.dp, drawBackdrop = false)
+                        searchGlass != null -> Modifier.liquidGlass(searchGlass, CircleShape, 21.dp)
+                        haze != null -> Modifier.flixFrosted(haze, CircleShape)
+                        else -> Modifier.glassControl(shape = CircleShape)
                     }
                 )
                 .clickable(onClick = onOpenSearch),

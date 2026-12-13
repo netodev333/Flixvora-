@@ -46,20 +46,21 @@ fun Modifier.flixBlurSource(state: HazeState): Modifier = hazeSource(state)
 fun Modifier.flixFrosted(
     state: HazeState,
     shape: Shape,
-    blurRadius: Dp = 22.dp,
+    blurRadius: Dp = 26.dp,
+    tintAlpha: Float = 0.66f,
 ): Modifier {
     val bg = FlixColor.bg
     return this
-    .clip(shape)
-    .hazeEffect(state) {
-        style = HazeStyle(
-            backgroundColor = Color.Transparent,
-            tints = listOf(HazeTint(bg.copy(alpha = 0.66f))),
-            blurRadius = blurRadius,
-            noiseFactor = 0.02f,
-            fallbackTint = HazeTint(bg.copy(alpha = 0.95f)),
-        )
-        alpha = 1f
-    }
-    .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+        .clip(shape)
+        .hazeEffect(state) {
+            style = HazeStyle(
+                backgroundColor = Color.Transparent,
+                tints = listOf(HazeTint(bg.copy(alpha = tintAlpha))),
+                blurRadius = blurRadius,
+                noiseFactor = 0.03f,
+                fallbackTint = HazeTint(bg.copy(alpha = 0.92f)),
+            )
+            alpha = 1f
+        }
+        .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
 }
