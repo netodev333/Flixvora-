@@ -19,12 +19,11 @@ class FlixPaletteTest {
     }
 
     @Test
-    fun `a colour theme keeps its own canvas until OLED is forced`() {
-        val theme = FlixvoraAccentTheme.EMERALD_NEON
+    fun `forcing OLED keeps the monochrome black canvas`() {
+        val theme = FlixvoraAccentTheme.MONO_SILVER
 
-        assertEquals(theme.canvas, theme.palette().bg)
-        assertFalse(theme.palette().oled)
-
+        assertEquals(Color(0xFF000000), theme.palette().bg)
+        assertTrue(theme.palette().oled)
         assertEquals(Color(0xFF000000), theme.palette(forceOled = true).bg)
         assertTrue(theme.palette(forceOled = true).oled)
     }

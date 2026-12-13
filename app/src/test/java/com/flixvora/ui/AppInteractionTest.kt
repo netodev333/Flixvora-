@@ -64,7 +64,7 @@ class AppInteractionTest {
 
     private fun show(content: @Composable () -> Unit) {
         compose.setContent {
-            FlixvoraTheme(accentTheme = FlixvoraAccentTheme.EMERALD_NEON) {
+            FlixvoraTheme(accentTheme = FlixvoraAccentTheme.MONO_VOID) {
                 Box(Modifier.fillMaxSize().background(FlixColor.bg)) { content() }
             }
         }

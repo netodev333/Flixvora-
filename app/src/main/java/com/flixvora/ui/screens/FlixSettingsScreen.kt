@@ -603,12 +603,6 @@ fun FlixSettingsScreen(
                                 checked = uiState.playerGradient,
                                 onCheckedChange = onPlayerGradientChange,
                             )
-                            SettingsSwitchRow(
-                                title = "Liquid glass",
-                                subtitle = "Blur whatever sits behind the bars, the mini player and the snackbar",
-                                checked = uiState.barGradient,
-                                onCheckedChange = onBarGradientChange,
-                            )
                         }
                     }
                 }
@@ -1062,7 +1056,6 @@ private fun ThemePicker(
 ) {
     val groups = listOf(
         "Monochrome" to FlixvoraAccentTheme.entries.filter { it.mono },
-        "Colour" to FlixvoraAccentTheme.entries.filterNot { it.mono },
     )
     Column(verticalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
         groups.forEach { (title, themes) ->

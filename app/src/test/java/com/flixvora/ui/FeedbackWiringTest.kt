@@ -59,7 +59,7 @@ class FeedbackWiringTest {
 
     private fun show(content: @Composable () -> Unit) {
         compose.setContent {
-            FlixvoraTheme(accentTheme = FlixvoraAccentTheme.EMERALD_NEON) {
+            FlixvoraTheme(accentTheme = FlixvoraAccentTheme.MONO_VOID) {
                 CompositionLocalProvider(LocalFeedback provides feedback) {
                     Box(Modifier.fillMaxSize().background(FlixColor.bg)) { content() }
                 }
