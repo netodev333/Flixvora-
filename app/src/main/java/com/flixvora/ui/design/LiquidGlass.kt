@@ -214,8 +214,8 @@ class GlassFrame internal constructor() {
 
     internal companion object {
         /** Window pixels per sample. 7 keeps the bars smooth without costing a full-frame blur. */
-        const val DOWNSCALE = 7
-        const val BLUR_RADIUS = 4
+        const val DOWNSCALE = 6
+        const val BLUR_RADIUS = 5
         const val BLUR_PASSES = 3
 
         /** Painted under the window sample, so unpainted areas read as the app background. */
@@ -407,9 +407,9 @@ class LiquidGlassState internal constructor(
         // Night glass is smoked: the brighter the content behind it, the denser the pane has to be,
         // or light labels lose their contrast. Over dark content it opens up and shows the blur.
         tintAlpha = if (night) {
-            (tint.alpha * (0.9f + luminance * 1.15f)).coerceIn(0.34f, 0.86f)
+            (tint.alpha * (0.9f + luminance * 1.15f)).coerceIn(0.18f, 0.65f)
         } else {
-            (tint.alpha * (1.15f - luminance * 0.75f)).coerceIn(0.10f, 0.86f)
+            (tint.alpha * (1.15f - luminance * 0.75f)).coerceIn(0.10f, 0.65f)
         }
         // A bright poster under the bar would blow the rim out; a dark one needs it brighter.
         rimGlow = Color.White.copy(alpha = (0.55f - luminance * 0.35f).coerceIn(0.18f, 0.55f))
@@ -479,7 +479,7 @@ val LocalLiquidGlassEnabled = staticCompositionLocalOf { true }
 
 object LiquidGlassDefaults {
     /** The reference app's night palette, which is what a dark app wants: smoked glass, not milk. */
-    val tint = Color(0x73141416)
+    val tint = Color(0x38141416)
     val sheen = Color(0x26FFFFFF)
     val rimTop = Color(0x8CFFFFFF)
     val rimBottom = Color(0x1EFFFFFF)

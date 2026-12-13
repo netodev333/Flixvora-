@@ -15,7 +15,6 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 
 /**
  * The blur source while a catalogue tab is on screen, null everywhere else.
@@ -32,7 +31,7 @@ val LocalFlixHaze = staticCompositionLocalOf<HazeState?> { null }
 val LocalBottomBarSpace = staticCompositionLocalOf { 0.dp }
 
 @Composable
-fun rememberFlixHazeState(): HazeState = rememberHazeState(blurEnabled = true)
+fun rememberFlixHazeState(): HazeState = remember { HazeState() }
 
 /** Marks a scrolling area as the content the bars blur. */
 fun Modifier.flixBlurSource(state: HazeState): Modifier = hazeSource(state)

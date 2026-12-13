@@ -130,15 +130,11 @@ fun PillTabs(
     val haze = LocalFlixHaze.current
     val feedback = LocalFeedback.current
     val pill = RoundedCornerShape(FlixDimen.pill)
-    val canHazeBlur = haze != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     Row(
         modifier = modifier
             .then(if (glass != null) Modifier.glassLightTracking(glass) else Modifier)
             .then(
                 when {
-                    glass != null && frosted && canHazeBlur -> Modifier
-                        .flixFrosted(haze!!, pill, blurRadius = 18.dp, tintAlpha = 0.24f)
-                        .liquidGlass(glass, pill, FlixDimen.pill, drawBackdrop = false)
                     glass != null -> Modifier.liquidGlass(glass, pill, FlixDimen.pill)
                     frosted && haze != null -> Modifier.flixFrosted(haze, pill)
                     else -> Modifier.glassControl(shape = pill)
@@ -928,7 +924,6 @@ fun ShufflerNavBar(
     LaunchedEffect(glass, selected, entries.size) {
         glass?.glideLightTo(glassLightFraction(selected, entries.size))
     }
-    val canHazeBlur = haze != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -937,10 +932,6 @@ fun ShufflerNavBar(
             .then(if (glass != null) Modifier.glassLightTracking(glass) else Modifier)
             .then(
                 when {
-                    glass != null && canHazeBlur -> Modifier
-                        .shadow(10.dp, pill, clip = false)
-                        .flixFrosted(haze!!, pill, blurRadius = 18.dp, tintAlpha = 0.24f)
-                        .liquidGlass(glass, pill, FlixDimen.pill, drawBackdrop = false)
                     glass != null -> Modifier
                         .shadow(10.dp, pill, clip = false)
                         .liquidGlass(glass, pill, FlixDimen.pill)
