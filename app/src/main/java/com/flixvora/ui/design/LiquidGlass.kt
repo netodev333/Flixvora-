@@ -337,14 +337,15 @@ class LiquidGlassState internal constructor(
             scope.drawRect(tint.copy(alpha = max(tintAlpha, SOLID_ALPHA)))
         }
 
-        // Subtle diagonal liquid-glass gradient wash so the frosted surface carries rich colour depth.
+        // Subtle diagonal liquid-glass gradient wash so the frosted surface carries rich colour depth
+        // while keeping the real blurred content clearly visible underneath.
         if (enabled) {
             scope.drawRect(
                 Brush.linearGradient(
                     colors = listOf(
-                        glowStart.copy(alpha = 0.14f),
+                        glowStart.copy(alpha = 0.13f),
                         Color.Transparent,
-                        glowEnd.copy(alpha = 0.14f),
+                        glowEnd.copy(alpha = 0.13f),
                     ),
                     start = Offset.Zero,
                     end = Offset(width, height),
@@ -352,64 +353,73 @@ class LiquidGlassState internal constructor(
             )
         }
 
+        // Crisp overhead liquid-lens specular highlight along the top bevel.
         scope.drawRect(
             Brush.verticalGradient(
-                listOf(sheen, Color.Transparent),
+                listOf(sheen, sheen.copy(alpha = sheen.alpha * 0.25f), Color.Transparent),
                 startY = 0f,
-                endY = height * 0.5f,
+                endY = height * 0.36f,
             )
         )
-        // Thickness: the lower edge of a lens falls into shadow instead of glowing.
+        // Subtle lower-edge thickness without darkening out the blurred real content.
         scope.drawRect(
             Brush.verticalGradient(
                 listOf(Color.Transparent, Color.Black.copy(alpha = INNER_SHADE)),
-                startY = height * 0.55f,
+                startY = height * 0.68f,
                 endY = height,
             )
         )
-        // The light catching the pane, sliding with the specular spot.
+        // Bottom caustic light bounce (light refracting out the lower rim of the glass).
+        scope.drawRect(
+            Brush.verticalGradient(
+                listOf(Color.Transparent, glowEnd.copy(alpha = 0.14f)),
+                startY = height * 0.80f,
+                endY = height,
+            )
+        )
+        // Diagonal glass sheen streak sliding with the specular spot.
         scope.drawRect(
             Brush.linearGradient(
                 colors = listOf(Color.Transparent, Color.White.copy(alpha = STREAK), Color.Transparent),
-                start = Offset(light * width - width * 0.35f, 0f),
-                end = Offset(light * width + width * 0.35f, height),
+                start = Offset(light * width - width * 0.30f, 0f),
+                end = Offset(light * width + width * 0.30f, height),
             )
         )
         val gScale = glowScale(height)
-        // Primary specular gradient glow tracking the active tab / finger.
+        // Colored gradient glow tracking the active tab / finger (no milky white wash).
         scope.drawRect(
             Brush.radialGradient(
                 colors = listOf(
-                    glow.copy(alpha = glow.alpha * gScale),
-                    glowStart.copy(alpha = 0.34f * gScale),
+                    glowStart.copy(alpha = 0.32f * gScale),
+                    glowEnd.copy(alpha = 0.14f * gScale),
                     Color.Transparent,
                 ),
                 center = Offset(light * width, 0f),
-                radius = max(height * 1.55f, 1f),
+                radius = max(height * 1.45f, 1f),
             )
         )
         // Counter-edge ambient gradient glow along the lower rim for depth.
         scope.drawRect(
             Brush.radialGradient(
                 colors = listOf(
-                    glowEnd.copy(alpha = 0.24f * gScale),
+                    glowEnd.copy(alpha = 0.26f * gScale),
                     Color.Transparent,
                 ),
                 center = Offset((1f - light * 0.5f) * width, height),
-                radius = max(height * 1.4f, 1f),
+                radius = max(height * 1.35f, 1f),
             )
         )
 
-        val stroke = max(1f, 1.25f * density)
+        val stroke = max(1f, 1.35f * density)
         val inset = stroke / 2f
         val corner = CornerRadius(max(0f, cornerRadiusPx - inset))
-        // Iridescent specular rim: top highlight blending into the liquid gradient glow.
+        // Iridescent specular rim: bright glass bevel blending into the liquid gradient glow.
         scope.drawRoundRect(
             brush = Brush.linearGradient(
                 colors = listOf(
                     rimTop,
-                    glowStart.copy(alpha = 0.50f),
-                    glowEnd.copy(alpha = 0.40f),
+                    glowStart.copy(alpha = 0.72f),
+                    glowEnd.copy(alpha = 0.65f),
                     rimBottom,
                 ),
                 start = Offset.Zero,
@@ -423,9 +433,9 @@ class LiquidGlassState internal constructor(
         // The rim catches the light: brighter right where the spot is.
         scope.drawRoundRect(
             brush = Brush.radialGradient(
-                colors = listOf(rimGlow, glowStart.copy(alpha = 0.45f), Color.Transparent),
+                colors = listOf(rimGlow, glowStart.copy(alpha = 0.55f), Color.Transparent),
                 center = Offset(light * width, 0f),
-                radius = max(width * 0.40f, 1f),
+                radius = max(width * 0.42f, 1f),
             ),
             topLeft = Offset(inset, inset),
             size = Size(width - stroke, height - stroke),
@@ -457,8 +467,8 @@ class LiquidGlassState internal constructor(
     private companion object {
         const val SATURATION = 1.85f
         const val CONTRAST = 1.06f
-        const val INNER_SHADE = 0.20f
-        const val STREAK = 0.035f
+        const val INNER_SHADE = 0.08f
+        const val STREAK = 0.05f
         const val SOLID_ALPHA = 0.55f
         const val GLOW_REFERENCE_DP = 56f
     }
@@ -539,23 +549,33 @@ fun Modifier.liquidGlass(
     drawBackdrop: Boolean = true,
 ): Modifier {
     val radiusPx = with(LocalDensity.current) { cornerRadius.toPx() }
-    val glowHaloPx = with(LocalDensity.current) { 3.dp.toPx() }
+    val glowInnerPx = with(LocalDensity.current) { 2.dp.toPx() }
+    val glowMidPx = with(LocalDensity.current) { 5.dp.toPx() }
+    val glowOuterPx = with(LocalDensity.current) { 9.dp.toPx() }
     return this
         .drawBehind {
             if (state.enabled) {
-                val corner = CornerRadius(radiusPx + glowHaloPx)
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            state.glowStart.copy(alpha = 0.22f),
-                            state.glowEnd.copy(alpha = 0.22f),
-                        ),
-                    ),
-                    topLeft = Offset(-glowHaloPx, -glowHaloPx),
-                    size = Size(size.width + glowHaloPx * 2f, size.height + glowHaloPx * 2f),
-                    cornerRadius = corner,
-                    style = Stroke(width = glowHaloPx * 2f),
+                val midColor = Color(0xFF8B5CF6)
+                val layers = listOf(
+                    glowOuterPx to 0.10f,
+                    glowMidPx to 0.20f,
+                    glowInnerPx to 0.34f,
                 )
+                layers.forEach { (spread, alpha) ->
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                state.glowStart.copy(alpha = alpha),
+                                midColor.copy(alpha = alpha * 0.9f),
+                                state.glowEnd.copy(alpha = alpha),
+                            ),
+                        ),
+                        topLeft = Offset(-spread, -spread),
+                        size = Size(size.width + spread * 2f, size.height + spread * 2f),
+                        cornerRadius = CornerRadius(radiusPx + spread),
+                        style = Stroke(width = spread * 1.6f),
+                    )
+                }
             }
         }
         .clip(shape)

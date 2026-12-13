@@ -620,7 +620,7 @@ private fun FlixTopBar(
                 .then(
                     when {
                         profileGlass != null && haze != null -> Modifier
-                            .flixFrosted(haze, CircleShape, blurRadius = 26.dp, tintAlpha = 0.42f)
+                            .flixFrosted(haze, CircleShape, blurRadius = 14.dp, tintAlpha = 0.15f)
                             .liquidGlass(profileGlass, CircleShape, 21.dp, drawBackdrop = false)
                         profileGlass != null -> Modifier.liquidGlass(profileGlass, CircleShape, 21.dp)
                         haze != null -> Modifier.flixFrosted(haze, CircleShape)
@@ -648,7 +648,7 @@ private fun FlixTopBar(
                 .then(
                     when {
                         searchGlass != null && haze != null -> Modifier
-                            .flixFrosted(haze, CircleShape, blurRadius = 26.dp, tintAlpha = 0.42f)
+                            .flixFrosted(haze, CircleShape, blurRadius = 14.dp, tintAlpha = 0.15f)
                             .liquidGlass(searchGlass, CircleShape, 21.dp, drawBackdrop = false)
                         searchGlass != null -> Modifier.liquidGlass(searchGlass, CircleShape, 21.dp)
                         haze != null -> Modifier.flixFrosted(haze, CircleShape)

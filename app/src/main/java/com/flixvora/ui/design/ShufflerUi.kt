@@ -136,7 +136,7 @@ fun PillTabs(
             .then(
                 when {
                     glass != null && frosted && haze != null -> Modifier
-                        .flixFrosted(haze, pill, blurRadius = 26.dp, tintAlpha = 0.42f)
+                        .flixFrosted(haze, pill, blurRadius = 14.dp, tintAlpha = 0.15f)
                         .liquidGlass(glass, pill, FlixDimen.pill, drawBackdrop = false)
                     glass != null -> Modifier.liquidGlass(glass, pill, FlixDimen.pill)
                     frosted && haze != null -> Modifier.flixFrosted(haze, pill)
@@ -947,7 +947,7 @@ fun ShufflerNavBar(
                 when {
                     glass != null && haze != null -> Modifier
                         .shadow(12.dp, pill, clip = false)
-                        .flixFrosted(haze, pill, blurRadius = 26.dp, tintAlpha = 0.42f)
+                        .flixFrosted(haze, pill, blurRadius = 14.dp, tintAlpha = 0.15f)
                         .liquidGlass(glass, pill, FlixDimen.pill, drawBackdrop = false)
                     glass != null -> Modifier
                         .shadow(12.dp, pill, clip = false)
