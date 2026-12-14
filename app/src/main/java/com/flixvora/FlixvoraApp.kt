@@ -196,45 +196,49 @@ fun FlixvoraApp(
                 }
             },
             bottomBar = {
-                if (uiState.selectedDetail == null && uiState.activePlayerSession == null) {
-                    Column(
-                        Modifier.onSizeChanged { bottomBarSpace = (it.height / density).dp }
-                    ) {
-                        uiState.miniPlayerSession?.let { mini ->
-                            PersistentMiniPlayerBar(
-                                session = mini,
-                                isPlaying = uiState.miniPlayerPlaying,
-                                onTogglePlay = { viewModel.toggleMiniPlayerPlay() },
-                                onExpand = { viewModel.expandMiniPlayer() },
-                                onClose = { viewModel.closeMiniPlayer() }
+                CompositionLocalProvider(
+                    LocalFlixHaze provides if (barsFloat) haze else null,
+                ) {
+                    if (uiState.selectedDetail == null && uiState.activePlayerSession == null) {
+                        Column(
+                            Modifier.onSizeChanged { bottomBarSpace = (it.height / density).dp }
+                        ) {
+                            uiState.miniPlayerSession?.let { mini ->
+                                PersistentMiniPlayerBar(
+                                    session = mini,
+                                    isPlaying = uiState.miniPlayerPlaying,
+                                    onTogglePlay = { viewModel.toggleMiniPlayerPlay() },
+                                    onExpand = { viewModel.expandMiniPlayer() },
+                                    onClose = { viewModel.closeMiniPlayer() }
+                                )
+                            }
+                            ShufflerNavBar(
+                                entries = listOf(
+                                    NavEntry("Movies", Icons.Filled.Movie),
+                                    NavEntry("Downloads", Icons.Filled.Download),
+                                    NavEntry("Me", Icons.Filled.Person)
+                                ),
+                                selected = when (uiState.activeTab) {
+                                    MainNavTab.HOME -> 0
+                                    MainNavTab.DOWNLOADS -> 1
+                                    MainNavTab.ME -> 2
+                                },
+                                onSelect = { index ->
+                                    // selectTab takes the overlay down with it. The bar stays on
+                                    // screen over Settings, so a tap here used to change a tab nobody
+                                    // could see and only show up after backing out of Settings.
+                                    viewModel.selectTab(
+                                        when (index) {
+                                            0 -> MainNavTab.HOME
+                                            1 -> MainNavTab.DOWNLOADS
+                                            else -> MainNavTab.ME
+                                        }
+                                    )
+                                },
+                                glass = navGlass.takeIf { uiState.barGradient },
+                                onCentre = { centreOpen = true }
                             )
                         }
-                        ShufflerNavBar(
-                            entries = listOf(
-                                NavEntry("Movies", Icons.Filled.Movie),
-                                NavEntry("Downloads", Icons.Filled.Download),
-                                NavEntry("Me", Icons.Filled.Person)
-                            ),
-                            selected = when (uiState.activeTab) {
-                                MainNavTab.HOME -> 0
-                                MainNavTab.DOWNLOADS -> 1
-                                MainNavTab.ME -> 2
-                            },
-                            onSelect = { index ->
-                                // selectTab takes the overlay down with it. The bar stays on
-                                // screen over Settings, so a tap here used to change a tab nobody
-                                // could see and only show up after backing out of Settings.
-                                viewModel.selectTab(
-                                    when (index) {
-                                        0 -> MainNavTab.HOME
-                                        1 -> MainNavTab.DOWNLOADS
-                                        else -> MainNavTab.ME
-                                    }
-                                )
-                            },
-                            glass = navGlass.takeIf { uiState.barGradient },
-                            onCentre = { centreOpen = true }
-                        )
                     }
                 }
             }
