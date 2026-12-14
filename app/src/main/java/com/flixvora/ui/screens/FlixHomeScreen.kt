@@ -619,7 +619,9 @@ private fun FlixTopBar(
                 .size(42.dp)
                 .then(
                     when {
-                        profileGlass != null -> Modifier.liquidGlass(profileGlass, CircleShape, 21.dp)
+                        profileGlass != null -> Modifier
+                            .then(if (haze != null) Modifier.flixFrosted(haze, CircleShape) else Modifier)
+                            .liquidGlass(profileGlass, CircleShape, 21.dp)
                         haze != null -> Modifier.flixFrosted(haze, CircleShape)
                         else -> Modifier.glassAccent(accent.primary, shape = CircleShape)
                     }
@@ -644,7 +646,9 @@ private fun FlixTopBar(
                 .size(42.dp)
                 .then(
                     when {
-                        searchGlass != null -> Modifier.liquidGlass(searchGlass, CircleShape, 21.dp)
+                        searchGlass != null -> Modifier
+                            .then(if (haze != null) Modifier.flixFrosted(haze, CircleShape) else Modifier)
+                            .liquidGlass(searchGlass, CircleShape, 21.dp)
                         haze != null -> Modifier.flixFrosted(haze, CircleShape)
                         else -> Modifier.glassControl(shape = CircleShape)
                     }

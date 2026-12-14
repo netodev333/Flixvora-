@@ -933,6 +933,9 @@ fun ShufflerNavBar(
             .then(
                 when {
                     glass != null -> Modifier
+                        // Real backdrop blur first, then the liquid glass sheen/rim/specular on top:
+                        // whatever is behind the bar (feed, posters) is blurred, and the glass reads it.
+                        .then(if (haze != null) Modifier.flixFrosted(haze, pill) else Modifier)
                         .shadow(10.dp, pill, clip = false)
                         .liquidGlass(glass, pill, FlixDimen.pill)
                     haze != null -> Modifier.flixFrosted(haze, pill)
