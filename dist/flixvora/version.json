@@ -1,11 +1,11 @@
 {
-  "versionName": "1.0.30",
-  "versionCode": 149,
-  "sha256": "a9f0800fce005d0fb16067170c4c0c9d35a37673dbe7b6e112abd6e4f34c15a7",
+  "versionName": "1.0.31",
+  "versionCode": 150,
+  "sha256": "db260e858bcf8762602597060442206f558c863fb5e244241152fbe6cc5e57da",
   "sizeBytes": 7781854,
   "size": 7781854,
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v1.0.30/Flixvora.apk",
-  "url": "https://github.com/netodev333/Flixvora-/releases/download/v1.0.30/Flixvora.apk",
-  "changelog": "Flixvora v1.0.30 - built from 17e25aaad842889a2581d27d936c04824095c814",
-  "releaseNotes": "Flixvora v1.0.30 - built from 17e25aaad842889a2581d27d936c04824095c814"
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v1.0.31/Flixvora.apk",
+  "url": "https://github.com/netodev333/Flixvora-/releases/download/v1.0.31/Flixvora.apk",
+  "changelog": "Flixvora v1.0.31 - built from 10167a8e4ad827d3672902e2121634e9e1a2a76f",
+  "releaseNotes": "Flixvora v1.0.31 - built from 10167a8e4ad827d3672902e2121634e9e1a2a76f"
 }
