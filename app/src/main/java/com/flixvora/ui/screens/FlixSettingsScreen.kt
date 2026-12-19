@@ -114,7 +114,6 @@ import com.flixvora.core.sfx.HapticStrength
 import com.flixvora.core.sfx.Sfx
 import com.flixvora.core.sfx.toggle
 import com.flixvora.core.sfx.SfxGroup
-import com.flixvora.core.TextPlural
 
 private val QUALITY_OPTIONS = listOf("Auto", "480p", "720p", "1080p")
 private val DOWNLOAD_QUALITY_OPTIONS = listOf("Low", "Medium", "Highest")

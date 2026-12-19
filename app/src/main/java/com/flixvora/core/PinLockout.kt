@@ -10,5 +10,5 @@ object PinLockout {
 
     /** Whole seconds a user should be told to wait; null when nothing is locked. */
     fun secondsLeft(lockedForMs: Long): Int? =
-        if (lockedForMs <= 0L) null else ((\$lockedForMs / 1000L) + 1L).toInt()
+        if (lockedForMs <= 0L) null else ((lockedForMs / 1000L) + 1L).toInt()
 }
