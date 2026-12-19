@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.flixvora.ui.design.LocalBottomBarSpace
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
@@ -1040,6 +1041,7 @@ fun CentreSheet(
             enter = slideInVertically(animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f)) { it } + fadeIn(),
             exit = slideOutVertically(animationSpec = tween(FlixMotion.fast)) { it } + fadeOut(),
         ) {
+            val bottomSpace = LocalBottomBarSpace.current
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1048,7 +1050,8 @@ fun CentreSheet(
                         elevation = 18,
                     )
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                    .padding(horizontal = 16.dp, vertical = 18.dp)
+                    .padding(bottom = bottomSpace),
             ) {
                 Box(
                     modifier = Modifier

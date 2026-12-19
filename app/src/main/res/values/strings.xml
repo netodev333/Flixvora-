@@ -55,6 +55,7 @@
     <string name="from_the_match_feed">From the match feed</string>
     <string name="genre">Genre</string>
     <string name="incorrect_pin">Incorrect PIN. Try again.</string>
+    <string name="pin_locked_retry">Too many attempts. Try again in %1$d s.</string>
     <string name="lbl_10">-10</string>
     <string name="lbl_10_2">+10</string>
     <string name="lbl_15s">-15s</string>

@@ -1,5 +1,6 @@
 package com.flixvora.data
 
+import com.flixvora.core.AudioLanguageLabel
 import com.flixvora.data.model.MovieSubject
 import com.flixvora.data.model.TvChannel
 
@@ -43,6 +44,11 @@ object DataBridge {
      * and the language name, which is what play-info needs to hand back that language's stream.
      * Reading only `movie.dubs` (names, no ids) is why the download sheet could offer nothing but
      * "Original" and downloaded the original audio whatever the user picked.
+     *
+     * Labels are normalized through AudioLanguageLabel so "dub-1" becomes "Dub 1",
+     * "hindi" becomes "Hindi", etc. Codecs/channels/bitrate are only shown when the
+     * catalogue actually provides them; unknown fields stay blank instead of being
+     * invented as fake "AAC / 2.0 Stereo / -".
      */
     private fun audioTracksOf(movie: MovieSubject, category: MediaCategory): List<AudioTrackMetadata> {
         val dubDetectors = movie.resourceDetectors.filter { it.resourceId.startsWith("dub_") }
@@ -55,22 +61,22 @@ object DataBridge {
             id = "${movie.id}_audio_original",
             language = if (category == MediaCategory.ANIME) "Japanese (Original)" else "Original",
             code = if (category == MediaCategory.ANIME) "JA" else "EN",
-            codec = "AAC",
-            channels = "2.0 Stereo",
-            bitrate = "-",
+            codec = "",
+            channels = "",
+            bitrate = "",
             isDefault = true
         )
         val dubs = dubLanguages
             .filter { (language, _) -> language.isNotBlank() }
-            .distinctBy { (language, _) -> language.lowercase() }
+            .distinctBy { (language, _) -> AudioLanguageLabel.label(language).lowercase() }
             .mapIndexed { index, (language, resourceId) ->
                 AudioTrackMetadata(
                     id = "${movie.id}_audio_dub_$index",
-                    language = language,
-                    code = language.take(2).uppercase(),
-                    codec = "AAC",
-                    channels = "2.0 Stereo",
-                    bitrate = "-",
+                    language = AudioLanguageLabel.label(language),
+                    code = AudioLanguageLabel.code(AudioLanguageLabel.label(language)),
+                    codec = "",
+                    channels = "",
+                    bitrate = "",
                     isDefault = false,
                     dubResourceId = resourceId
                 )

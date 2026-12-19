@@ -10,6 +10,8 @@ package com.flixvora.core
  */
 object LanguageCodes {
 
+    private val DUB_INDEX = Regex("(?i)^dub[\\s_-]*0*(\\d+)$")
+
     private val BY_LABEL = mapOf(
         "english" to "en", "en" to "en", "eng" to "en",
         "hindi" to "hi", "hi" to "hi", "hin" to "hi",
@@ -37,17 +39,25 @@ object LanguageCodes {
      * Code for a display label. Parenthesised qualifiers are ignored, so "Hindi (Dub)" is "hi".
      * Unknown labels fall back to their first two letters, which matches how most catalogues
      * already ship the code.
+     *
+     * A bare dub index ("Dub 1", "dub-2") carries no language, so it has no code: the first-two-
+     * letters fallback would make every numbered dub the same language ("du") and a pick of
+     * "Dub 2" would match the "Dub 1" track.
      */
     fun codeOf(language: String): String? {
         val key = language.trim().lowercase().substringBefore('(').trim()
         if (key.isEmpty()) return null
+        if (DUB_INDEX.matches(key)) return null
         BY_LABEL[key]?.let { return it }
+        BY_LABEL[key.removeSuffix(" dub").trim()]?.let { return it }
         return key.take(2).ifBlank { null }
     }
 
     /** True when two labels name the same language, whether written as name or code. */
     fun same(a: String, b: String): Boolean {
         if (a.trim().equals(b.trim(), ignoreCase = true)) return true
+        // "Dub 1" and "dub-1" are the same track written two ways.
+        if (AudioLanguageLabel.label(a).equals(AudioLanguageLabel.label(b), ignoreCase = true)) return true
         val left = codeOf(a) ?: return false
         val right = codeOf(b) ?: return false
         return left == right

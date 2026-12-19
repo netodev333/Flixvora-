@@ -89,6 +89,7 @@ import com.flixvora.R
 import com.flixvora.data.ProfileType
 import com.flixvora.ui.design.AccentPill
 import com.flixvora.ui.components.FlixUpdateCard
+import com.flixvora.core.TextPlural
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.GhostPill
 import com.flixvora.ui.design.glassAccent
@@ -97,6 +98,7 @@ import com.flixvora.ui.design.FlixDimen
 import com.flixvora.ui.design.FlixScreenBar
 import com.flixvora.ui.design.FlixType
 import com.flixvora.ui.design.InfoChip
+import com.flixvora.ui.design.LocalBottomBarSpace
 import com.flixvora.ui.design.SectionHeader
 import com.flixvora.ui.design.TileCard
 import com.flixvora.ui.state.FlixvoraUiState
@@ -211,10 +213,11 @@ fun FlixSettingsScreen(
                     )
             )
         }
+        val bottomSpace = LocalBottomBarSpace.current
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 96.dp),
+            contentPadding = PaddingValues(bottom = bottomSpace + 96.dp),
         ) {
             item("bar") {
                 val section = openSection
@@ -639,7 +642,7 @@ fun FlixSettingsScreen(
                             SettingsActionRow(
                                 title = "Watch history",
                                 subtitle = "Stored in this device's Room database",
-                                value = "${uiState.historyRows.size} entries",
+                                value = TextPlural.count(uiState.historyRows.size, "entry"),
                                 actionLabel = "Clear",
                                 onAction = onClearHistory,
                             )
@@ -718,8 +721,11 @@ fun FlixSettingsScreen(
                 onDismiss = { pinDialog = PinDialogMode.HIDDEN },
                 onConfirm = { current, next ->
                     onSetPin(current, next)
-                    pinDialog = PinDialogMode.HIDDEN
+                    // Don't dismiss on error; ViewModel will set pinBusy=false and pinError=true
+                    // The dialog stays open until success or user dismisses
                 },
+                error = uiState.pinError && !uiState.pinSetupRequired,
+                busy = uiState.pinBusy && uiState.pinSetupRequired,
             )
             PinDialogMode.REMOVE -> PinEntryDialog(
                 title = "Remove parental PIN",
@@ -728,8 +734,9 @@ fun FlixSettingsScreen(
                 onDismiss = { pinDialog = PinDialogMode.HIDDEN },
                 onConfirm = { current, _ ->
                     onRemovePin(current ?: "")
-                    pinDialog = PinDialogMode.HIDDEN
                 },
+                error = uiState.pinError && !uiState.pinSetupRequired,
+                busy = uiState.pinBusy && !uiState.pinSetupRequired,
             )
         }
 
@@ -980,6 +987,8 @@ fun FlixSettingsScreen(
         confirmLabel: String,
         onDismiss: () -> Unit,
         onConfirm: (String?, String) -> Unit,
+        error: Boolean = false,
+        busy: Boolean = false,
     ) {
         val accent = LocalAccentTheme.current
         var current by remember { mutableStateOf("") }
@@ -988,7 +997,8 @@ fun FlixSettingsScreen(
         val mismatch = next.isNotEmpty() && confirm.isNotEmpty() && next != confirm
         val canConfirm = (!requiresCurrent || current.length >= 4) &&
             next.length in 4..6 &&
-            next == confirm
+            next == confirm &&
+            !busy
 
         AlertDialog(
             onDismissRequest = onDismiss,
@@ -997,150 +1007,20 @@ fun FlixSettingsScreen(
             text = {
                 Column {
                     if (requiresCurrent) {
-                        PinField("Current PIN", current) { current = it }
+                        PinField("Current PIN", current, error = error) { current = it }
                         Spacer(Modifier.height(FlixDimen.s2))
                     }
-                    PinField("New PIN (4-6 digits)", next) { next = it }
+                    PinField("New PIN (4-6 digits)", next, error = error) { next = it }
                     Spacer(Modifier.height(FlixDimen.s2))
-                    PinField("Confirm new PIN", confirm) { confirm = it }
+                    PinField("Confirm new PIN", confirm, error = mismatch) { confirm = it }
                     if (mismatch) {
                         Spacer(Modifier.height(FlixDimen.s1))
                         Text(stringResource(R.string.pins_do_not_match), color = FlixColor.error, fontSize = FlixType.caption)
+                    } else if (error && requiresCurrent && current.isNotEmpty()) {
+                        Spacer(Modifier.height(FlixDimen.s1))
+                        Text(stringResource(R.string.incorrect_pin), color = FlixColor.error, fontSize = FlixType.caption)
                     }
                 }
             },
             confirmButton = {
                 TextButton(
-                    onClick = { onConfirm(current.takeIf { it.isNotEmpty() }, next) },
-                    enabled = canConfirm,
-                ) {
-                    Text(confirmLabel, color = if (canConfirm) accent.primary else FlixColor.textTertiary, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = FlixColor.textSecondary) }
-            },
-        )
-    }
-
-    @Composable
-    private fun PinField(label: String, value: String, onValueChange: (String) -> Unit) {
-        val accent = LocalAccentTheme.current
-        OutlinedTextField(
-            value = value,
-            onValueChange = { input -> if (input.length <= 6 && input.all { it.isDigit() }) onValueChange(input) },
-            label = { Text(label, color = FlixColor.textTertiary, fontSize = FlixType.caption) },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-            textStyle = TextStyle(color = FlixColor.textPrimary, fontSize = FlixType.bodyMd),
-            shape = RoundedCornerShape(FlixDimen.radiusSm),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = accent.primary,
-                unfocusedBorderColor = FlixColor.border,
-                cursorColor = accent.primary,
-            ),
-        )
-    }
-
-/**
- * The theme gallery. Each card previews the theme's own canvas, the inverted selection pill and the
- * accent, so the choice is made by looking rather than by reading a name.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ThemePicker(
-    selectedTheme: FlixvoraAccentTheme,
-    oled: Boolean,
-    onSelect: (FlixvoraAccentTheme) -> Unit,
-) {
-    val groups = listOf(
-        "Monochrome" to FlixvoraAccentTheme.entries.filter { it.mono },
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
-        groups.forEach { (title, themes) ->
-            if (themes.isEmpty()) return@forEach
-            Text(
-                title.uppercase(),
-                color = FlixColor.textTertiary,
-                fontSize = FlixType.micro,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-                verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
-            ) {
-                themes.forEach { theme ->
-                    ThemeCard(
-                        theme = theme,
-                        selected = theme == selectedTheme,
-                        oled = oled,
-                        onClick = { onSelect(theme) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThemeCard(
-    theme: FlixvoraAccentTheme,
-    selected: Boolean,
-    oled: Boolean,
-    onClick: () -> Unit,
-) {
-    val palette = theme.palette(oled)
-    val previewShape = RoundedCornerShape(FlixDimen.radiusSm)
-    Column(
-        modifier = Modifier
-            .width(84.dp)
-            .clip(RoundedCornerShape(FlixDimen.radiusMd))
-            .clickable(onClick = onClick)
-            .padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .clip(previewShape)
-                .background(palette.bg)
-                .border(
-                    width = if (selected) 2.dp else 1.dp,
-                    color = if (selected) FlixColor.textPrimary else palette.border,
-                    shape = previewShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .width(30.dp)
-                        .height(14.dp)
-                        .clip(RoundedCornerShape(FlixDimen.pill))
-                        .background(palette.selectedFill),
-                )
-                Box(
-                    Modifier
-                        .size(12.dp)
-                        .clip(CircleShape)
-                        .background(theme.primary),
-                )
-            }
-        }
-        Spacer(Modifier.height(5.dp))
-        Text(
-            theme.label,
-            color = if (selected) FlixColor.textPrimary else FlixColor.textTertiary,
-            fontSize = FlixType.micro,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
