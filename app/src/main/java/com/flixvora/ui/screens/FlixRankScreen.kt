@@ -49,6 +49,7 @@ import com.flixvora.ui.design.FlixType
 import com.flixvora.R
 import com.flixvora.ui.design.InfoChip
 import com.flixvora.ui.theme.LocalAccentTheme
+import com.flixvora.ui.design.LocalBottomBarSpace
 
 @Composable
 fun FlixRankScreen(
@@ -63,6 +64,7 @@ fun FlixRankScreen(
     onOpenTitle: (MediaTitle) -> Unit,
 ) {
     val accent = LocalAccentTheme.current
+    val bottomSpace = LocalBottomBarSpace.current
 
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
         FlixScreenBar(
@@ -97,11 +99,17 @@ fun FlixRankScreen(
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator(color = accent.primary) }
 
-            items.isEmpty() -> FlixStateMessage(
-                title = "Nothing ranked yet",
-                message = error ?: "This chart is empty right now.",
+            error != null -> FlixStateMessage(
+                title = "Could not load rankings",
+                message = error,
                 actionLabel = "Retry",
                 onAction = onRetry,
+                modifier = Modifier.padding(top = FlixDimen.s12),
+            )
+
+            items.isEmpty() -> FlixStateMessage(
+                title = "Nothing ranked yet",
+                message = "This chart is empty right now.",
                 modifier = Modifier.padding(top = FlixDimen.s12),
             )
 
@@ -110,7 +118,7 @@ fun FlixRankScreen(
                     start = FlixDimen.screenPadding,
                     end = FlixDimen.screenPadding,
                     top = FlixDimen.s4,
-                    bottom = FlixDimen.s12,
+                    bottom = bottomSpace + FlixDimen.s12,
                 ),
                 verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
             ) {

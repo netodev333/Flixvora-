@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
+import com.flixvora.core.BrowseTabs
 import com.flixvora.data.MediaTitle
 import com.flixvora.ui.design.FlixColor
 import com.flixvora.ui.design.FlixDimen
@@ -316,7 +317,11 @@ fun FlixHomeScreen(
 
                     if (uiState.searchQuery.isBlank()) {
                         item("for_you") {
-                            ForYouMosaic(items = forYou, onItem = onOpenDetail)
+                            ForYouMosaic(
+                                items = forYou,
+                                onItem = onOpenDetail,
+                                onSeeAll = { onOpenBrowse(BrowseTabs.tabIdFor(uiState.selectedCategory), "For you") }
+                            )
                         }
                     }
 
@@ -673,6 +678,7 @@ private fun FlixTopBar(
 private fun ForYouMosaic(
     items: List<MediaTitle>,
     onItem: (MediaTitle) -> Unit,
+    onSeeAll: () -> Unit = {},
 ) {
     if (items.size < 5) return
     BoxWithConstraints(
@@ -686,7 +692,7 @@ private fun ForYouMosaic(
                 title = "For you",
                 icon = Icons.Filled.AutoAwesome,
                 actionLabel = "See all",
-                onAction = { onItem(items.first()) },
+                onAction = onSeeAll,
                 modifier = Modifier.padding(horizontal = FlixDimen.screenPadding),
             )
             Spacer(Modifier.height(FlixDimen.s3))

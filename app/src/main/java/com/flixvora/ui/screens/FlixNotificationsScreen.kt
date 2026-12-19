@@ -38,6 +38,7 @@ import com.flixvora.ui.design.FlixStateMessage
 import com.flixvora.ui.design.FlixType
 import com.flixvora.R
 import com.flixvora.ui.theme.LocalAccentTheme
+import com.flixvora.ui.design.LocalBottomBarSpace
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -50,6 +51,7 @@ fun FlixNotificationsScreen(
     onOpen: (AppNotification) -> Unit,
 ) {
     val accent = LocalAccentTheme.current
+    val bottomSpace = LocalBottomBarSpace.current
     var detail by remember { mutableStateOf<AppNotification?>(null) }
 
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
@@ -83,11 +85,17 @@ fun FlixNotificationsScreen(
                 CircularProgressIndicator(color = accent.primary)
             }
 
+            error != null -> FlixStateMessage(
+                title = "Could not load notifications",
+                message = error,
+                actionLabel = "Retry",
+                onAction = onRetry,
+                modifier = Modifier.padding(top = FlixDimen.s12),
+            )
+
             items.isEmpty() -> FlixStateMessage(
                 title = "Nothing new",
-                message = error ?: "Messages from MovieBox will appear here.",
-                actionLabel = "Refresh",
-                onAction = onRetry,
+                message = "Messages from MovieBox will appear here.",
                 modifier = Modifier.padding(top = FlixDimen.s12),
             )
 
@@ -96,7 +104,7 @@ fun FlixNotificationsScreen(
                     start = FlixDimen.screenPadding,
                     end = FlixDimen.screenPadding,
                     top = FlixDimen.s2,
-                    bottom = FlixDimen.s12,
+                    bottom = bottomSpace + FlixDimen.s12,
                 ),
                 verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
             ) {
