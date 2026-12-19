@@ -21,20 +21,19 @@ import com.flixvora.core.AutoDeletePolicy
 import com.flixvora.core.AppOverlay
 import com.flixvora.core.BackLayer
 import com.flixvora.core.BackStack
+import com.flixvora.core.BrowseTabs
+import com.flixvora.core.CategoryErrorCopy
 import com.flixvora.core.CategoryFallback
 import com.flixvora.core.CategoryFilter
 import com.flixvora.core.DownloadMath
 import com.flixvora.core.DownloadQualityPolicy
 import com.flixvora.core.GenreMatcher
+import com.flixvora.core.HistoryGate
 import com.flixvora.core.LiveMirrorOrder
 import com.flixvora.core.MetaLine
 import com.flixvora.core.PinAttemptLimiter
-import com.flixvora.core.PinPolicy
-import com.flixvora.core.BrowseTabs
-import com.flixvora.core.CategoryErrorCopy
-import com.flixvora.core.HistoryGate
 import com.flixvora.core.PinLockout
-import com.flixvora.core.AudioLanguageLabel
+import com.flixvora.core.PinPolicy
 import com.flixvora.core.sfx.DownloadFeedback
 import com.flixvora.core.sfx.FlixFeedback
 import com.flixvora.core.sfx.HapticStrength
@@ -340,6 +339,8 @@ data class FlixvoraUiState(
         get() = liveComingSoon
 }
 
+private const val MAX_TRACKED_PROGRESS = 64
+
 class FlixvoraViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefs = PreferencesManager(application)
@@ -363,7 +364,15 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
 
     private var searchJob: Job? = null
     private var updateJob: Job? = null
-    private val lastSavedProgress = mutableMapOf<String, Long>()
+    /**
+     * Last written position per title, used to skip writes under 10 s of movement. Bounded
+     * because a long session touches every title it previews; an evicted title only costs one
+     * extra write if it is played again.
+     */
+    private val lastSavedProgress = object : LinkedHashMap<String, Long>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?): Boolean =
+            size > MAX_TRACKED_PROGRESS
+    }
     private val categoryCache = mutableMapOf<String, List<MediaTitle>>()
 
     /** Sources ExoPlayer already rejected in the current session. */
@@ -1032,16 +1041,17 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             }
             return
         }
-        val tabId = BrowseTabs.tabIdFor(category)
+        val tabId = categoryTabId(category)
         _uiState.update { it.copy(categoryItems = emptyList(), categoryLoading = true) }
         viewModelScope.launch(Dispatchers.IO) {
-            var subjects = runCatching { repository.getCategoryList(tabId, 1, CATEGORY_PAGE_SIZE) }
-                .getOrDefault(emptyList())
+            // The first failure is what the empty grid has to explain: an empty response and a
+            // dead connection are different problems for the user.
             var failure: Throwable? = null
+            var subjects = runCatching { repository.getCategoryList(tabId, 1, CATEGORY_PAGE_SIZE) }
+                .onFailure { failure = it }
+                .getOrDefault(emptyList())
             if (subjects.isEmpty()) {
-                subjects = runCatching { repository.getTabOperatingSubjects(tabId, 1) }
-                    .onFailure { failure = it }
-                    .getOrDefault(emptyList())
+                subjects = runCatching { repository.getTabOperatingSubjects(tabId, 1) }.getOrDefault(emptyList())
             }
             if (subjects.isEmpty() && category == "Anime") {
                 subjects = runCatching { repository.getAnimeRails().flatMap { rail -> rail.items } }
@@ -1070,12 +1080,3 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 CategoryFallback.pick(_uiState.value.liveCatalog, category)
             }
             withContext(Dispatchers.Main) {
-                _uiState.update {
-                    if (it.selectedCategory != category) it
-                    else it.copy(
-                        categoryItems = visibleForProfile(resolved),
-                        categoryLoading = false,
-                        categoryPage = 1,
-                        // The local fallback is a slice of what is already in memory, so there is
-                        // no next page to ask the catalogue for.
-                        categoryHasMore = titles.isNotEmpty(),
