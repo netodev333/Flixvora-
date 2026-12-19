@@ -123,6 +123,8 @@
     <string name="subtitles">Subtitles</string>
     <string name="subtitles_playback_timestamps_sync_automatically">Subtitles &amp; playback timestamps sync automatically across participants.</string>
     <string name="switch_profile">Switch profile</string>
+    <string name="settings_monochrome">Monochrome</string>
+    <string name="settings_colour">Colour</string>
     <string name="tap_run_to_probe_the_proxy_catalogue_category_ta">Tap Run to probe the proxy, catalogue, category tabs, search and live TV routes.</string>
     <string name="the_provider_publishes_only_now_next_for_this_ch">The provider publishes only now/next for this channel; tap Refresh to ask again for a full schedule.</string>
     <string name="this_channel_has_no_published_schedule_right_now">This channel has no published schedule right now. The stream plays without a guide.</string>
