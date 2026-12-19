@@ -980,46 +980,45 @@ fun FlixSettingsScreen(
     }
 
     @Composable
-    private fun PinEntryDialog(
-        title: String,
-        requiresCurrent: Boolean,
-        confirmLabel: String,
-        onDismiss: () -> Unit,
-        onConfirm: (String?, String) -> Unit,
-        error: Boolean = false,
-        busy: Boolean = false,
-    ) {
+    private fun PinField(label: String, value: String, error: Boolean = false, onValueChange: (String) -> Unit) {
         val accent = LocalAccentTheme.current
-        var current by remember { mutableStateOf("") }
-        var next by remember { mutableStateOf("") }
-        var confirm by remember { mutableStateOf("") }
-        val mismatch = next.isNotEmpty() && confirm.isNotEmpty() && next != confirm
-        val canConfirm = (!requiresCurrent || current.length >= 4) &&
-            next.length in 4..6 &&
-            next == confirm &&
-            !busy
+        OutlinedTextField(
+            value = value,
+            onValueChange = { input -> if (input.length <= 6 && input.all { it.isDigit() }) onValueChange(input) },
+            label = { Text(label, color = FlixColor.textTertiary, fontSize = FlixType.caption) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+            isError = error,
+            textStyle = TextStyle(color = FlixColor.textPrimary, fontSize = FlixType.bodyMd),
+            shape = RoundedCornerShape(FlixDimen.radiusSm),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = accent.primary,
+                unfocusedBorderColor = FlixColor.border,
+                cursorColor = accent.primary,
+            ),
+        )
+    }
 
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            containerColor = FlixColor.card,
-            title = { Text(title, color = FlixColor.textPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    if (requiresCurrent) {
-                        PinField("Current PIN", current, error = error) { current = it }
-                        Spacer(Modifier.height(FlixDimen.s2))
-                    }
-                    PinField("New PIN (4-6 digits)", next, error = error) { next = it }
-                    Spacer(Modifier.height(FlixDimen.s2))
-                    PinField("Confirm new PIN", confirm, error = mismatch) { confirm = it }
-                    if (mismatch) {
-                        Spacer(Modifier.height(FlixDimen.s1))
-                        Text(stringResource(R.string.pins_do_not_match), color = FlixColor.error, fontSize = FlixType.caption)
-                    } else if (error && requiresCurrent && current.isNotEmpty()) {
-                        Spacer(Modifier.height(FlixDimen.s1))
-                        Text(stringResource(R.string.incorrect_pin), color = FlixColor.error, fontSize = FlixType.caption)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
+    /**
+     * The theme gallery. Each card previews the theme's own canvas, the inverted selection pill and the
+     * accent, so the choice is made by looking rather than by reading a name.
+     */
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun ThemePicker(
+        selectedTheme: FlixvoraAccentTheme,
+        oled: Boolean,
+        onSelect: (FlixvoraAccentTheme) -> Unit,
+    ) {
+        val groups = listOf(
+            stringResource(R.string.settings_monochrome) to FlixvoraAccentTheme.entries.filter { it.mono },
+            stringResource(R.string.settings_colour) to FlixvoraAccentTheme.entries.filterNot { it.mono },
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+            groups.forEach { (title, themes) ->
+                if (themes.isEmpty()) return@forEach
+                Text(
+                    title.uppercase(),
+                    color = FlixColor.textTertiary,
+                    fontSize = FlixType.micro,
