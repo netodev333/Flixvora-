@@ -3,6 +3,7 @@ package com.flixvora.data
 import com.flixvora.data.model.EpisodeInfo
 import com.flixvora.data.model.MovieSubject
 import com.flixvora.data.model.ResourceDetector
+import com.flixvora.data.model.ResourceResolution
 import com.flixvora.data.model.SeasonInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -85,6 +86,36 @@ class DataBridgeTest {
 
         assertEquals(MediaCategory.ANIME, title.category)
         assertEquals("AniFam", title.ottProvider)
+    }
+
+    @Test
+    fun `detail resource urls become fallback streams`() {
+        val movie = MovieSubject(
+            id = "1654274595068805784",
+            name = "Avatar [Hindi]",
+            poster = "",
+            resourceDetectors = listOf(
+                ResourceDetector(
+                    resourceId = "2261855097166742456",
+                    name = "Server 1",
+                    downloadUrl = "https://macdn.hakunaymatata.com/resource/h265/real.mp4?Expires=1",
+                    resolutionList = listOf(
+                        ResourceResolution(
+                            resolution = 1080,
+                            resourceLink = "https://macdn.hakunaymatata.com/tran-audio/real-1080.mp4?Expires=1",
+                            se = 0,
+                            ep = 0,
+                        )
+                    )
+                )
+            )
+        )
+
+        val title = DataBridge.movieSubjectToMediaTitle(movie)
+
+        assertEquals(listOf("2261855097166742456"), title.streamResourceIds)
+        assertTrue(title.fallbackStreams.any { it.quality == "1080p" })
+        assertTrue(title.fallbackStreams.all { it.url.startsWith("https://macdn.hakunaymatata.com/") })
     }
 
     @Test

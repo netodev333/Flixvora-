@@ -162,6 +162,18 @@ class ApiParsingTest {
     }
 
     @Test
+    fun `detail payload keeps signed fallback media urls`() {
+        val res = moshi.adapter(SubjectDetailResponse::class.java)
+            .fromJson(fixture("subject_detail.json"))
+        val title = com.flixvora.data.DataBridge.movieSubjectToMediaTitle(res!!.data!!)
+        assertTrue(
+            "detail must expose at least one signed media url",
+            title.fallbackStreams.any { it.url.contains("macdn.hakunaymatata.com") }
+        )
+        assertTrue(title.streamResourceIds.isNotEmpty())
+    }
+
+    @Test
     fun `search parses results`() {
         val res = moshi.adapter(SearchResponse::class.java).fromJson(fixture("search_avatar.json"))
         assertNotNull(res)

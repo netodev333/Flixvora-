@@ -99,9 +99,54 @@ class StreamUrlPolicyTest {
     }
 
     @Test
-    fun `policy without a wildcard is rejected`() {
+    fun `policy with a direct manifest is accepted`() {
         val cookie = policyCookie("https://sbcdn5.hakunaymatata.com/dash/${subject}_1_1_abc/index_web.mpd")
-        assertNull(StreamUrlPolicy.authorizedManifestUrl(cookie, subject, 1, 1))
+        assertEquals(
+            "https://sbcdn5.hakunaymatata.com/dash/${subject}_1_1_abc/index_web.mpd",
+            StreamUrlPolicy.authorizedManifestUrl(cookie, subject, 1, 1)
+        )
+    }
+
+    @Test
+    fun `url-encoded policy is accepted`() {
+        val cookie = policyCookie("https://sbcdn5.hakunaymatata.com/dash/${subject}_1_1_abc/*")
+        val policy = cookie.substringAfter("CloudFront-Policy=").substringBefore(";")
+        val encoded = "CloudFront-Policy=${java.net.URLEncoder.encode(policy, "UTF-8")}"
+        assertEquals(
+            "https://sbcdn5.hakunaymatata.com/dash/${subject}_1_1_abc/index_web.mpd",
+            StreamUrlPolicy.authorizedManifestUrl(encoded, subject, 1, 1)
+        )
+    }
+
+    @Test
+    fun `plain Policy key is accepted`() {
+        val cookie = policyCookie("https://sbcdn5.hakunaymatata.com/dash/${subject}_1_1_abc/*")
+            .replace("CloudFront-Policy=", "Policy=")
+        assertEquals(
+            "https://sbcdn5.hakunaymatata.com/dash/${subject}_1_1_abc/index_web.mpd",
+            StreamUrlPolicy.authorizedManifestUrl(cookie, subject, 1, 1)
+        )
+    }
+
+    @Test
+    fun `urlprefix builds the dash manifest`() {
+        val prefix = java.util.Base64.getEncoder()
+            .encodeToString("https://sbcdn5.hakunaymatata.com/dash/${subject}_1_1_abc/".toByteArray())
+        assertEquals(
+            "https://sbcdn5.hakunaymatata.com/dash/${subject}_1_1_abc/index_web.mpd",
+            StreamUrlPolicy.manifestFromUrlPrefix("urlprefix=$prefix;CloudFront-Signature=abc")
+        )
+    }
+
+    @Test
+    fun `youtube is never a playable stream`() {
+        assertTrue(StreamUrlPolicy.isYouTubeUrl("https://www.youtube.com/watch?v=abc"))
+        assertTrue(StreamUrlPolicy.isYouTubeUrl("https://youtu.be/abc"))
+        assertTrue(StreamUrlPolicy.isYouTubeUrl("https://rr1---sn.googlevideo.com/videoplayback"))
+        assertFalse(StreamUrlPolicy.isYouTubeUrl("https://cdn.example.com/movie/index.m3u8"))
+        assertFalse(StreamUrlPolicy.isPlayableUrl("https://www.youtube.com/watch?v=abc"))
+        assertFalse(StreamUrlPolicy.isPlayableUrl("https://macdn.aoneroom.com/x.mp4"))
+        assertTrue(StreamUrlPolicy.isPlayableUrl("https://cdn.example.com/movie/index.m3u8"))
     }
 
     @Test

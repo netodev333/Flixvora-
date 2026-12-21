@@ -86,6 +86,17 @@ class ContentPolicyTest {
     }
 
     @Test
+    fun youtubeLinksAndTitlesAreOutOfScope() {
+        assertTrue(ContentPolicy.isBlockedLink("https://www.youtube.com/watch?v=abc"))
+        assertTrue(ContentPolicy.isBlockedLink("https://youtu.be/abc"))
+        assertTrue(ContentPolicy.isYouTubeText("YouTube Music"))
+        assertTrue(ContentPolicy.isOutOfScope("YouTube highlights"))
+        assertTrue(ContentPolicy.isBlockedRowTitle("YouTube clips"))
+        assertFalse(ContentPolicy.isBlockedLink("oneroom://com.community.oneroom?type=/movie/detail&id=123"))
+        assertFalse(ContentPolicy.isOutOfScope("Interstellar", listOf("Sci-Fi")))
+    }
+
+    @Test
     fun portraitOnlyRecordsArePeople() {
         // What a staff item looks like after parsing: name + portrait, no metadata at all.
         assertTrue(ContentPolicy.isPersonLike("Shah Rukh Khan", emptyList(), null, null, ""))
