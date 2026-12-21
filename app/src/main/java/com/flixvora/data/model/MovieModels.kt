@@ -108,9 +108,26 @@ data class Episode(
 )
 
 @JsonClass(generateAdapter = true)
+data class ResourceResolution(
+    val resolution: Int = 0,
+    val resourceLink: String = "",
+    val downloadUrl: String = "",
+    val se: Int = 0,
+    val ep: Int = 0,
+    val size: String = "",
+    val codecName: String = "",
+    val resourceId: String = "",
+    val title: String = ""
+)
+
+@JsonClass(generateAdapter = true)
 data class ResourceDetector(
     val resourceId: String,
-    val name: String
+    val name: String,
+    /** Direct signed media URL when the detail payload already carries one. */
+    val downloadUrl: String = "",
+    val resourceLink: String = "",
+    val resolutionList: List<ResourceResolution> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)
@@ -472,7 +489,38 @@ class MovieSubjectAdapter {
                     val resourceId = (det["resourceId"] ?: "").toString()
                     val detName = (det["name"] ?: "").toString()
                     if (resourceId.isNotEmpty()) {
-                        detectorsList.add(ResourceDetector(resourceId, detName))
+                        val resolutions = mutableListOf<ResourceResolution>()
+                        val resolutionRaw = det["resolutionList"] ?: det["resolutions"]
+                        if (resolutionRaw is List<*>) {
+                            for (r in resolutionRaw) {
+                                if (r !is Map<*, *>) continue
+                                resolutions.add(
+                                    ResourceResolution(
+                                        resolution = (r["resolution"] as? Number)?.toInt()
+                                            ?: r["resolution"]?.toString()?.toIntOrNull() ?: 0,
+                                        resourceLink = (r["resourceLink"] ?: r["url"] ?: "").toString(),
+                                        downloadUrl = (r["downloadUrl"] ?: "").toString(),
+                                        se = (r["se"] as? Number)?.toInt()
+                                            ?: r["se"]?.toString()?.toIntOrNull() ?: 0,
+                                        ep = (r["ep"] as? Number)?.toInt()
+                                            ?: r["ep"]?.toString()?.toIntOrNull() ?: 0,
+                                        size = (r["size"] ?: "").toString(),
+                                        codecName = (r["codecName"] ?: "").toString(),
+                                        resourceId = (r["resourceId"] ?: "").toString(),
+                                        title = (r["title"] ?: "").toString()
+                                    )
+                                )
+                            }
+                        }
+                        detectorsList.add(
+                            ResourceDetector(
+                                resourceId = resourceId,
+                                name = detName,
+                                downloadUrl = (det["downloadUrl"] ?: "").toString(),
+                                resourceLink = (det["resourceLink"] ?: "").toString(),
+                                resolutionList = resolutions
+                            )
+                        )
                     }
                 }
             }

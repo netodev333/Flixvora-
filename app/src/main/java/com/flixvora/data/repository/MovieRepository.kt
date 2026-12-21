@@ -917,7 +917,10 @@ class MovieRepository(
             }
         } else {
             try {
-                val primary = api.playInfo(subjectId, season, episode, quality, resourceId)
+                // The detail layer names detectors `res_<id>`; the official endpoint wants
+                // the bare id. The proxy already understands both.
+                val apiResourceId = resourceId?.removePrefix("res_")
+                val primary = api.playInfo(subjectId, season, episode, quality, apiResourceId)
                 if (primary.streamList.isNotEmpty()) return@withContext primary
 
                 // Movies answer at se=0&ep=0 and series at their real
@@ -932,7 +935,7 @@ class MovieRepository(
                 }
                 for ((altSeason, altEpisode) in alternatives) {
                     try {
-                        val alt = api.playInfo(subjectId, altSeason, altEpisode, quality, resourceId)
+                        val alt = api.playInfo(subjectId, altSeason, altEpisode, quality, apiResourceId)
                         if (alt.streamList.isNotEmpty()) return@withContext alt
                     } catch (_: Exception) {
                     }

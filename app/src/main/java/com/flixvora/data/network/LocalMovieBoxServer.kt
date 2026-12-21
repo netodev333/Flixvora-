@@ -1505,7 +1505,15 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
                                 "name" to (d["name"] ?: d["uploadBy"] ?: "Resource"),
 
-                                "totalEpisode" to (d["totalEpisode"] ?: 0)
+                                "totalEpisode" to (d["totalEpisode"] ?: 0),
+
+                                // Keep the signed media URLs: play-info can answer with an
+                                // empty ladder, and the detail payload is then the only source.
+                                "downloadUrl" to (d["downloadUrl"] ?: ""),
+
+                                "resourceLink" to (d["resourceLink"] ?: ""),
+
+                                "resolutionList" to (d["resolutionList"] ?: emptyList<Map<String, Any?>>())
 
                             ))
 
@@ -1789,23 +1797,28 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
                             }
 
+                        } else if (subResourceId.isNotBlank() && subResourceId != subjectId) {
+                            // The detail payload names the encode; play-info can answer with an
+                            // empty ladder when that id is omitted.
+                            finalResourceId = subResourceId
                         }
 
-                        val resSe = if (isMovie) null else season
+                        // Movies answer at se=0&ep=0; omitting the pair is not the same request.
+                        val resSe = if (isMovie) "0" else season
 
-                        val resEp = if (isMovie) null else episode
+                        val resEp = if (isMovie) "0" else episode
 
                         val params = mutableMapOf<String, String>(
 
                             "subjectId" to finalSubjectId,
 
-                            "host" to UpstreamConfig.apiHost
+                            "host" to UpstreamConfig.apiHost,
+
+                            "se" to resSe,
+
+                            "ep" to resEp
 
                         )
-
-                        if (resSe != null) params["se"] = resSe
-
-                        if (resEp != null) params["ep"] = resEp
 
                         if (finalResourceId != null) params["resourceId"] = finalResourceId
 
@@ -1825,10 +1838,10 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                             try {
                                 val legacyParams = mutableMapOf(
                                     "subjectId" to finalSubjectId,
-                                    "host" to UpstreamConfig.apiHost
+                                    "host" to UpstreamConfig.apiHost,
+                                    "se" to resSe,
+                                    "ep" to resEp
                                 )
-                                if (resSe != null) legacyParams["se"] = resSe
-                                if (resEp != null) legacyParams["ep"] = resEp
                                 if (finalResourceId != null) legacyParams["resourceId"] = finalResourceId
                                 legacyParams["quality"] = quality
                                 rawResponse = makeOfficialRequest("GET", "/wefeed-mobile-bff/subject-api/play-info", legacyParams)
@@ -2281,41 +2294,17 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
                             val bestCookie = bestStream["signCookie"]?.toString() ?: ""
 
-                            var isDummy = url.contains("macdn.aoneroom.com") || url.contains("please_update") || url.contains("update_app")
+                            var isDummy = isDecoyStreamUrl(url)
 
                             // Anti-Piracy Dummy Video Bypass
 
                             if (bestCookie.contains("urlprefix=")) {
-                                try {
-                                    val prefixStart = bestCookie.indexOf("urlprefix=") + "urlprefix=".length
-
-                                    var prefixEnd = bestCookie.indexOf(":", prefixStart)
-
-                                    if (prefixEnd == -1) prefixEnd = bestCookie.indexOf(";", prefixStart)
-
-                                    if (prefixEnd == -1) prefixEnd = bestCookie.length
-
-                                    var base64Str = bestCookie.substring(prefixStart, prefixEnd)
-
-                                    val padding = (4 - base64Str.length % 4) % 4
-
-                                    base64Str += "=".repeat(padding)
-
-                                    val decodedPathBytes = android.util.Base64.decode(base64Str, android.util.Base64.DEFAULT)
-
-                                    val decodedPath = String(decodedPathBytes, StandardCharsets.UTF_8)
-
-                                    url = if (decodedPath.endsWith("/")) "${decodedPath}index.m3u8" else "${decodedPath}/index.m3u8"
-
-                                    isDummy = false // Bypass successful, no longer a dummy!
-
+                                val prefixed = StreamUrlPolicy.manifestFromUrlPrefix(bestCookie)
+                                if (prefixed != null) {
+                                    url = prefixed
+                                    isDummy = false
                                     Log.i("LocalMovieBoxServer", "Dummy video bypassed. Real URL: $url")
-
-                                } catch (e: Exception) {
-                                    Log.w("LocalMovieBoxServer", "Failed to bypass dummy video: ${e.message}")
-
                                 }
-
                             }
 
                             if (isDummy) {
@@ -2341,7 +2330,7 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                             for (st in decodablePool) {
                                 val fallbackUrl = st["url"]?.toString() ?: ""
 
-                                val fallbackIsDummy = fallbackUrl.contains("macdn.aoneroom.com") || fallbackUrl.contains("please_update") || fallbackUrl.contains("update_app")
+                                val fallbackIsDummy = isDecoyStreamUrl(fallbackUrl)
 
                                 if (!fallbackIsDummy && fallbackUrl.isNotEmpty()) {
                                     workingUrl = fallbackUrl
@@ -2620,20 +2609,9 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                             var sUrl = st["url"]?.toString() ?: ""
                             val sCookie = st["signCookie"]?.toString() ?: workingCookie
                             if (sCookie.contains("urlprefix=")) {
-                                try {
-                                    val prefixStart = sCookie.indexOf("urlprefix=") + "urlprefix=".length
-                                    var prefixEnd = sCookie.indexOf(":", prefixStart)
-                                    if (prefixEnd == -1) prefixEnd = sCookie.indexOf(";", prefixStart)
-                                    if (prefixEnd == -1) prefixEnd = sCookie.length
-                                    var base64Str = sCookie.substring(prefixStart, prefixEnd)
-                                    val padding = (4 - base64Str.length % 4) % 4
-                                    base64Str += "=".repeat(padding)
-                                    val decodedPathBytes = android.util.Base64.decode(base64Str, android.util.Base64.DEFAULT)
-                                    val decodedPath = String(decodedPathBytes, StandardCharsets.UTF_8)
-                                    sUrl = if (decodedPath.endsWith("/")) "${decodedPath}index.m3u8" else "${decodedPath}/index.m3u8"
-                                } catch (_: Exception) {}
+                                StreamUrlPolicy.manifestFromUrlPrefix(sCookie)?.let { sUrl = it }
                             }
-                            val isDummy = sUrl.contains("macdn.aoneroom.com") || sUrl.contains("please_update") || sUrl.contains("update_app") || sUrl.contains("b164fbfb43")
+                            val isDummy = isDecoyStreamUrl(sUrl)
 
                             val resStr = st["resolutions"]?.toString() ?: ""
                             if (resStr.isNotEmpty()) {
@@ -2657,6 +2635,13 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                                     "cookie" to sCookie
                                 ))
                             }
+                        }
+
+                        // A recovered stream can be the only playable URL while the "best"
+                        // pick was a decoy; do not hand the player an empty Auto row.
+                        if (workingUrl.isBlank() && distinctStreams.isNotEmpty()) {
+                            workingUrl = distinctStreams.first()["url"]?.toString().orEmpty()
+                            workingCookie = distinctStreams.first()["cookie"]?.toString() ?: workingCookie
                         }
 
                         // Inspect master playlist if HLS
@@ -3788,7 +3773,8 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
             lower.contains("b164fbfb43") ||
             lower.contains("1c7de0bd3393702d9191801f15f88f8d") ||
             lower.contains("9a0461bc39da389663bf3dbb17091d3f") ||
-            lower.contains("80da52722ee7de7a4303290af6783424")
+            lower.contains("80da52722ee7de7a4303290af6783424") ||
+            StreamUrlPolicy.isYouTubeUrl(url)
     }
 
     private fun toJsonString(obj: Any?): String {

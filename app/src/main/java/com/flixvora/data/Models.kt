@@ -95,7 +95,25 @@ data class MediaTitle(
     val cast: List<CastMember> = emptyList(),
     val seasons: List<SeasonItem> = emptyList(),
     val audioTracks: List<AudioTrackMetadata> = emptyList(),
+    /**
+     * Resource ids from the detail payload. Play-info addresses a specific encode by
+     * `resourceId`; a feed row carries none, so the play path must fetch the detail and
+     * pass these through or the catalogue can answer with no streams.
+     */
+    val streamResourceIds: List<String> = emptyList(),
+    /** Signed media URLs the detail payload already carries, used when play-info is empty. */
+    val fallbackStreams: List<FallbackStream> = emptyList(),
     val releaseEpochMs: Long? = null
+)
+
+@Immutable
+data class FallbackStream(
+    val url: String,
+    val quality: String = "Auto",
+    val season: Int = 0,
+    val episode: Int = 0,
+    val cookie: String = "",
+    val track: String = "",
 )
 
 @Immutable

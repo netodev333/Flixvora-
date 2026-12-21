@@ -35,6 +35,7 @@ object ContentPolicy {
 
     private val personLinks = listOf("/movie/staff", "/staff/", "type=/staff")
     private val communityLinks = listOf("/post/", "/community/", "detailvideo")
+    private val youtubeLinks = listOf("youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com")
 
     private val blockedRowTypes = listOf(
         "SPORT", "SINGLE_IMAGE", "FILTER", "APPOINTMENT", "BANNER", "AD_", "PROMOTION"
@@ -71,12 +72,23 @@ object ContentPolicy {
         name: String,
         genres: List<String> = emptyList(),
         subjectType: Int = 1
-    ): Boolean = subjectType == 5 || isSportsText(name) || isShortDramaText(name) || isKidsGenres(genres)
+    ): Boolean = subjectType == 5 || isSportsText(name) || isShortDramaText(name) ||
+        isKidsGenres(genres) || isYouTubeText(name)
+
+    /** A YouTube link is a clip, not a catalogue title or stream. */
+    fun isYouTubeLink(link: String?): Boolean {
+        val value = link?.trim()?.lowercase() ?: return false
+        if (value.isEmpty()) return false
+        return youtubeLinks.any { value.contains(it) }
+    }
+
+    fun isYouTubeText(text: String): Boolean =
+        text.contains("youtube", ignoreCase = true)
 
     /** Whole rows that must never become a rail. */
     fun isBlockedRowTitle(title: String): Boolean =
         isPeopleRow(title) || isSportsText(title) || isShortDramaText(title) ||
-            shortRowWords.containsMatchIn(title) || isKidsRow(title)
+            shortRowWords.containsMatchIn(title) || isKidsRow(title) || isYouTubeText(title)
 
     /** Rails of preschool songs, nursery rhymes and cartoon collections. */
     fun isKidsRow(title: String): Boolean {
@@ -107,7 +119,9 @@ object ContentPolicy {
     fun isBlockedLink(link: String?): Boolean {
         val value = link?.trim()?.lowercase() ?: return false
         if (value.isEmpty()) return false
-        return personLinks.any { value.contains(it) } || communityLinks.any { value.contains(it) }
+        return personLinks.any { value.contains(it) } ||
+            communityLinks.any { value.contains(it) } ||
+            youtubeLinks.any { value.contains(it) }
     }
 
     /**

@@ -943,3 +943,21 @@ be pasted from `/workspace/tools/rea-mcp.json`.
 - `lint.xml` downgrades `MissingTranslation` to a warning: only nav, settings and widget strings are
   localized by policy. The remaining gap (92 strings) is tracked in the audit.
 - Verification: 482 unit tests pass, lint 0 errors, `assembleRelease` passes.
+
+## v1.0.33 — playback resolution, YouTube block
+
+- A feed row carries no resource id. `play()` now fetches the detail once, uses its
+  `resourceDetectors` ids for `play-info`, and passes the same item to the player. `play-info`
+  also receives `se=0&ep=0` for movies; the previous blank/absent pair was one cause of the
+  "No stream found" report.
+- Detail payloads carry signed `downloadUrl` / `resolutionList[].resourceLink` URLs. They are
+  parsed into `ResourceDetector`/`ResourceResolution`, bridged into `MediaTitle.fallbackStreams`,
+  and used only when every `play-info` attempt comes back empty or decoy. The proxy `/detail`
+  route preserves those fields instead of rebuilding detectors with ids only.
+- `StreamUrlPolicy` recovers `index_web.mpd` from a direct manifest policy and from a base64
+  `urlprefix` cookie; policies scoped to another subject/episode are still rejected. `isPlayableUrl`
+  rejects decoys and YouTube (`youtube.com`, `youtu.be`, `googlevideo.com`, `ytimg.com`).
+  `ContentPolicy` also drops YouTube titles, rails and deep links, so clips cannot enter a feed.
+- Download quality probing follows the same resource-id and detail-fallback path.
+- Tests: `StreamUrlPolicyTest`, `DataBridgeTest`, `ApiParsingTest` (real `subject_detail.json`
+  fallback URLs), `ContentPolicyTest`; suite 489 tests, 0 failures.

@@ -606,7 +606,7 @@ fun rewriteDetailJson(jsonStr: String, subjectId: String, mockHost: String): Str
                 }
             }
         }
-        if (resourceDetectors.isNotEmpty()) {
+        if (resourceDetectors.isNotEmpty() && mutableData["resourceDetectors"] == null) {
             mutableData["resourceDetectors"] = resourceDetectors
         }
     }

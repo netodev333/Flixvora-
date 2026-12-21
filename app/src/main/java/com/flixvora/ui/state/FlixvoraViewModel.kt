@@ -1487,17 +1487,35 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             val season = item.seasons.firstOrNull()
             val firstEpisode = season?.episodes?.firstOrNull()
 
+            val probeSeason = if (isSeries) season?.seasonNumber ?: 1 else 0
+            val probeEpisode = if (isSeries) firstEpisode?.number ?: 1 else 0
             val probe = runCatching {
                 repository.getPlayInfo(
                     subjectId = item.id,
-                    season = if (isSeries) season?.seasonNumber ?: 1 else 0,
-                    episode = if (isSeries) firstEpisode?.number ?: 1 else 0,
+                    season = probeSeason,
+                    episode = probeEpisode,
                     resourceId = dubResourceId,
                 )
-            }.getOrNull()
+            }.getOrNull() ?: if (dubResourceId == null) {
+                item.streamResourceIds.firstOrNull()?.let { rid ->
+                    runCatching {
+                        repository.getPlayInfo(
+                            subjectId = item.id,
+                            season = probeSeason,
+                            episode = probeEpisode,
+                            resourceId = rid,
+                        )
+                    }.getOrNull()
+                }
+            } else null
 
             val stream = probe?.streamList
-                ?.firstOrNull { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
+                ?.firstOrNull { StreamUrlPolicy.isPlayableUrl(it.url) }
+                ?: if (dubResourceId == null) {
+                    item.fallbackStreams
+                        .firstOrNull { StreamUrlPolicy.isPlayableUrl(it.url) }
+                        ?.let { StreamItem(quality = it.quality, url = it.url) }
+                } else null
 
             // Real variants from the master, when the URL is an HLS master: those are downloadable
             // as separate URLs and their sizes are known per rendition.
@@ -2297,7 +2315,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         season: Int,
         episode: Int,
         qualityOverride: String? = null,
-        resourceId: String? = null
+        resourceId: String? = null,
+        resourceIds: List<String> = emptyList()
     ): Pair<List<StreamItem>, List<com.flixvora.data.model.SubtitleItem>> {
         val attempts = mutableListOf(season to episode)
         if (item.category != MediaCategory.MOVIE) {
@@ -2307,17 +2326,52 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         // Data saver wins over the explicit choice: it exists to cut bandwidth, so it caps
         // the target height instead of trusting a 1080p preference.
         val targetQuality = qualityOverride ?: if (prefs.dataSaver) "480p" else prefs.defaultStreamQuality
+        // A feed row has no resource id; the detail payload does. Asking play-info without it
+        // can return an empty ladder for every title, which is the "No stream" report. Try the
+        // plain address first (it is the cheapest and still correct for movies), then each
+        // detail detector.
+        val resourceAttempts: List<String?> = when {
+            resourceId != null -> listOf(resourceId)
+            else -> (listOf<String?>(null) + resourceIds).distinct()
+        }
         for ((s, e) in attempts.distinct()) {
-            val info = runCatching {
-                repository.getPlayInfo(item.id, s, e, quality = targetQuality, resourceId = resourceId)
-            }.getOrNull() ?: continue
-            val playable = info.streamList
-                .filter { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
-            if (playable.isNotEmpty()) {
-                return orderByQuality(expandRenditions(playable, item), targetQuality) to info.subTitleList
+            for (rid in resourceAttempts) {
+                val info = runCatching {
+                    repository.getPlayInfo(item.id, s, e, quality = targetQuality, resourceId = rid)
+                }.getOrNull() ?: continue
+                val playable = info.streamList
+                    .filter { StreamUrlPolicy.isPlayableUrl(it.url) }
+                if (playable.isNotEmpty()) {
+                    return orderByQuality(expandRenditions(playable, item), targetQuality) to info.subTitleList
+                }
             }
         }
+        val fallback = if (resourceId == null) fallbackStreamsFor(item, season, episode) else emptyList()
+        if (fallback.isNotEmpty()) {
+            return orderByQuality(fallback, targetQuality) to emptyList()
+        }
         return emptyList<StreamItem>() to emptyList()
+    }
+
+    /**
+     * Detail payloads often carry the signed media URL even when play-info answers with an
+     * empty ladder. Prefer the exact episode, then a movie-shaped entry, then anything.
+     */
+    private fun fallbackStreamsFor(item: MediaTitle, season: Int, episode: Int): List<StreamItem> {
+        if (item.fallbackStreams.isEmpty()) return emptyList()
+        val exact = item.fallbackStreams.filter { it.season == season && it.episode == episode }
+        val movieShaped = item.fallbackStreams.filter { it.season == 0 && it.episode == 0 }
+        val selected = exact.ifEmpty { movieShaped }.ifEmpty { item.fallbackStreams }
+        return selected
+            .filter { StreamUrlPolicy.isPlayableUrl(it.url) }
+            .map {
+                StreamItem(
+                    quality = it.quality,
+                    url = it.url,
+                    cookie = it.cookie,
+                    track = it.track,
+                )
+            }
     }
 
     /**
@@ -2534,7 +2588,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         // Each dub is its own catalogue subject, so the language has to be asked for at play-info
         // time: filtering the original's stream list can only ever find the original audio.
         val dubResourceId = audioTrack?.dubResourceId?.takeIf { it.isNotBlank() }
-        val all = resolveStreamsRaw(item, season, episode, requestedTier, dubResourceId)
+        val all = resolveStreamsRaw(
+            item, season, episode, requestedTier, dubResourceId,
+            resourceIds = item.streamResourceIds,
+        )
         if (all.isEmpty()) return null to requestedTier
         val byLanguage = if (wanted.isBlank() || dubResourceId != null) {
             emptyList()
@@ -2589,22 +2646,29 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         season: Int,
         episode: Int,
         quality: String,
-        resourceId: String? = null
+        resourceId: String? = null,
+        resourceIds: List<String> = emptyList()
     ): List<StreamItem> {
         val attempts = mutableListOf(season to episode)
         if (item.category != MediaCategory.MOVIE) {
             if (season <= 0) attempts.add(1 to 1)
             if (episode <= 0) attempts.add(0 to 0)
         }
-        for ((s, e) in attempts.distinct()) {
-            val info = runCatching {
-                repository.getPlayInfo(item.id, s, e, quality = quality, resourceId = resourceId)
-            }.getOrNull() ?: continue
-            val playable = info.streamList
-                .filter { it.url.isNotBlank() && !StreamUrlPolicy.isDecoyUrl(it.url) }
-            if (playable.isNotEmpty()) return playable
+        val resourceAttempts: List<String?> = when {
+            resourceId != null -> listOf(resourceId)
+            else -> (listOf<String?>(null) + resourceIds).distinct()
         }
-        return emptyList()
+        for ((s, e) in attempts.distinct()) {
+            for (rid in resourceAttempts) {
+                val info = runCatching {
+                    repository.getPlayInfo(item.id, s, e, quality = quality, resourceId = rid)
+                }.getOrNull() ?: continue
+                val playable = info.streamList
+                    .filter { StreamUrlPolicy.isPlayableUrl(it.url) }
+                if (playable.isNotEmpty()) return playable
+            }
+        }
+        return if (resourceId == null) fallbackStreamsFor(item, season, episode) else emptyList()
     }
 
     private fun toStreamSources(streams: List<StreamItem>, item: MediaTitle): List<StreamSource> =
@@ -2731,7 +2795,20 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     startEpisode = e
                 }
             }
-            val (streams, subtitles) = resolveStreams(item, startSeason, startEpisode)
+            // A feed row carries no resource id; play-info can then answer with no streams.
+            // Fetch the detail once and use its detectors for the stream request and the player.
+            var playItem = item
+            if (item.streamResourceIds.isEmpty() || item.fallbackStreams.isEmpty()) {
+                runCatching { repository.getDetail(item.id) }
+                    .getOrNull()
+                    ?.let { playItem = DataBridge.movieSubjectToMediaTitle(it) }
+            }
+            val (streams, subtitles) = resolveStreams(
+                playItem,
+                startSeason,
+                startEpisode,
+                resourceIds = playItem.streamResourceIds,
+            )
             val best = streams.firstOrNull()
             if (best == null) {
                 val reason = repository.lastPlayError.ifBlank { "play-info returned no streams" }
@@ -2740,21 +2817,21 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 }
                 return@launch
             }
-            val sources = toStreamSources(streams, item)
+            val sources = toStreamSources(streams, playItem)
             val session = PlayerSession(
-                title = item.title,
-                subtitle = MetaLine.join(MetaLine.year(item.year), best.quality),
-                backdropUrl = item.backdropUrl,
+                title = playItem.title,
+                subtitle = MetaLine.join(MetaLine.year(playItem.year), best.quality),
+                backdropUrl = playItem.backdropUrl,
                 durationSeconds = 0,
-                tmdbId = item.tmdbId,
-                audioTracks = item.audioTracks,
+                tmdbId = playItem.tmdbId,
+                audioTracks = playItem.audioTracks,
                 isLive = false,
-                introEndSeconds = item.introEndSeconds,
+                introEndSeconds = playItem.introEndSeconds,
                 streamUrl = best.url,
                 subtitleUrl = preferredSubtitle(subtitles)?.url,
                 subtitleTracks = subtitles,
                 headers = sources.firstOrNull()?.headers ?: emptyMap(),
-                subjectId = item.id,
+                subjectId = playItem.id,
                 season = startSeason,
                 episode = startEpisode,
                 audioOnly = false
@@ -2763,7 +2840,7 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         activePlayerSession = session,
-                        playerTitle = item,
+                        playerTitle = playItem,
                         // Every new playback opens on the stage frame. Fullscreen is a step the
                         // viewer takes, never the thing they are dropped into.
                         playerMode = PlayerMode.STAGE,
@@ -2775,8 +2852,8 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
             // A feed row carries no episode list, so a series started from the home rail had no
             // next/previous episode to offer. The detail payload has them; ask for it once and
             // swap it in while the same title is still playing.
-            if (item.seasons.isEmpty()) {
-                val loaded = runCatching { repository.getDetail(item.id) }
+            if (playItem.seasons.isEmpty()) {
+                val loaded = runCatching { repository.getDetail(playItem.id) }
                     .getOrNull()
                     ?.let { DataBridge.movieSubjectToMediaTitle(it) }
                     ?.takeIf { it.seasons.isNotEmpty() }

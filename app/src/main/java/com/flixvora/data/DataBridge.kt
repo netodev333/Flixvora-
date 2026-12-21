@@ -3,6 +3,7 @@ package com.flixvora.data
 import com.flixvora.core.AudioLanguageLabel
 import com.flixvora.data.model.MovieSubject
 import com.flixvora.data.model.TvChannel
+import com.flixvora.data.network.StreamUrlPolicy
 
 /**
  * Converts the real catalogue models into the UI models used by the Compose
@@ -105,6 +106,39 @@ object DataBridge {
             }
     }
 
+    /**
+     * The detail payload sometimes carries signed media URLs even when play-info returns an
+     * empty ladder. They are a last-resort source: a real file the catalogue already published
+     * is better than a "No stream" screen, and [StreamUrlPolicy] still rejects trailers and
+     * YouTube clips.
+     */
+    private fun fallbackStreamsOf(movie: MovieSubject): List<FallbackStream> {
+        val out = mutableListOf<FallbackStream>()
+        fun add(url: String, quality: String, season: Int, episode: Int) {
+            val clean = url.trim()
+            if (!StreamUrlPolicy.isPlayableUrl(clean) || !StreamUrlPolicy.isMediaUrl(clean)) return
+            out.add(FallbackStream(url = clean, quality = quality, season = season, episode = episode))
+        }
+        for (detector in movie.resourceDetectors) {
+            add(
+                detector.downloadUrl.ifBlank { detector.resourceLink },
+                "Auto", 0, 0
+            )
+            for (resolution in detector.resolutionList) {
+                val url = resolution.resourceLink.ifBlank { resolution.downloadUrl }
+                add(
+                    url,
+                    if (resolution.resolution > 0) "${resolution.resolution}p" else "Auto",
+                    resolution.se,
+                    resolution.ep
+                )
+            }
+        }
+        return out.distinctBy { it.url }.sortedWith(
+            compareByDescending { stream -> stream.quality.filter { it.isDigit() }.toIntOrNull() ?: 0 }
+        )
+    }
+
     fun movieSubjectToMediaTitle(
         movie: MovieSubject,
         hint: MediaCategory? = null,
@@ -149,6 +183,11 @@ object DataBridge {
             cast = movie.cast.map { CastMember(it.name, it.role, it.avatar) },
             seasons = seasons,
             audioTracks = audioTracksOf(movie, category),
+            streamResourceIds = movie.resourceDetectors
+                .map { it.resourceId.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("dub_") }
+                .distinct(),
+            fallbackStreams = fallbackStreamsOf(movie),
             releaseEpochMs = parseReleaseEpoch(movie.releaseDate)
         )
     }

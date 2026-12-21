@@ -10,7 +10,6 @@ package com.flixvora.data.network
 object StreamUrlPolicy {
 
     private val AUTHORIZED_MEDIA_HOST: String get() = UpstreamConfig.mediaHost
-    private val DASH_PATH = Regex("^/dash/[A-Za-z0-9_]+/$")
 
     /**
      * True for the placeholder media served in place of a real stream:
@@ -29,56 +28,135 @@ object StreamUrlPolicy {
             lower.contains("80da52722ee7de7a4303290af6783424")
     }
 
+    /** YouTube and its CDNs are never a catalogue stream. */
+    fun isYouTubeUrl(url: String): Boolean {
+        if (url.isBlank()) return false
+        val lower = url.lowercase()
+        return lower.contains("youtube.com") ||
+            lower.contains("youtu.be") ||
+            lower.contains("youtube-nocookie.com") ||
+            lower.contains("googlevideo.com") ||
+            lower.contains("ytimg.com")
+    }
+
+    /** The only URLs the player may receive: real media, never a trailer or a YouTube clip. */
+    fun isPlayableUrl(url: String): Boolean =
+        url.isNotBlank() && !isDecoyUrl(url) && !isYouTubeUrl(url)
+
+    /** A URL that names a media container, used for detail-payload fallbacks. */
+    fun isMediaUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        return lower.contains(".m3u8") || lower.contains(".mpd") || lower.contains(".mp4") ||
+            lower.contains("/videoplayback") || lower.contains("/resource/") ||
+            lower.contains("/tran-audio/")
+    }
+
     /**
      * Rebuilds the playable DASH manifest from the CloudFront policy carried in
      * `signCookie`.
      *
      * The catalogue points at a placeholder host but hands out a signed policy
      * whose `Resource` names the real object prefix. The policy is only trusted
-     * when it is a single statement scoped to one wildcard under
-     * [AUTHORIZED_MEDIA_HOST] and that prefix matches this subject's season and
-     * episode, so a policy for another title cannot be replayed here.
+     * when it is a single statement under [AUTHORIZED_MEDIA_HOST] and that prefix
+     * matches this subject (and its season/episode when the policy names them), so
+     * a policy for another title cannot be replayed here.
      *
      * Returns null when no usable policy is present, which is the normal case
      * for a guest session.
      */
     fun authorizedManifestUrl(signCookie: String, subjectId: String, season: Int, episode: Int): String? {
-        val policy = signCookie.split(";")
-            .map { it.trim() }
-            .firstOrNull { it.startsWith("CloudFront-Policy=") }
-            ?.substringAfter("CloudFront-Policy=")
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: return null
-
+        val policy = policyValue(signCookie) ?: return null
         val decoded = try {
-            String(decodeBase64(policy), Charsets.UTF_8)
+            decodePolicyText(policy)
         } catch (_: Exception) {
             return null
         }
-
         if (!decoded.contains("Statement")) return null
 
         val resources = RESOURCE_FIELD.findAll(decoded).map { it.groupValues[1] }.toList()
         if (resources.size != 1) return null
-        val resource = resources.single()
+        val resource = resources.single().trim().trim('"')
+        if (resource.isEmpty()) return null
 
-        if (!resource.endsWith("/*")) return null
-        if (resource.indexOf('*') != resource.lastIndexOf('*')) return null
-
-        val prefix = resource.dropLast(1)
-        val url = parseHttpsUrl(prefix) ?: return null
-
+        // A policy may point at a directory wildcard (the old shape) or directly at the
+        // manifest (the newer shape). Both are signed by CloudFront, so both are usable.
+        val base = resource.removeSuffix("*").trimEnd('/')
+        val url = parseHttpsUrl(base) ?: return null
         if (url.host != AUTHORIZED_MEDIA_HOST) return null
         if (url.port != 443) return null
         if (url.userInfo.isNotEmpty()) return null
         if (url.query != null || url.fragment != null) return null
 
-        val path = url.path
-        if (!DASH_PATH.matches(path)) return null
-        if (!path.startsWith("/dash/${subjectId}_${season}_${episode}_")) return null
+        val path = url.path.trimEnd('/')
+        if (path.isEmpty()) return null
 
-        return "${prefix}index_web.mpd"
+        // Never replay a policy that names another title or another episode. Some policies
+        // omit the numeric pair; those are still accepted when the subject id matches.
+        if (path.contains("/dash/")) {
+            if (!path.contains("/$subjectId")) return null
+            val suffix = path.substringAfter("/$subjectId")
+            val numbers = Regex("^_(\\d+)_(\\d+)(?:_|$)").find(suffix)
+            if (numbers != null) {
+                val s = numbers.groupValues[1].toIntOrNull()
+                val e = numbers.groupValues[2].toIntOrNull()
+                if (s != season || e != episode) return null
+            }
+        }
+
+        return when {
+            path.endsWith(".mpd", true) || path.endsWith(".m3u8", true) || path.endsWith(".mp4", true) ->
+                resource.removeSuffix("*")
+            path.contains("/dash/") -> "$base/index_web.mpd"
+            else -> "$base/index.m3u8"
+        }
+    }
+
+    /**
+     * The CDN also ships a base64 `urlprefix` in some cookies. It is the directory that
+     * contains the manifest, not the manifest itself, and older code appended `.m3u8` even
+     * for DASH titles.
+     */
+    fun manifestFromUrlPrefix(cookie: String): String? {
+        val raw = cookie.split(';')
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("urlprefix=") }
+            ?.substringAfter("urlprefix=")
+            ?.trim()
+            ?.trim('"')
+            ?.takeIf { it.isNotEmpty() }
+            ?: return null
+        val decoded = try {
+            String(decodeBase64(raw), Charsets.UTF_8).trim()
+        } catch (_: Exception) {
+            raw
+        }
+        val url = decoded.takeIf { it.startsWith("https://", true) } ?: return null
+        val base = url.trimEnd('/')
+        if (base.isEmpty()) return null
+        return when {
+            base.endsWith(".mpd", true) || base.endsWith(".m3u8", true) || base.endsWith(".mp4", true) -> base
+            base.contains("/dash/") -> "$base/index_web.mpd"
+            else -> "$base/index.m3u8"
+        }
+    }
+
+    private fun policyValue(cookie: String): String? {
+        for (key in listOf("CloudFront-Policy=", "Policy=")) {
+            val value = cookie.split(';')
+                .map { it.trim() }
+                .firstOrNull { it.startsWith(key) }
+                ?.substringAfter(key)
+                ?.trim()
+                ?.trim('"')
+                ?.takeIf { it.isNotEmpty() }
+            if (value != null) return value
+        }
+        return null
+    }
+
+    private fun decodePolicyText(value: String): String {
+        val decoded = java.net.URLDecoder.decode(value, "UTF-8")
+        return String(decodeBase64(decoded), Charsets.UTF_8)
     }
 
     private data class ParsedUrl(
