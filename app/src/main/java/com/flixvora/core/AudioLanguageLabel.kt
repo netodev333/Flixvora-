@@ -17,7 +17,7 @@ object AudioLanguageLabel {
         if (trimmed.isEmpty()) return "Dub"
         DUB_INDEX.matchEntire(trimmed)?.let { match ->
             val index = match.groupValues[1].trimStart('0').ifEmpty { "0" }
-            return "Dub \$index"
+            return "Dub $index"
         }
         return trimmed
             .replace('_', ' ')

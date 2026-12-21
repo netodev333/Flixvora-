@@ -49,7 +49,7 @@ data class AniFamAnimeItem(
         if ((dub ?: 0) > 0) dubList.add("Dub")
         if (dubList.isEmpty()) dubList.add("Sub")
 
-        val formattedScore = score?.let { if (it > 0.0) String.format("%.1f", it) else null }
+        val formattedScore = score?.let { if (it > 0.0) String.format(java.util.Locale.US, "%.1f", it) else null }
 
         return MovieSubject(
             id = "anifam_$id",
@@ -182,7 +182,7 @@ data class AniFamAnimeDetail(
         if ((dub ?: 0) > 0) dubList.add("Dub")
         if (dubList.isEmpty()) dubList.add("Sub")
 
-        val formattedScore = score?.let { if (it > 0.0) String.format("%.1f", it) else null }
+        val formattedScore = score?.let { if (it > 0.0) String.format(java.util.Locale.US, "%.1f", it) else null }
 
         return MovieSubject(
             id = "anifam_$id",

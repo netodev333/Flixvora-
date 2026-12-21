@@ -921,3 +921,25 @@ be pasted from `/workspace/tools/rea-mcp.json`.
 - Tests: `PlayerChromeTest` (skip pair for a series, none for a movie, PiP draws no controls),
   `PlayerControlsTest` updated for the tap rule. The picture's own tap cannot be driven in
   Robolectric - the touch goes into the PlayerView interop layer.
+
+## v1.0.32 repair and cleanup (2026-12-11)
+
+- **v1.0.32 on main was unbuildable.** The PR merge left `core/PinLockout.kt` with `\$lockedForMs`
+  (syntax error), truncated `FlixSettingsScreen.kt` at `TextButton(` with `ThemePicker`/`PinField`
+  missing, and escaped `$` interpolation in `CategoryErrorCopy` / `AudioLanguageLabel`. All fixed;
+  `pin_locked_retry` also needed `formatted="true"`. Full evidence: `bug-audit/21-2026-12-11-v1.0.32-audit.md`.
+- Cleanup removed the design prototypes (`design-system-v2`, `dist/flixvora/ui-demo`, `shots`),
+  `gradlew2`, legacy CI/scripts, dead TMDB/TV/sports/download code and their tests, unused player
+  layouts/drawables and 50 unused strings. Do not reintroduce them.
+- The Leanback launcher and TV-only manifest features are gone because no TV screens exist. Add a
+  real 320x180 banner before advertising TV again.
+- API-specific window attributes are applied in `MainActivity.applySystemBars()` with SDK guards,
+  not `values/themes.xml` (minSdk 24).
+- **The liquid-glass toggle is live again** in v1.0.31/v1.0.32: `barGradient`, `setBarGradient`,
+  `FlixvoraTheme(glassBars=…)` and `LocalLiquidGlassEnabled` are used by the Home top bar, nav bar,
+  mini player, snackbar and screen bars. Do not delete them or make glass unconditional.
+- The latest glass uses `LocalFlixHaze` + `liquidGlass`; `sampleOffsetY` is gone. Verify contrast
+  and self-sampling on a device before changing the capture.
+- `lint.xml` downgrades `MissingTranslation` to a warning: only nav, settings and widget strings are
+  localized by policy. The remaining gap (92 strings) is tracked in the audit.
+- Verification: 482 unit tests pass, lint 0 errors, `assembleRelease` passes.

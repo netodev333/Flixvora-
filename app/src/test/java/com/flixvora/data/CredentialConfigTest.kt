@@ -73,15 +73,6 @@ class CredentialConfigTest {
     }
 
     @Test
-    fun `tmdb service short-circuits when no key is configured`() {
-        val service = repoFile("app/src/main/java/com/flixvora/data/network/TmdbOttService.kt").readText()
-        assertTrue(
-            "TmdbOttService must not request with an empty api_key",
-            service.contains("if (API_KEY_1.isBlank() && API_KEY_2.isBlank()) return emptyList()")
-        )
-    }
-
-    @Test
     fun `no bearer token literal is special-cased in the proxy`() {
         val server = repoFile("app/src/main/java/com/flixvora/data/network/LocalMovieBoxServer.kt").readText()
         val jwt = Regex("""eyJhbGciOi[A-Za-z0-9._-]{20,}""")
@@ -94,7 +85,6 @@ class CredentialConfigTest {
     @Test
     fun `build scripts do not hardcode a workspace path`() {
         listOf(
-            "build_drive_apk.sh",
             "tools/build_source_archive.sh",
             "build_release.sh",
             "publish_update.sh"

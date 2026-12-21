@@ -114,7 +114,6 @@ import com.flixvora.core.sfx.HapticStrength
 import com.flixvora.core.sfx.Sfx
 import com.flixvora.core.sfx.toggle
 import com.flixvora.core.sfx.SfxGroup
-import com.flixvora.core.TextPlural
 
 private val QUALITY_OPTIONS = listOf("Auto", "480p", "720p", "1080p")
 private val DOWNLOAD_QUALITY_OPTIONS = listOf("Low", "Medium", "Highest")
@@ -1024,3 +1023,146 @@ fun FlixSettingsScreen(
             },
             confirmButton = {
                 TextButton(
+                    onClick = { onConfirm(current.takeIf { it.isNotEmpty() }, next) },
+                    enabled = canConfirm,
+                ) {
+                    Text(
+                        if (busy) stringResource(R.string.pin_save_and_unlock) else confirmLabel,
+                        color = if (canConfirm) accent.primary else FlixColor.textTertiary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = FlixColor.textSecondary) }
+            },
+        )
+    }
+
+    @Composable
+    private fun PinField(
+        label: String,
+        value: String,
+        error: Boolean = false,
+        onValueChange: (String) -> Unit,
+    ) {
+        val accent = LocalAccentTheme.current
+        OutlinedTextField(
+            value = value,
+            onValueChange = { input -> if (input.length <= 6 && input.all { it.isDigit() }) onValueChange(input) },
+            label = { Text(label, color = FlixColor.textTertiary, fontSize = FlixType.caption) },
+            singleLine = true,
+            isError = error,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+            textStyle = TextStyle(color = FlixColor.textPrimary, fontSize = FlixType.bodyMd),
+            shape = RoundedCornerShape(FlixDimen.radiusSm),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = if (error) FlixColor.error else accent.primary,
+                unfocusedBorderColor = if (error) FlixColor.error else FlixColor.border,
+                cursorColor = accent.primary,
+            ),
+        )
+    }
+
+/**
+ * The theme gallery. Each card previews the theme's own canvas, the inverted selection pill and the
+ * accent, so the choice is made by looking rather than by reading a name.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemePicker(
+    selectedTheme: FlixvoraAccentTheme,
+    oled: Boolean,
+    onSelect: (FlixvoraAccentTheme) -> Unit,
+) {
+    val groups = listOf(
+        "Monochrome" to FlixvoraAccentTheme.entries.filter { it.mono },
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
+        groups.forEach { (title, themes) ->
+            if (themes.isEmpty()) return@forEach
+            Text(
+                title.uppercase(),
+                color = FlixColor.textTertiary,
+                fontSize = FlixType.micro,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+                verticalArrangement = Arrangement.spacedBy(FlixDimen.s2),
+            ) {
+                themes.forEach { theme ->
+                    ThemeCard(
+                        theme = theme,
+                        selected = theme == selectedTheme,
+                        oled = oled,
+                        onClick = { onSelect(theme) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeCard(
+    theme: FlixvoraAccentTheme,
+    selected: Boolean,
+    oled: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = theme.palette(oled)
+    val previewShape = RoundedCornerShape(FlixDimen.radiusSm)
+    Column(
+        modifier = Modifier
+            .width(84.dp)
+            .clip(RoundedCornerShape(FlixDimen.radiusMd))
+            .clickable(onClick = onClick)
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(previewShape)
+                .background(palette.bg)
+                .border(
+                    width = if (selected) 2.dp else 1.dp,
+                    color = if (selected) FlixColor.textPrimary else palette.border,
+                    shape = previewShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .width(30.dp)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(FlixDimen.pill))
+                        .background(palette.selectedFill),
+                )
+                Box(
+                    Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(theme.primary),
+                )
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            theme.label,
+            color = if (selected) FlixColor.textPrimary else FlixColor.textTertiary,
+            fontSize = FlixType.micro,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

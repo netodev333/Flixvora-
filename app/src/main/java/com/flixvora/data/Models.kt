@@ -99,22 +99,6 @@ data class MediaTitle(
 )
 
 @Immutable
-data class PersonalizedRecommendation(
-    val item: MediaTitle,
-    val matchPercent: Int,
-    val reason: String
-)
-
-@Immutable
-data class MoodCollection(
-    val id: String,
-    val title: String,
-    val subtitle: String,
-    val matchGenres: List<String>,
-    val accentTag: String
-)
-
-@Immutable
 data class DiagnosticRow(
     val label: String,
     val detail: String,
@@ -156,24 +140,6 @@ data class LiveChannel(
 )
 
 enum class DownloadStatus { DOWNLOADING, PAUSED, COMPLETED, FAILED }
-
-/** One clip of the vertical community feed (Shorts). */
-@Immutable
-data class ShortClip(
-    val id: String,
-    val title: String,
-    val author: String,
-    val authorAvatar: String,
-    val coverUrl: String,
-    val streamUrl: String,
-    val likeCount: Int,
-    val commentCount: Int,
-    val shareCount: Int,
-    val subjectId: String
-) {
-    val hasVideo: Boolean get() = streamUrl.isNotBlank()
-    val linkedTitleId: String? get() = subjectId.takeIf { it.isNotBlank() && it != "0" }
-}
 
 /** One row of the in-app notification inbox. */
 @Immutable

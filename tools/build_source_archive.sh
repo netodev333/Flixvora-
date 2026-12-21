@@ -27,7 +27,7 @@ mkdir -p "$STAGE"/android-app "$STAGE"/reference
 cp -a "$ROOT/app" "$ROOT/build.gradle.kts" "$ROOT/settings.gradle.kts" \
       "$ROOT/gradle.properties" "$ROOT/version.properties" "$ROOT/gradle" "$ROOT/gradlew" \
       "$STAGE"/android-app/
-cp -a "$ROOT/bug-audit" "$ROOT/design-system-v2" "$ROOT/LICENSE" "$ROOT/README.md" \
+cp -a "$ROOT/bug-audit" "$ROOT/LICENSE" "$ROOT/README.md" \
       "$STAGE"/android-app/ 2>/dev/null || true
 
 for pair in "$REF_API:moviebox-api" "$REF_V74:anyfilm-v7.4" "$REF_MBOX:moviebox-app"; do

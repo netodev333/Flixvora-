@@ -12,9 +12,9 @@ object CategoryErrorCopy {
 
     fun message(category: String, failure: Throwable?): String = when (classify(failure)) {
         Reason.NETWORK ->
-            "Could not load \$category — the request did not reach the catalogue. Check your connection and retry."
+            "Could not load $category — the request did not reach the catalogue. Check your connection and retry."
         Reason.EMPTY ->
-            "No \$category titles are available right now. Try another tab, or retry in a moment."
+            "No $category titles are available right now. Try another tab, or retry in a moment."
     }
 
     fun classify(failure: Throwable?): Reason {
