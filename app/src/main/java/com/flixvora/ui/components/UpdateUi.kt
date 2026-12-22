@@ -262,7 +262,9 @@ fun FlixUpdateCard(
                     )
                     Spacer(Modifier.width(FlixDimen.s2))
                 }
-                if (!update.releaseUrl.isNullOrBlank()) {
+                if (!update.releaseUrl.isNullOrBlank() &&
+                    com.flixvora.core.ExternalLinkPolicy.isSafe(update.releaseUrl)
+                ) {
                     TextButton(
                         onClick = {
                             runCatching {

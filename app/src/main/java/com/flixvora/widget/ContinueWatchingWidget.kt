@@ -14,14 +14,18 @@ import android.widget.Toast
 import com.flixvora.MainActivity
 import com.flixvora.R
 import com.flixvora.core.ImageSizing
-import com.flixvora.data.local.HistoryEntity
 import com.flixvora.data.local.MovieDatabase
-import kotlinx.coroutines.runBlocking
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
 
 /** "Continue watching" home-screen widget backed by the Room watch history. */
 class ContinueWatchingWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        if (WidgetSnapshots.historyRows(context) == null) HistorySnapshotWorker.enqueue(context)
         appWidgetIds.forEach { id -> appWidgetManager.updateAppWidget(id, buildViews(context)) }
     }
 
@@ -121,6 +125,13 @@ internal object WidgetPosters {
     @Synchronized
     fun cached(url: String): Bitmap? = if (url.isBlank()) null else cache[url]
 
+    private val client by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
     /** Fetches and downsamples one poster. Call off the main thread. */
     fun load(url: String): Bitmap? {
         if (url.isBlank()) return null
@@ -130,12 +141,7 @@ internal object WidgetPosters {
                 .url(url)
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 13)")
                 .build()
-            okhttp3.OkHttpClient.Builder()
-                .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
-                .readTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
-                .build()
-                .newCall(request)
-                .execute()
+            client.newCall(request).execute()
                 .use { response -> if (response.isSuccessful) response.body?.bytes()?.let(::decode) else null }
         }.getOrNull() ?: return null
         put(url, bitmap)
@@ -182,9 +188,33 @@ internal object WidgetPosters {
     }
 }
 
-internal fun Context.recentHistory(limit: Int): List<HistoryEntity> = runCatching {
-    runBlocking { MovieDatabase.getDatabase(this@recentHistory).movieDao().recentHistory(limit) }
-}.getOrDefault(emptyList())
+/** Publishes the Room history into the widget snapshot, off the launcher thread. */
+class HistorySnapshotWorker(
+    context: Context,
+    params: WorkerParameters
+) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result = runCatching {
+        val history = MovieDatabase.getDatabase(applicationContext).movieDao().recentHistory(24)
+        WidgetSnapshots.saveHistory(applicationContext, history)
+        ContinueWatchingWidgetProvider.refresh(applicationContext)
+        Result.success()
+    }.getOrDefault(Result.retry())
+
+    companion object {
+        private const val WORK_NAME = "widget_history_snapshot"
+
+        fun enqueue(context: Context) {
+            runCatching {
+                WorkManager.getInstance(context).enqueueUniqueWork(
+                    WORK_NAME,
+                    ExistingWorkPolicy.KEEP,
+                    OneTimeWorkRequestBuilder<HistorySnapshotWorker>().build()
+                )
+            }
+        }
+    }
+}
 
 internal fun toast(context: Context, msg: String) {
     runCatching { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }

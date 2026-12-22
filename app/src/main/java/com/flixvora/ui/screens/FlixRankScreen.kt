@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,9 +58,12 @@ fun FlixRankScreen(
     items: List<MediaTitle>,
     selectedType: String?,
     isLoading: Boolean,
+    isLoadingMore: Boolean = false,
+    hasMore: Boolean = false,
     error: String?,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onSelectCategory: (String?) -> Unit,
     onOpenTitle: (MediaTitle) -> Unit,
 ) {
@@ -69,7 +73,7 @@ fun FlixRankScreen(
     Column(Modifier.fillMaxSize().background(FlixColor.bg)) {
         FlixScreenBar(
             title = stringResource(R.string.rankings),
-            subtitle = "Charts refreshed hourly",
+            subtitle = "Charts refresh when you open this screen",
             onBack = onBack,
             actions = {
                 if (isLoading) CircularProgressIndicator(
@@ -169,6 +173,23 @@ fun FlixRankScreen(
                                 if (!item.rating.isNullOrBlank()) InfoChip("★ ${item.rating}")
                                 if (!item.duration.isNullOrBlank()) InfoChip(item.duration)
                             }
+                        }
+                    }
+                }
+                if (hasMore) {
+                    item("rank-load-more") {
+                        LaunchedEffect(items.size, hasMore) { onLoadMore() }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = FlixDimen.s4),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                color = accent.primary,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(22.dp),
+                            )
                         }
                     }
                 }

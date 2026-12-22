@@ -15,9 +15,13 @@ object UpdatePromptPolicy {
         forceUpdate: Boolean,
         skippedVersion: String?,
         playerOpen: Boolean,
+        latestVersionCode: Int = 0,
+        skippedVersionCode: Int = 0,
     ): Boolean {
         if (!isUpdateAvailable || latestVersion.isNullOrBlank()) return false
-        if (!forceUpdate && latestVersion == skippedVersion) return false
+        val skipped = !forceUpdate && latestVersion == skippedVersion &&
+            (latestVersionCode <= 0 || skippedVersionCode <= 0 || latestVersionCode <= skippedVersionCode)
+        if (skipped) return false
         if (playerOpen && !forceUpdate) return false
         return true
     }

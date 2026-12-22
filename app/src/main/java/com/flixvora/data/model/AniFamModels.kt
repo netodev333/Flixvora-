@@ -58,7 +58,7 @@ data class AniFamAnimeItem(
             backdrop = fullBannerUrl,
             description = synopsis ?: "",
             rating = formattedScore,
-            year = type ?: "Anime",
+            year = null,
             // `status` is "airing"/"completed" and `type` is "TV"/"ONA"; neither is a genre.
             // Putting them here made the home feed grow a bogus "airing" and "completed" rail.
             genres = emptyList(),
@@ -191,7 +191,7 @@ data class AniFamAnimeDetail(
             backdrop = fullBannerUrl,
             description = synopsis ?: "",
             rating = formattedScore,
-            year = type ?: "Anime",
+            year = null,
             genres = genres.map { it.name },
             isTvShow = type?.equals("Movie", ignoreCase = true) != true,
             totalSeasons = 1,

@@ -345,13 +345,18 @@ fun FlixPlayerOverlay(
                             track.language.equals(preferredSubtitleLanguage, ignoreCase = true))
                     MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(track.url))
                         .setMimeType(
-                            if (track.url.endsWith(".vtt", ignoreCase = true)) {
-                                MimeTypes.TEXT_VTT
-                            } else {
-                                MimeTypes.APPLICATION_SUBRIP
+                            when (track.format.lowercase()) {
+                                "vtt", "webvtt" -> MimeTypes.TEXT_VTT
+                                "srt", "subrip" -> MimeTypes.APPLICATION_SUBRIP
+                                "ttml", "dfxp" -> MimeTypes.APPLICATION_TTML
+                                else -> if (track.url.endsWith(".vtt", ignoreCase = true)) {
+                                    MimeTypes.TEXT_VTT
+                                } else {
+                                    MimeTypes.APPLICATION_SUBRIP
+                                }
                             }
                         )
-                        .setLanguage(subtitleLanguageCode(track.language) ?: "en")
+                        .setLanguage(subtitleLanguageCode(track.language))
                         .setLabel(track.language)
                         .setSelectionFlags(
                             if (isPreferred) C.SELECTION_FLAG_DEFAULT else C.SELECTION_FLAG_AUTOSELECT
@@ -1681,7 +1686,10 @@ private fun nextEpisodeOf(title: MediaTitle?, seasonNumber: Int, episodeNumber: 
     if (seasons.isEmpty()) return null
     val seasonIndex = seasons.indexOfFirst { it.seasonNumber == seasonNumber }.takeIf { it >= 0 } ?: 0
     val season = seasons[seasonIndex]
-    val episodeIndex = season.episodes.indexOfFirst { it.number == episodeNumber }
+    val found = season.episodes.indexOfFirst { it.number == episodeNumber }
+    // 0/0 means "the first episode": without this, next skipped the whole
+    // season because the lookup failed and fell through to seasonIndex + 1.
+    val episodeIndex = if (found < 0 && seasonNumber <= 0 && episodeNumber <= 0) 0 else found
     if (episodeIndex >= 0) {
         season.episodes.getOrNull(episodeIndex + 1)?.let { return season.seasonNumber to it }
     }

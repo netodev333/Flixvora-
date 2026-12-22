@@ -233,6 +233,16 @@ object HlsPlaylist {
 
     internal fun resolve(baseUrl: String, reference: String): String {
         if (reference.startsWith("http://") || reference.startsWith("https://")) return reference
-        return runCatching { URI(baseUrl).resolve(reference).toString() }.getOrDefault(reference)
+        return runCatching {
+            val base = URI(baseUrl)
+            val resolved = base.resolve(reference)
+            // URI.resolve drops the base query for a relative path. Signed CDNs put the token
+            // there, so carry it across unless the reference supplies its own query.
+            if (base.query != null && resolved.query == null && !reference.contains('?')) {
+                URI(resolved.scheme, resolved.authority, resolved.path, base.query, resolved.fragment).toString()
+            } else {
+                resolved.toString()
+            }
+        }.getOrDefault(reference)
     }
 }

@@ -17,7 +17,7 @@ object DownloadMath {
     }
 
     fun sizeMb(totalBytes: Long): Int =
-        ((totalBytes / (1024L * 1024L)).toInt()).coerceAtLeast(1)
+        if (totalBytes <= 0L) 0 else ((totalBytes / (1024L * 1024L)).toInt()).coerceAtLeast(1)
 
     fun singleChunk(
         totalBytes: Long,

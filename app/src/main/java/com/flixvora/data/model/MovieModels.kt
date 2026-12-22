@@ -322,7 +322,7 @@ class MovieSubjectAdapter {
             item["label"] ?: 
             map["title"] ?:
             map["name"] ?:
-            "Unknown"
+            ""
         ).toString()
 
         var posterUrl = ""
@@ -409,10 +409,13 @@ class MovieSubjectAdapter {
             is String -> subjectTypeVal.toIntOrNull() ?: 1
             else -> 1
         }
-        val isTvShow = (subjectType == 2) || (item["episodeCount"] != null) || (item["seasonCount"] != null)
+        // subjectType is authoritative when the payload states one. A stray
+        // episodeCount on a film used to turn the film into a series.
+        val hasEpisodeMetadata = item["episodeCount"] != null || item["seasonCount"] != null
+        val isTvShow = subjectType == 2 || (subjectType != 1 && hasEpisodeMetadata)
 
         val seasonListRaw = item["seasonList"] ?: map["seasonList"]
-        val totalSeasonsVal = (item["seasonCount"] ?: 1)
+        val totalSeasonsVal = (item["seasonCount"] ?: map["seasonCount"] ?: 1)
         var totalSeasons = when (totalSeasonsVal) {
             is Number -> totalSeasonsVal.toInt()
             is String -> totalSeasonsVal.toIntOrNull() ?: 1
@@ -434,7 +437,7 @@ class MovieSubjectAdapter {
             }
         }
 
-        val description = (item["description"] ?: "").toString()
+        val description = (item["description"] ?: map["description"] ?: "").toString()
 
         // Cast mapping
         val castList = mutableListOf<CastMember>()
@@ -464,7 +467,7 @@ class MovieSubjectAdapter {
         // `genres`/`cats` (list or comma string), and values often carry stray
         // tabs and blank entries — split on every separator we have seen.
         val genresList = mutableListOf<String>()
-        val genresRaw = item["genres"] ?: item["genre"] ?: item["cats"] ?: item["category"]
+        val genresRaw = item["genres"] ?: item["genre"] ?: item["cats"] ?: item["category"] ?: map["genres"]
         if (genresRaw is List<*>) {
             for (g in genresRaw) {
                 if (g != null) {
@@ -656,7 +659,22 @@ class MovieSubjectAdapter {
             "resourceDetectors" to subject.resourceDetectors.map { det ->
                 mapOf(
                     "resourceId" to det.resourceId,
-                    "name" to det.name
+                    "name" to det.name,
+                    "downloadUrl" to det.downloadUrl,
+                    "resourceLink" to det.resourceLink,
+                    "resolutionList" to det.resolutionList.map { r ->
+                        mapOf(
+                            "resolution" to r.resolution,
+                            "resourceLink" to r.resourceLink,
+                            "downloadUrl" to r.downloadUrl,
+                            "se" to r.se,
+                            "ep" to r.ep,
+                            "size" to r.size,
+                            "codecName" to r.codecName,
+                            "resourceId" to r.resourceId,
+                            "title" to r.title
+                        )
+                    }
                 )
             }
         )
@@ -718,7 +736,8 @@ data class CommentItem(
     val avatar: String = "",
     val createTime: String = "",
     val likeCount: Int = 0,
-    val replyCount: Int = 0
+    val replyCount: Int = 0,
+    val hasSpoiler: Boolean = false
 )
 
 class CommentItemAdapter {
@@ -727,9 +746,12 @@ class CommentItemAdapter {
         val user = map["user"] as? Map<*, *>
         val stat = map["stat"] as? Map<*, *>
         val cover = map["cover"] as? Map<*, *>
+        val content = (map["content"] ?: map["text"] ?: map["title"] ?: "").toString()
+        val spoilerFlag = listOf("isSpoiler", "hasSpoiler", "spoiler")
+            .any { key -> map[key].toString().equals("true", ignoreCase = true) || map[key] == 1 }
         return CommentItem(
             id = (map["commentId"] ?: map["id"] ?: map["postId"] ?: "").toString(),
-            content = (map["content"] ?: map["text"] ?: map["title"] ?: "").toString(),
+            content = content,
             userName = (
                 user?.get("nickname") ?: user?.get("username") ?: user?.get("name")
                     ?: map["nickname"] ?: map["userName"] ?: ""
@@ -737,7 +759,10 @@ class CommentItemAdapter {
             avatar = (user?.get("avatar") ?: map["avatar"] ?: cover?.get("url") ?: "").toString(),
             createTime = (map["createdAt"] ?: map["createTime"] ?: "").toString(),
             likeCount = (stat?.get("likeCount") ?: map["likeCount"] ?: 0).toString().toDoubleOrNull()?.toInt() ?: 0,
-            replyCount = (stat?.get("commentCount") ?: map["replyCount"] ?: 0).toString().toDoubleOrNull()?.toInt() ?: 0
+            replyCount = (stat?.get("commentCount") ?: map["replyCount"] ?: 0).toString().toDoubleOrNull()?.toInt() ?: 0,
+            hasSpoiler = spoilerFlag ||
+                content.contains("[spoiler]", ignoreCase = true) ||
+                content.startsWith("spoiler:", ignoreCase = true)
         )
     }
 }

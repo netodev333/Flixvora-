@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SportsSoccer
@@ -156,7 +157,6 @@ fun FlixHomeScreen(
     val accent = LocalAccentTheme.current
     val catalog = if (uiState.searchQuery.isNotBlank()) uiState.safeSearchResults else uiState.safeCatalog
     val hero = remember(catalog) { catalog.take(5) }
-    var heroCard by remember(hero) { mutableStateOf(hero.firstOrNull()) }
     // Live backdrop blur: the profile button, the category pill and search each wear their own glass.
     val profileGlass = rememberLiquidGlass(enabled = uiState.barGradient)
     val tabsGlass = rememberLiquidGlass(enabled = uiState.barGradient)
@@ -237,7 +237,7 @@ fun FlixHomeScreen(
                     title = if (uiState.searchQuery.isBlank()) "Nothing here yet"
                     else "No matches for \"${uiState.searchQuery.trim()}\"",
                     message = if (uiState.searchQuery.isBlank()) {
-                        "The catalogue is empty. Pull to refresh or check your connection."
+                        "The catalogue is empty. Tap Refresh, or check your connection."
                     } else {
                         "Nothing in the catalogue matches that. Try a title, a genre like Action, or a year."
                     },
@@ -287,7 +287,6 @@ fun FlixHomeScreen(
                                 items = hero,
                                 onPlay = onPlayTitle,
                                 onDetails = onOpenDetail,
-                                onCurrentChange = { heroCard = it },
                             )
                         } else {
                             Text(
@@ -634,7 +633,7 @@ private fun FlixTopBar(
                 .clickable(onClick = onOpenProfile),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = "Profile", tint = accent.primary, modifier = Modifier.size(20.dp))
+            Icon(Icons.Filled.Person, contentDescription = "Profile", tint = accent.primary, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(8.dp))
         PillTabs(

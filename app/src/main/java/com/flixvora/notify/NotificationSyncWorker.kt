@@ -27,9 +27,11 @@ class NotificationSyncWorker(
         if (messages.isEmpty()) return Result.success()
 
         val lastSeen = prefs.lastNotifiedMessageId
+        val lastSeenTime = prefs.lastNotifiedMessageTime
         val fresh = messages
             .filter { !it.isRead }
             .filter { it.id.ifBlank { it.messageId } != lastSeen }
+            .filter { lastSeenTime <= 0L || it.createTime <= 0L || it.createTime > lastSeenTime }
         if (fresh.isEmpty()) return Result.success()
 
         val payload = fresh.take(5).map { message ->
@@ -37,11 +39,16 @@ class NotificationSyncWorker(
         }
         FlixNotifier.showMessages(applicationContext, payload)
         prefs.lastNotifiedMessageId = fresh.first().id.ifBlank { fresh.first().messageId }
+        prefs.lastNotifiedMessageTime = fresh.maxOf { it.createTime }
         return Result.success()
     }
 
     companion object {
         private const val WORK_NAME = "flixvora_inbox_sync"
+
+        fun cancel(context: Context) {
+            runCatching { WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME) }
+        }
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<NotificationSyncWorker>(6, TimeUnit.HOURS)

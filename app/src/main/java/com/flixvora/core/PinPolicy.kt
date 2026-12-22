@@ -73,11 +73,13 @@ class PinAttemptLimiter(
     private val maxAttempts: Int = 10,
     private val firstLockMs: Long = 30_000L,
     private val secondLockMs: Long = 300_000L,
-    private val clock: () -> Long = { System.currentTimeMillis() }
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    initialFailures: Int = 0,
+    initialLockedUntil: Long = 0L,
 ) {
 
-    private var failures = 0
-    private var lockedUntil = 0L
+    private var failures = initialFailures.coerceAtLeast(0)
+    private var lockedUntil = initialLockedUntil.coerceAtLeast(0L)
 
     fun lockedForMs(): Long = (lockedUntil - clock()).coerceAtLeast(0L)
 
@@ -101,4 +103,6 @@ class PinAttemptLimiter(
     }
 
     fun failureCount(): Int = failures
+
+    fun lockedUntilMs(): Long = lockedUntil
 }

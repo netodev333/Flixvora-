@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,13 +69,15 @@ fun FlixBrowseScreen(
     showBack: Boolean = true,
 ) {
     val accent = LocalAccentTheme.current
-    val gridState = rememberLazyGridState()
+    val gridState = rememberSaveable(title, saver = androidx.compose.foundation.lazy.grid.LazyGridState.Saver) {
+        androidx.compose.foundation.lazy.grid.LazyGridState()
+    }
     GridScrollSound(gridState)
 
     var showFilters by remember { mutableStateOf(false) }
-    var genreFilter by remember { mutableStateOf<String?>(null) }
-    var yearFilter by remember { mutableStateOf<Int?>(null) }
-    var sortMode by remember { mutableStateOf(BrowseSort.RECOMMENDED) }
+    var genreFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var yearFilter by rememberSaveable { mutableStateOf<Int?>(null) }
+    var sortMode by rememberSaveable { mutableStateOf(BrowseSort.RECOMMENDED) }
 
     val genres = remember(items) { items.flatMap { it.genres }.filter { it.isNotBlank() }.distinct().take(14) }
     val years = remember(items) { items.map { it.year }.filter { it > 0 }.distinct().sortedDescending().take(12) }
@@ -91,7 +94,7 @@ fun FlixBrowseScreen(
     }
     val activeFilters = listOfNotNull(genreFilter, yearFilter?.toString()).size
 
-    val nearEnd by remember {
+    val nearEnd by remember(visibleItems.size, hasMore) {
         derivedStateOf {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             last >= visibleItems.size - 6

@@ -189,6 +189,7 @@ fun FlixSettingsScreen(
     val context = LocalContext.current
     var pinDialog by remember { mutableStateOf(PinDialogMode.HIDDEN) }
     var countrySheet by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf<String?>(null) }
     // Tapping a box opens that box: the page holds one section, and back returns to the grid.
     var openSection by rememberSaveable { mutableStateOf<SettingsSectionId?>(null) }
 
@@ -643,21 +644,21 @@ fun FlixSettingsScreen(
                                 subtitle = "Stored in this device's Room database",
                                 value = TextPlural.count(uiState.historyRows.size, "entry"),
                                 actionLabel = "Clear",
-                                onAction = onClearHistory,
+                                onAction = { confirmClear = "history" },
                             )
                             SettingsActionRow(
                                 title = "Downloads",
                                 subtitle = "Offline files and queue metadata",
                                 value = TextPlural.count(uiState.safeDownloads.size, "task"),
                                 actionLabel = "Clear",
-                                onAction = onClearDownloads,
+                                onAction = { confirmClear = "downloads" },
                             )
                             SettingsActionRow(
                                 title = "Search history",
                                 subtitle = "Recent queries kept for quick access",
                                 value = "",
                                 actionLabel = "Clear",
-                                onAction = onClearSearchHistory,
+                                onAction = { confirmClear = "searches" },
                             )
                             SettingsActionRow(
                                 title = "Country and dial code",
@@ -723,19 +724,62 @@ fun FlixSettingsScreen(
                     // Don't dismiss on error; ViewModel will set pinBusy=false and pinError=true
                     // The dialog stays open until success or user dismisses
                 },
-                error = uiState.pinError && !uiState.pinSetupRequired,
-                busy = uiState.pinBusy && uiState.pinSetupRequired,
+                error = uiState.pinError,
+                busy = uiState.pinBusy,
             )
             PinDialogMode.REMOVE -> PinEntryDialog(
                 title = "Remove parental PIN",
                 requiresCurrent = true,
+                requireNewPin = false,
                 confirmLabel = "Remove",
                 onDismiss = { pinDialog = PinDialogMode.HIDDEN },
                 onConfirm = { current, _ ->
                     onRemovePin(current ?: "")
                 },
-                error = uiState.pinError && !uiState.pinSetupRequired,
-                busy = uiState.pinBusy && !uiState.pinSetupRequired,
+                error = uiState.pinError,
+                busy = uiState.pinBusy,
+            )
+        }
+
+        confirmClear?.let { kind ->
+            AlertDialog(
+                onDismissRequest = { confirmClear = null },
+                title = {
+                    Text(
+                        when (kind) {
+                            "downloads" -> "Clear downloads?"
+                            "searches" -> "Clear search history?"
+                            else -> "Clear watch history?"
+                        },
+                        color = FlixColor.textPrimary,
+                    )
+                },
+                text = {
+                    Text(
+                        when (kind) {
+                            "downloads" -> "Every downloaded file and queue row is removed from this device."
+                            "searches" -> "Recent searches are removed from this device."
+                            else -> "Every watch-history row is removed from this device."
+                        },
+                        color = FlixColor.textSecondary,
+                        fontSize = FlixType.bodySm,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmClear = null
+                        when (kind) {
+                            "downloads" -> onClearDownloads()
+                            "searches" -> onClearSearchHistory()
+                            else -> onClearHistory()
+                        }
+                    }) { Text("Clear", color = FlixColor.error, fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClear = null }) {
+                        Text(stringResource(R.string.cancel), color = FlixColor.textSecondary)
+                    }
+                },
             )
         }
 
@@ -983,6 +1027,7 @@ fun FlixSettingsScreen(
     private fun PinEntryDialog(
         title: String,
         requiresCurrent: Boolean,
+        requireNewPin: Boolean = true,
         confirmLabel: String,
         onDismiss: () -> Unit,
         onConfirm: (String?, String) -> Unit,
@@ -994,9 +1039,8 @@ fun FlixSettingsScreen(
         var next by remember { mutableStateOf("") }
         var confirm by remember { mutableStateOf("") }
         val mismatch = next.isNotEmpty() && confirm.isNotEmpty() && next != confirm
-        val canConfirm = (!requiresCurrent || current.length >= 4) &&
-            next.length in 4..6 &&
-            next == confirm &&
+        val canConfirm = (!requiresCurrent || current.length in 4..6) &&
+            (!requireNewPin || (next.length in 4..6 && next == confirm)) &&
             !busy
 
         AlertDialog(
@@ -1009,15 +1053,17 @@ fun FlixSettingsScreen(
                         PinField("Current PIN", current, error = error) { current = it }
                         Spacer(Modifier.height(FlixDimen.s2))
                     }
-                    PinField("New PIN (4-6 digits)", next, error = error) { next = it }
-                    Spacer(Modifier.height(FlixDimen.s2))
-                    PinField("Confirm new PIN", confirm, error = mismatch) { confirm = it }
-                    if (mismatch) {
-                        Spacer(Modifier.height(FlixDimen.s1))
-                        Text(stringResource(R.string.pins_do_not_match), color = FlixColor.error, fontSize = FlixType.caption)
-                    } else if (error && requiresCurrent && current.isNotEmpty()) {
-                        Spacer(Modifier.height(FlixDimen.s1))
-                        Text(stringResource(R.string.incorrect_pin), color = FlixColor.error, fontSize = FlixType.caption)
+                    if (requireNewPin) {
+                        PinField("New PIN (4-6 digits)", next, error = error) { next = it }
+                        Spacer(Modifier.height(FlixDimen.s2))
+                        PinField("Confirm new PIN", confirm, error = mismatch) { confirm = it }
+                        if (mismatch) {
+                            Spacer(Modifier.height(FlixDimen.s1))
+                            Text(stringResource(R.string.pins_do_not_match), color = FlixColor.error, fontSize = FlixType.caption)
+                        } else if (error && requiresCurrent && current.isNotEmpty()) {
+                            Spacer(Modifier.height(FlixDimen.s1))
+                            Text(stringResource(R.string.incorrect_pin), color = FlixColor.error, fontSize = FlixType.caption)
+                        }
                     }
                 }
             },

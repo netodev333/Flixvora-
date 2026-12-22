@@ -17,6 +17,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,10 +46,14 @@ import com.flixvora.ui.design.LocalBottomBarSpace
 fun FlixNotificationsScreen(
     items: List<AppNotification>,
     isLoading: Boolean,
+    isLoadingMore: Boolean = false,
+    hasMore: Boolean = false,
     error: String?,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onOpen: (AppNotification) -> Unit,
+    onRead: (AppNotification) -> Unit = {},
 ) {
     val accent = LocalAccentTheme.current
     val bottomSpace = LocalBottomBarSpace.current
@@ -169,6 +174,23 @@ fun FlixNotificationsScreen(
                                     .size(8.dp)
                                     .clip(RoundedCornerShape(50))
                                     .background(accent.primary)
+                            )
+                        }
+                    }
+                }
+                if (hasMore) {
+                    item("inbox-load-more") {
+                        LaunchedEffect(items.size, hasMore) { onLoadMore() }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = FlixDimen.s4),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                color = accent.primary,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(22.dp),
                             )
                         }
                     }

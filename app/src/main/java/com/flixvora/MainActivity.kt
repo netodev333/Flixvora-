@@ -80,8 +80,8 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        extractTitleId(intent.data)?.let { deepLinkTitleId = it }
-        extractRoute(intent.data)?.let { deepLinkRoute = it }
+        deepLinkTitleId = extractTitleId(intent.data)
+        deepLinkRoute = extractRoute(intent.data)
         deepLinkSeq++
     }
 

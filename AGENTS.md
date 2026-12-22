@@ -961,3 +961,69 @@ be pasted from `/workspace/tools/rea-mcp.json`.
 - Download quality probing follows the same resource-id and detail-fallback path.
 - Tests: `StreamUrlPolicyTest`, `DataBridgeTest`, `ApiParsingTest` (real `subject_detail.json`
   fallback URLs), `ContentPolicyTest`; suite 489 tests, 0 failures.
+
+## v1.0.34 — 2026-12-11 security and data-quality sweep
+
+Source: `bug-audit/22-2026-12-11-v1.0.33-bug-bounty.md` (F-001…F-099).
+
+Fixed in this pass:
+- Cleartext is off by default (`usesCleartextTraffic="false"` + `res/xml/network_security_config.xml`);
+  only `127.0.0.1`/`localhost` may use HTTP for the on-device proxy.
+- `PlaybackMediaSessionService` is not exported. Backup/transfer rules exclude both
+  `flixvora_prefs.xml` and `flixvora_api_cache.xml`.
+- Local proxy: 1 MB body cap, header-line/byte caps, socket timeout, generic proxy errors,
+  path-only request logging, DNS-failure = blocked, IPv4-mapped/CGNAT/ULA/metadata rejection.
+  It binds loopback unless `enableLan(true)` is called by `CastController`; LAN closes on
+  cast end. Cast cookies are kept in a server-side map, not in the receiver URL.
+- `UpstreamConfig`/`ManifestUrl` validate HTTPS hosts and reject userinfo/ports/query; an HTTP
+  override is normalised to an HTTPS base. External links go through `ExternalLinkPolicy`
+  (http/https only).
+- Device metadata uses a per-install `PreferencesManager.deviceId`; the hard-coded GAID is gone.
+- Parsing: `subjectType` is authoritative for `isTvShow`; `seasonCount`/`description`/`genres`
+  read nested `map`; blank ids/names are dropped; `parseYear` takes a real 19xx/20xx token;
+  AniFam `year` is not its type; no invented ratings/years in the proxy or in stream ladders.
+- Cache: detail TTL, resource detectors serialise every field, 24 MB disk budget, `clearCaches`
+  deletes detail files, staff/season/comments cache only non-empty answers.
+- Downloads: atomic queue persistence, FAILED survives restart, autoRetries persisted, HLS
+  resume restarts when the segment count changes, free-space guard, subtitle extras are passed
+  through the intent, normal `Cookie:` headers are no longer split, exact task id playback,
+  completed rows ignore pause, and `resolveDownloadStream` fails rather than silently changing
+  audio language.
+- Player/navigation: `nextEpisodeOf` treats 0/0 as episode 1, stage height resets on close,
+  detail null is guarded, deep links clear stale title/route, resume falls back only for movies,
+  subtitle matching uses `LanguageCodes.same`, browse `nearEnd` is keyed, remove-PIN needs only
+  the current PIN, and unsupported source chips were removed.
+- Download/UI: an episode row now sends the sheet's audio/subtitle/quality choices; a refused
+  `DownloadService.enqueue` surfaces a toast instead of a false "started"; restricted playback
+  keeps its season/episode through the PIN dialog; skipped updates compare `versionCode`; the
+  country picker persists `localIso`/`localCountry`/`tvCountryIso`; cache clear deletes files;
+  turning notifications off cancels the worker and the worker dedupes by message time.
+- Data/UI polish: clear actions ask first, settings PIN dialogs no longer hide errors, Me uses
+  `safeWatchlistItems` and a locale-aware count, selection drops deleted downloads, the widget
+  shares one OkHttp client, zero ratings/bytes are hidden, share is guarded, a tapped inbox row
+  marks read, browse keeps its grid/filter state per title, and HLS relative URLs keep the base
+  query token.
+- Tests: `ExternalLinkPolicyTest`, cast proxy content-type coverage; suite 497 tests, 0 failures.
+
+### v1.0.34 — closing the remaining known gaps
+
+- **Ranking / Inbox paging**: both keep `page` + `hasMore` + `loadingMore`; `PagePaging.merge`
+  dedupes by id and a page that adds nothing ends the feed. The screens render a footer that
+  calls `loadMore*` only while `hasMore` is true.
+- **Widget history**: `WidgetSnapshots.saveHistory` publishes the last 24 Room rows as JSON;
+  the `RemoteViewsFactory` reads that snapshot, so no `runBlocking`/DB call sits on the
+  launcher thread. A first-run `HistorySnapshotWorker` fills it when no snapshot exists.
+- **PIN lockout survives restart**: failure count and `lockedUntil` are persisted in
+  `pin_failure_count` / `pin_locked_until_ms`; `PinAttemptLimiter` accepts both as initial
+  state. A correct PIN resets and clears them.
+- **Spoiler comments**: the raw comment adapter reads `isSpoiler`/`hasSpoiler`/`spoiler`
+  plus `[spoiler]` and `Spoiler:` markers, so the existing reveal UI actually receives the flag.
+- **Signing key**: no key literal remains in source. `movieBoxSigningKey` comes from
+  `-PmovieBoxSigningKey`, `local.properties`, or the `MOVIEBOX_SIGNING_KEY` CI secret;
+  `SigningKey.bytes()` returns null when absent and requests fail closed.
+- **Session cookie**: `SecureStore` encrypts it with an Android Keystore AES/GCM key; the old
+  plaintext key is migrated and removed on first read.
+- **LAN cast token**: the token moved from `?token=` to a `/cast-proxy/<token>` path segment,
+  and `redactedPath()` keeps it out of logcat. Cookie data stays in the server-side map.
+- Tests added: `PagePagingTest`, `CommentSpoilerTest`, persisted-lockout case in
+  `PinPolicyTest`, updated cast URL assertions.

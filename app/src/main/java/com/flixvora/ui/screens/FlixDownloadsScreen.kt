@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -119,6 +120,10 @@ fun FlixDownloadsScreen(
         if (task.status == DownloadStatus.COMPLETED) task.sizeMb else task.sizeMb * task.progress / 100
     }
     val usedFraction = (usedMb.toFloat() / STORAGE_BUDGET_MB).coerceIn(0f, 1f)
+    LaunchedEffect(uiState.safeDownloads) {
+        val ids = uiState.safeDownloads.map { it.id }.toSet()
+        if (selected.any { it !in ids }) selected = selected.intersect(ids)
+    }
     val selectionMode = selected.isNotEmpty()
     var confirmClearAll by remember { mutableStateOf(false) }
 
@@ -342,7 +347,7 @@ fun FlixDownloadsScreen(
                             if (selectionMode) {
                                 selected = if (isSelected) selected - task.id else selected + task.id
                             } else if (task.status == DownloadStatus.COMPLETED) {
-                                onPlayTask(task.titleId)
+                                onPlayTask(task.id)
                             } else {
                                 onToggleTaskStatus(task.id)
                             }

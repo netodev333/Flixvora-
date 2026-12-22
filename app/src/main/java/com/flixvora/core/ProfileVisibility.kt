@@ -15,7 +15,9 @@ import com.flixvora.data.ProfileType
  */
 object ProfileVisibility {
 
-    private val blockedAgeRatings = setOf("R", "TV-MA", "18+")
+    private val blockedAgeRatings = setOf(
+        "R", "NC-17", "X", "XXX", "A", "18+", "18", "TV-MA", "TV-MA-S", "MA", "MATURE",
+    )
 
     fun isVisible(profile: ProfileType, isRestricted: Boolean, ageRating: String): Boolean =
         when (profile) {

@@ -37,23 +37,15 @@ private class ContinueWatchingFactory(private val context: Context) : RemoteView
         // PIN: it always renders the Safe rule, whatever profile the app is in.
         val profile = ProfileType.SAFE
         val restricted = prefs.restrictedTitleIds
-        rows = context.recentHistory(12)
-            .filter { entity ->
-                ProfileVisibility.isVisibleById(entity.subjectId, restricted, profile)
-            }
-            .map { entity ->
-                val progress = if (entity.totalTime > 0) {
-                    ((entity.seeTime * 100) / entity.totalTime).coerceIn(0, 100)
-                } else 0
-                val detail = buildString {
-                    if (entity.isTvShow && entity.season > 0) append("S${entity.season} E${entity.episode} · ")
-                    append("$progress% watched")
-                }
+        rows = (WidgetSnapshots.historyRows(context) ?: emptyList())
+            .filter { row -> ProfileVisibility.isVisibleById(row.subjectId, restricted, profile) }
+            .take(12)
+            .map { row ->
                 WidgetRow(
-                    subjectId = entity.subjectId,
-                    title = entity.name,
-                    detail = detail,
-                    posterUrl = entity.poster
+                    subjectId = row.subjectId,
+                    title = row.title,
+                    detail = row.detail,
+                    posterUrl = row.posterUrl
                 )
             }
         // Fetch posters here, off the row path: getViewAt must not block on HTTP.

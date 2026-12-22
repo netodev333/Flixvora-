@@ -150,13 +150,15 @@ class DownloadService : Service() {
         const val EXTRA_POSTER = "poster"
         const val EXTRA_QUALITY = "quality"
         const val EXTRA_SUBJECT = "subject_id"
+        const val EXTRA_SUBTITLE_URL = "subtitle_url"
+        const val EXTRA_SUBTITLE_LANGUAGE = "subtitle_language"
 
         private val _snapshot = MutableStateFlow(DownloadSnapshot(0L, emptyList()))
 
         /** Queued + active + paused tasks, oldest first. Completed ones drop out. */
         val snapshots: StateFlow<DownloadSnapshot> = _snapshot
 
-        fun enqueue(context: Context, task: DownloadTask) {
+        fun enqueue(context: Context, task: DownloadTask): Boolean {
             val intent = Intent(context, DownloadService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_ID, task.id)
@@ -167,8 +169,10 @@ class DownloadService : Service() {
                 putExtra(EXTRA_QUALITY, task.quality)
                 putExtra(EXTRA_POSTER, task.posterUrl)
                 putExtra(EXTRA_SUBJECT, task.subjectId)
+                putExtra(EXTRA_SUBTITLE_URL, task.subtitleUrl)
+                putExtra(EXTRA_SUBTITLE_LANGUAGE, task.subtitleLanguage)
             }
-            startSafely(context, intent)
+            return startSafely(context, intent)
         }
 
         fun pause(context: Context, id: Long) = send(context, id, ACTION_PAUSE)
@@ -292,15 +296,17 @@ class DownloadService : Service() {
             startSafely(context, intent)
         }
 
-        private fun startSafely(context: Context, intent: Intent) {
-            try {
+        private fun startSafely(context: Context, intent: Intent): Boolean {
+            return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)
                 } else {
                     context.startService(intent)
                 }
+                true
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start DownloadService", e)
+                false
             }
         }
     }
@@ -385,7 +391,10 @@ class DownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Promote to foreground immediately so the OS never kills us mid-download.
-        startForegroundCompat(buildNotification(null))
+        if (!startForegroundCompat(buildNotification(null))) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         when (intent?.action) {
             ACTION_START -> {
@@ -401,7 +410,9 @@ class DownloadService : Service() {
                             isHls = intent.getBooleanExtra(EXTRA_IS_HLS, false),
                             posterUrl = intent.getStringExtra(EXTRA_POSTER).orEmpty(),
                             quality = intent.getStringExtra(EXTRA_QUALITY).orEmpty(),
-                            subjectId = intent.getStringExtra(EXTRA_SUBJECT).orEmpty()
+                            subjectId = intent.getStringExtra(EXTRA_SUBJECT).orEmpty(),
+                            subtitleUrl = intent.getStringExtra(EXTRA_SUBTITLE_URL).orEmpty(),
+                            subtitleLanguage = intent.getStringExtra(EXTRA_SUBTITLE_LANGUAGE).orEmpty()
                         )
                     )
                 }
@@ -515,6 +526,7 @@ class DownloadService : Service() {
 
     private suspend fun runPump() {
         while (scope.isActive) {
+            if (wakeLock?.isHeld != true) acquireWakeLock()
             val next = claimNextTask()
             if (next == null) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -588,6 +600,21 @@ class DownloadService : Service() {
         if (existing > 0) requestBuilder.header("Range", "bytes=$existing-")
 
         client.newCall(requestBuilder.build()).execute().use { resp ->
+            // A stale or changed remote file answers 416 or a range that starts elsewhere.
+            // Restarting from zero is the only way out; retrying the same offset never succeeds.
+            if (resp.code == 416 && existing > 0) {
+                part.delete()
+                task.downloadedBytes = 0L
+                return downloadDirect(task)
+            }
+            val contentRange = resp.header("Content-Range").orEmpty()
+            if (existing > 0 && resp.code == 206 && contentRange.isNotBlank() &&
+                !contentRange.startsWith("bytes $existing-")
+            ) {
+                part.delete()
+                task.downloadedBytes = 0L
+                return downloadDirect(task)
+            }
             if (!resp.isSuccessful) throw Exception("HTTP ${resp.code}")
             val body = resp.body ?: throw Exception("Empty response")
             val contentType = resp.header("Content-Type").orEmpty().lowercase()
@@ -604,6 +631,7 @@ class DownloadService : Service() {
             }
             val contentLength = body.contentLength()
             task.totalBytes = if (contentLength > 0) existing + contentLength else 0L
+            requireFreeSpace(dir, if (contentLength > 0) contentLength else 64L * 1024 * 1024)
 
             RandomAccessFile(part, "rw").use { raf ->
                 if (!append) raf.setLength(0)
@@ -681,6 +709,12 @@ class DownloadService : Service() {
 
         task.totalSegments = playlist.segments.size
         var resumeIndex = task.segmentIndex.coerceIn(0, playlist.segments.size)
+        if (resumeIndex > 0 && task.totalSegments > 0 && task.totalSegments != playlist.segments.size) {
+            resumeIndex = 0
+            task.segmentIndex = 0
+            task.downloadedBytes = 0L
+            task.safeOffset = 0L
+        }
         if (resumeIndex > 0) {
             // A stale index (no .part) or a changed init segment would splice two different
             // fMP4 headers into one file, so those resumes restart instead of guessing.
@@ -693,6 +727,7 @@ class DownloadService : Service() {
             }
         }
 
+        requireFreeSpace(dir, 64L * 1024 * 1024)
         val keys = HashMap<String, ByteArray>()
         var writtenInit = playlist.segments.firstOrNull()?.initSegment
         var segments = playlist.segments
@@ -763,6 +798,9 @@ class DownloadService : Service() {
                     }
                 }
 
+                if (MediaSignature.looksLikeText(bytes)) {
+                    throw Exception("Segment ${i + 1} returned a web page instead of media")
+                }
                 raf.write(bytes)
                 task.segmentIndex = i + 1
                 task.safeOffset = raf.filePointer
@@ -1016,7 +1054,8 @@ class DownloadService : Service() {
         val cookies = task.cookies
         if (cookies.isNotEmpty()) {
             val looksLikeHeaderBag = cookies.contains("=") &&
-                (cookies.contains("Referer=") || cookies.contains("Origin=") || cookies.contains(";"))
+                (cookies.contains("Referer=") || cookies.contains("Origin=") ||
+                    cookies.contains("User-Agent=") || cookies.contains("X-"))
             if (looksLikeHeaderBag) {
                 cookies.split(";").forEach { pair ->
                     val parts = pair.split("=", limit = 2)
@@ -1035,6 +1074,13 @@ class DownloadService : Service() {
     }
 
     // -------------------------------------------------------------- helpers
+
+    private fun requireFreeSpace(dir: File, needed: Long) {
+        val free = dir.usableSpace
+        if (free > 0 && free < needed.coerceAtLeast(64L * 1024 * 1024)) {
+            throw Exception("Not enough free storage (${free / (1024 * 1024)} MB available)")
+        }
+    }
 
     private fun storageDir(): File {
         try {
@@ -1129,9 +1175,16 @@ class DownloadService : Service() {
                     put("subtitleUrl", t.subtitleUrl)
                     put("subtitleLanguage", t.subtitleLanguage)
                     put("safeOffset", t.safeOffset)
+                    put("autoRetries", t.autoRetries)
                 })
             }
-            File(filesDir, STATE_FILE).writeText(arr.toString())
+            val target = File(filesDir, STATE_FILE)
+            val temp = File(filesDir, "$STATE_FILE.tmp")
+            temp.writeText(arr.toString())
+            if (!temp.renameTo(target)) {
+                target.writeText(arr.toString())
+                temp.delete()
+            }
         } catch (e: Exception) {
             Log.w(TAG, "persist failed: ${e.message}")
         }
@@ -1162,7 +1215,8 @@ class DownloadService : Service() {
                 // task is restored as-is so the Downloads list survives restarts.
                 val restoredStatus = when (storedStatus) {
                     DownloadStatus.COMPLETED -> DownloadStatus.COMPLETED
-                    DownloadStatus.PAUSED, DownloadStatus.FAILED -> DownloadStatus.PAUSED
+                    DownloadStatus.FAILED -> DownloadStatus.FAILED
+                    DownloadStatus.PAUSED -> DownloadStatus.PAUSED
                     else -> DownloadStatus.QUEUED
                 }
                 DownloadTask(
@@ -1181,6 +1235,7 @@ class DownloadService : Service() {
                     subtitleUrl = o.optString("subtitleUrl"),
                     subtitleLanguage = o.optString("subtitleLanguage"),
                     safeOffset = o.optLong("safeOffset"),
+                    autoRetries = o.optInt("autoRetries"),
                     allowMetered = o.optBoolean("allowMetered"),
                     mediaUrl = o.optString("mediaUrl"),
                     segmentIndex = o.optInt("segmentIndex"),
@@ -1190,6 +1245,8 @@ class DownloadService : Service() {
                     // looked like a user pause and never resumed on its own.
                     if (restoredStatus == DownloadStatus.PAUSED) {
                         task.error = o.optString("error").takeIf { it == WAITING_FOR_WIFI }
+                    } else if (restoredStatus == DownloadStatus.FAILED) {
+                        task.error = o.optString("error").ifBlank { "Download failed" }
                     }
                 }
             }
@@ -1233,15 +1290,17 @@ class DownloadService : Service() {
         } catch (_: Throwable) {}
     }
 
-    private fun startForegroundCompat(notification: Notification) {
-        try {
+    private fun startForegroundCompat(notification: Notification): Boolean {
+        return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+            true
         } catch (e: Exception) {
             Log.e(TAG, "startForeground failed", e)
+            false
         }
     }
 

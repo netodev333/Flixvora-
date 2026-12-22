@@ -9,6 +9,8 @@ import android.content.Intent
 import android.widget.RemoteViews
 import com.flixvora.MainActivity
 import com.flixvora.R
+import com.flixvora.data.local.HistoryEntity
+import org.json.JSONArray
 
 /**
  * Widgets cannot hit the network themselves, so the app publishes a small text
@@ -19,6 +21,56 @@ object WidgetSnapshots {
     private const val PREFS = "flixvora_prefs"
     private const val KEY_TRENDING = "widget_trending_lines"
     private const val KEY_TRENDING_TITLE = "widget_trending_title"
+    private const val KEY_HISTORY = "widget_history_rows"
+
+    data class HistoryRow(
+        val subjectId: String,
+        val title: String,
+        val detail: String,
+        val posterUrl: String
+    )
+
+    fun saveHistory(context: Context, history: List<HistoryEntity>) {
+        val array = JSONArray()
+        history.take(24).forEach { entity ->
+            val progress = if (entity.totalTime > 0) {
+                ((entity.seeTime * 100) / entity.totalTime).coerceIn(0, 100)
+            } else 0
+            val detail = buildString {
+                if (entity.isTvShow && entity.season > 0) append("S${entity.season} E${entity.episode} · ")
+                append("$progress% watched")
+            }
+            array.put(
+                org.json.JSONObject()
+                    .put("id", entity.subjectId)
+                    .put("title", entity.name)
+                    .put("detail", detail)
+                    .put("poster", entity.poster)
+            )
+        }
+        prefs(context).edit().putString(KEY_HISTORY, array.toString()).apply()
+    }
+
+    /** Null means the app has not published a history snapshot yet. */
+    fun historyRows(context: Context): List<HistoryRow>? {
+        val raw = prefs(context).getString(KEY_HISTORY, null) ?: return null
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    add(
+                        HistoryRow(
+                            subjectId = item.optString("id"),
+                            title = item.optString("title"),
+                            detail = item.optString("detail"),
+                            posterUrl = item.optString("poster"),
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
 
     fun saveTrending(context: Context, title: String, lines: List<String>) {
         write(context, KEY_TRENDING, KEY_TRENDING_TITLE, title, lines)

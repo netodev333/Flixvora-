@@ -153,6 +153,9 @@ fun FlixvoraApp(
         val haze = rememberFlixHazeState()
         // Measured height of the stage frame; the page under it starts exactly below it.
         var stageHeight by remember { mutableStateOf(0.dp) }
+        LaunchedEffect(uiState.activePlayerSession == null) {
+            if (uiState.activePlayerSession == null) stageHeight = 0.dp
+        }
         val barsFloat = uiState.overlay == AppOverlay.NONE &&
             uiState.selectedDetail == null &&
             uiState.browseTabId == null &&
@@ -350,9 +353,12 @@ fun FlixvoraApp(
                             items = uiState.safeRankItems,
                             selectedType = uiState.rankCategoryType,
                             isLoading = uiState.rankLoading,
+                            isLoadingMore = uiState.rankLoadingMore,
+                            hasMore = uiState.rankHasMore,
                             error = uiState.rankError,
                             onBack = { viewModel.closeOverlay() },
                             onRetry = { viewModel.loadRank(force = true) },
+                            onLoadMore = { viewModel.loadMoreRank() },
                             onSelectCategory = { viewModel.selectRankCategory(it) },
                             onOpenTitle = { item -> viewModel.openDetail(item) }
                         )
@@ -367,15 +373,19 @@ fun FlixvoraApp(
                         AppScreen.INBOX -> FlixNotificationsScreen(
                             items = uiState.inbox,
                             isLoading = uiState.inboxLoading,
+                            isLoadingMore = uiState.inboxLoadingMore,
+                            hasMore = uiState.inboxHasMore,
                             error = uiState.inboxError,
                             onBack = {
                                 viewModel.closeOverlay()
                                 viewModel.markInboxRead()
                             },
                             onRetry = { viewModel.loadInbox(force = true) },
+                            onLoadMore = { viewModel.loadMoreInbox() },
+                            onRead = { viewModel.markInboxRead() },
                             onOpen = { item ->
                                 val url = item.linkUrl
-                                if (!url.isNullOrBlank()) {
+                                if (com.flixvora.core.ExternalLinkPolicy.isSafe(url)) {
                                     runCatching {
                                         context.startActivity(
                                             Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
@@ -395,8 +405,7 @@ fun FlixvoraApp(
                             onBrowse = { viewModel.closeOverlay() }
                         )
 
-                        AppScreen.DETAIL -> {
-                            val detail = uiState.selectedDetail!!
+                        AppScreen.DETAIL -> uiState.selectedDetail?.let { detail ->
                             FlixDetailScreen(
                                 title = detail,
                                 minimalPlayer = uiState.playerMode == PlayerMode.STAGE && stageHeight > 0.dp,
@@ -448,7 +457,6 @@ fun FlixvoraApp(
                                 onNotify = { viewModel.showToast(it) }
                             )
                         }
-
 
                         AppScreen.BROWSE -> FlixBrowseScreen(
                             title = uiState.browseTitle,
@@ -686,13 +694,15 @@ fun FlixvoraApp(
             latestVersion = update.latestVersion,
             forceUpdate = update.forceUpdate,
             skippedVersion = uiState.skippedUpdateVersion,
+            latestVersionCode = update.latestVersionCode,
+            skippedVersionCode = uiState.skippedUpdateVersionCode,
             playerOpen = uiState.activePlayerSession != null,
         )
         if (updateGate) {
             FlixUpdateGate(
                 update = update,
                 onUpdateNow = { viewModel.downloadUpdate() },
-                onLater = { update.latestVersion?.let(viewModel::skipUpdate) },
+                onLater = { update.latestVersion?.let { viewModel.skipUpdate(it, update.latestVersionCode) } },
                 onUninstall = { viewModel.requestUninstallForSignatureChange() },
             )
         }

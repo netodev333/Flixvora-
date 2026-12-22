@@ -90,6 +90,21 @@ class PinPolicyTest {
     }
 
     @Test
+    fun `limiter restores a persisted lockout`() {
+        var now = 1_000L
+        val limiter = PinAttemptLimiter(
+            clock = { now },
+            initialFailures = 5,
+            initialLockedUntil = now + 30_000L,
+        )
+        assertTrue(limiter.isLocked())
+        assertEquals(5, limiter.failureCount())
+        assertEquals(now + 30_000L, limiter.lockedUntilMs())
+        now += 31_000L
+        assertFalse(limiter.isLocked())
+    }
+
+    @Test
     fun `limiter reset clears the lockout`() {
         var now = 0L
         val limiter = PinAttemptLimiter(clock = { now })

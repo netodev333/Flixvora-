@@ -54,6 +54,9 @@ object CastController {
          */
         override fun onSessionEnded(session: CastSession, error: Int) {
             pending = null
+            appContext?.applicationContext?.let { context ->
+                (context as? com.flixvora.FlixvoraApplication)?.server?.enableLan(false)
+            }
             publish(false)
         }
 
@@ -154,8 +157,12 @@ object CastController {
             Log.d(TAG, "Not castable: $url")
             return false
         }
+        val receiverUrl = receiverUrlFor(url, headers) ?: run {
+            Log.w(TAG, "No LAN address; refusing to cast a stream the TV cannot reach")
+            return false
+        }
         pending = CastMediaPolicy.buildRequest(
-            url = receiverUrlFor(url, headers),
+            url = receiverUrl,
             title = title,
             subtitle = subtitle,
             headers = headers,
@@ -183,14 +190,16 @@ object CastController {
      * send the CDN Cookie. Route it through the LAN proxy when the phone has an
      * address, otherwise hand over the raw URL so public streams still play.
      */
-    private fun receiverUrlFor(url: String, headers: Map<String, String>): String {
-        val context = appContext ?: return url
-        val wifiIp = LanAddress.currentIp(context) ?: return url
+    private fun receiverUrlFor(url: String, headers: Map<String, String>): String? {
+        val context = appContext ?: return null
+        val wifiIp = LanAddress.currentIp(context) ?: return null
+        (context.applicationContext as? com.flixvora.FlixvoraApplication)?.server?.enableLan(true)
+        LocalMovieBoxServer.rememberCastCookie(url, CastMediaPolicy.cookieOf(headers))
         return CastMediaPolicy.receiverUrl(
             streamUrl = url,
             wifiIp = wifiIp,
             port = PROXY_PORT,
-            cookie = CastMediaPolicy.cookieOf(headers),
+            cookie = "",
             token = LocalMovieBoxServer.lanToken()
         )
     }
@@ -244,6 +253,9 @@ object CastController {
     fun stopCasting() {
         runCatching { currentSession()?.remoteMediaClient?.stop() }
         pending = null
+        appContext?.applicationContext?.let { context ->
+            (context as? com.flixvora.FlixvoraApplication)?.server?.enableLan(false)
+        }
         publish(false)
     }
 }

@@ -10,7 +10,13 @@ object ManifestUrl {
     fun resolve(baseUrl: String, candidate: String?): String? {
         val value = candidate?.trim().orEmpty()
         if (value.isEmpty()) return null
-        if (value.startsWith("http://", true) || value.startsWith("https://", true)) return value
-        return runCatching { java.net.URI(baseUrl).resolve(value).toString() }.getOrNull()
+        val resolved = if (value.startsWith("https://", true)) {
+            value
+        } else if (value.contains("://")) {
+            return null
+        } else {
+            runCatching { java.net.URI(baseUrl).resolve(value).toString() }.getOrNull() ?: return null
+        }
+        return resolved.takeIf { it.startsWith("https://", ignoreCase = true) }
     }
 }

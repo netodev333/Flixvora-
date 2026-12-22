@@ -379,7 +379,7 @@ class AppInteractionTest {
         compose.onNodeWithText("Completed (1)").performClick()
         // The row lives in a SwipeToDismissBox; drive the click through semantics.
         compose.onNodeWithText("Heart of the Beast").performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(listOf("t2"), played)
+        assertEquals(listOf("d2"), played)
     }
 
     @Test

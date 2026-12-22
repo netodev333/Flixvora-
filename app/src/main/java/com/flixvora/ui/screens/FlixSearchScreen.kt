@@ -188,7 +188,7 @@ fun FlixSearchScreen(
                         },
                         message = uiState.loadError
                             ?: if (uiState.isLoading) "Popular titles appear as soon as the catalogue answers."
-                            else "The catalogue is empty. Pull to refresh or check your connection.",
+                            else "The catalogue is empty. Check your connection and try again.",
                         actionLabel = if (uiState.isLoading) null else "Retry",
                         onAction = onRefresh,
                         modifier = Modifier.padding(horizontal = FlixDimen.screenPadding),

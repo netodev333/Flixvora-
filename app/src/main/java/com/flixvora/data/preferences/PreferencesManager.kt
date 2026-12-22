@@ -10,6 +10,13 @@ class PreferencesManager(context: Context) {
     val context: Context = context.applicationContext
     private val prefs: SharedPreferences = context.getSharedPreferences("flixvora_prefs", Context.MODE_PRIVATE)
 
+    /** Per-install identifier; never a shared hard-coded fingerprint. */
+    val deviceId: String
+        get() = prefs.getString("device_id", null)?.takeIf { it.isNotBlank() }
+            ?: java.util.UUID.randomUUID().toString().replace("-", "").also {
+                prefs.edit().putString("device_id", it).apply()
+            }
+
     companion object {
         const val PROVIDER_MOVIEBOX = "moviebox"
         const val PROVIDER_ANIFAM = "anifam"
@@ -23,6 +30,7 @@ class PreferencesManager(context: Context) {
         const val KEY_IS_DEVELOPER = "is_developer"
         const val KEY_MOCK_HOST = "mock_host_key"
         const val KEY_SESSION_ID_COOKIE = "session_id_cookie"
+        const val KEY_SESSION_ID_COOKIE_ENCRYPTED = "session_id_cookie_encrypted"
         const val KEY_ANIFAM_AUTH_TOKEN = "anifam_auth_token"
         const val KEY_ANIFAM_USER_INFO = "anifam_user_info"
         const val KEY_LAST_UPDATE_DISMISSED = "last_update_dismissed_timestamp"
@@ -143,8 +151,33 @@ class PreferencesManager(context: Context) {
         set(value) = prefs.edit().putString(KEY_MOCK_HOST, value).apply()
 
     var sessionIdCookie: String
-        get() = prefs.getString(KEY_SESSION_ID_COOKIE, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_SESSION_ID_COOKIE, value).apply()
+        get() {
+            val encrypted = prefs.getString(KEY_SESSION_ID_COOKIE_ENCRYPTED, null)
+            if (!encrypted.isNullOrEmpty()) {
+                return com.flixvora.core.SecureStore.decrypt(encrypted).orEmpty()
+            }
+            // Migrate a cookie written by an older build, then drop the plaintext copy.
+            val legacy = prefs.getString(KEY_SESSION_ID_COOKIE, "") ?: ""
+            if (legacy.isNotEmpty()) {
+                val upgraded = com.flixvora.core.SecureStore.encrypt(legacy)
+                if (upgraded != null) {
+                    prefs.edit()
+                        .putString(KEY_SESSION_ID_COOKIE_ENCRYPTED, upgraded)
+                        .remove(KEY_SESSION_ID_COOKIE)
+                        .apply()
+                }
+            }
+            return legacy
+        }
+        set(value) {
+            val encrypted = if (value.isEmpty()) null else com.flixvora.core.SecureStore.encrypt(value)
+            prefs.edit().apply {
+                if (encrypted != null) putString(KEY_SESSION_ID_COOKIE_ENCRYPTED, encrypted)
+                else remove(KEY_SESSION_ID_COOKIE_ENCRYPTED)
+                // A plaintext copy must never survive a write.
+                remove(KEY_SESSION_ID_COOKIE)
+            }.apply()
+        }
 
     var lastUpdateDismissedMillis: Long
         get() = prefs.getLong(KEY_LAST_UPDATE_DISMISSED, 0L)
@@ -205,6 +238,32 @@ class PreferencesManager(context: Context) {
     var skippedUpdateVersion: String?
         get() = prefs.getString(KEY_SKIPPED_UPDATE, null)
         set(value) = prefs.edit().putString(KEY_SKIPPED_UPDATE, value).apply()
+
+    /** The build the user skipped, so a re-published APK with the same name still prompts. */
+    var skippedUpdateVersionCode: Int
+        get() = prefs.getInt("skipped_update_code", 0)
+        set(value) = prefs.edit().putInt("skipped_update_code", value).apply()
+
+    var pinFailureCount: Int
+        get() = prefs.getInt("pin_failure_count", 0)
+        set(value) = prefs.edit().putInt("pin_failure_count", value.coerceAtLeast(0)).apply()
+
+    var pinLockedUntilMs: Long
+        get() = prefs.getLong("pin_locked_until_ms", 0L)
+        set(value) = prefs.edit().putLong("pin_locked_until_ms", value.coerceAtLeast(0L)).apply()
+
+    var backgroundAudioEnabled: Boolean
+        get() = prefs.getBoolean("background_audio_enabled", true)
+        set(value) = prefs.edit().putBoolean("background_audio_enabled", value).apply()
+
+    var remindedReleases: Set<String>
+        get() = prefs.getStringSet("reminded_releases", emptySet()) ?: emptySet()
+        set(value) = prefs.edit().putStringSet("reminded_releases", value).apply()
+
+    /** Newest inbox message already announced, so older unread rows are not notified again. */
+    var lastNotifiedMessageTime: Long
+        get() = prefs.getLong("last_notified_message_time", 0L)
+        set(value) = prefs.edit().putLong("last_notified_message_time", value).apply()
 
     var subtitleSizeSp: Int
         get() = prefs.getInt(KEY_SUBTITLE_SIZE, 16)

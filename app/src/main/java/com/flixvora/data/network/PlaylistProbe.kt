@@ -25,10 +25,17 @@ object PlaylistProbe {
     /** Distinct renditions of [url], best first. Empty when the URL is not an HLS master. */
     suspend fun renditions(url: String, headers: Map<String, String> = emptyMap()): List<HlsVariant> =
         withContext(Dispatchers.IO) {
-            if (!url.contains(".m3u8", ignoreCase = true)) return@withContext emptyList()
-            val request = Request.Builder().url(url).get().apply {
-                headers.forEach { (name, value) -> if (name.isNotBlank()) header(name, value) }
-            }.build()
+            val lower = url.lowercase()
+            // A signed HLS master is often extensionless; a direct file must not be pulled
+            // into memory just to find out. Range-read the first few KB and inspect it.
+            if (lower.contains(".mp4") || lower.contains(".m4v") || lower.contains(".webm") ||
+                lower.contains(".ts") || lower.contains(".mp3") || lower.contains(".m4a")
+            ) return@withContext emptyList()
+            val request = Request.Builder().url(url).get()
+                .header("Range", "bytes=0-8191")
+                .apply {
+                    headers.forEach { (name, value) -> if (name.isNotBlank()) header(name, value) }
+                }.build()
             val text = runCatching {
                 client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) "" else response.body?.string().orEmpty()

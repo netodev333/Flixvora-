@@ -333,20 +333,12 @@ class MovieBoxSignatureInterceptor(private val prefs: PreferencesManager) : Inte
         // Cryptographic App Signature
         var signatureHeader = ""
         try {
-            // Kept as an encoded literal so the raw secret never appears verbatim in
-            // source or in the packaged dex; decoded to the same value at runtime.
-            val keyStr = String(
-                Base64.decode("NzZpUmwwN3MweFNOOWpxbUVXQXQ3OUVCSlp1bElRSXNWNjRGWnIyTw==", Base64.DEFAULT),
-                Charsets.UTF_8
-            )
-            val keyBytes = try {
-                Base64.decode(keyStr, Base64.DEFAULT)
-            } catch (e: Exception) {
-                keyStr.toByteArray()
-            }
-            val signatureDigest = hmacMd5(keyBytes, canonicalString.toByteArray())
+            val keyBytes = com.flixvora.core.SigningKey.bytes()
+            if (keyBytes != null) {
+                val signatureDigest = hmacMd5(keyBytes, canonicalString.toByteArray())
             val base64Sig = Base64.encodeToString(signatureDigest, Base64.NO_WRAP)
-            signatureHeader = "$timestamp|2|$base64Sig"
+                signatureHeader = "$timestamp|2|$base64Sig"
+            }
         } catch (e: Exception) {
             // Ignore
         }
@@ -374,9 +366,9 @@ class MovieBoxSignatureInterceptor(private val prefs: PreferencesManager) : Inte
               "os": "android",
               "os_version": "12",
               "install_ch": "ps",
-              "device_id": "8c5da15be6ca34e724a27bc102cd8bcf",
+              "device_id": "${prefs.deviceId}",
               "install_store": "ps",
-              "gaid": "4b6c3748-8dfa-4fb6-bda9-163a98e8dfa9",
+              "gaid": "",
               "brand": "Google",
               "model": "Pixel 6",
               "system_language": "en",
@@ -523,7 +515,7 @@ fun rewriteStreamJson(jsonStr: String): String {
                 mapOf(
                     "quality" to (ownLabel ?: streamLadder.firstOrNull()?.let { "${it}p" } ?: "Auto"),
                     "url" to streamUrl,
-                    "size" to (if (totalSize > 0L) totalSize.toString() else ""),
+                    "size" to (if (totalSize > 0L && serverStreamList.size == 1) totalSize.toString() else ""),
                     "cookie" to ((stream["cookie"] ?: stream["signCookie"])?.toString() ?: cookie),
                     "resolutions" to streamLadder.joinToString(","),
                     "track" to ((stream["track"] ?: stream["lanName"])?.toString() ?: ""),
@@ -531,7 +523,7 @@ fun rewriteStreamJson(jsonStr: String): String {
             )
         }
     } else if (url.isNotEmpty()) {
-        val heights = ladder.ifEmpty { listOf(1080, 720, 480) }
+        val heights = ladder
         streamList.add(
             mapOf(
                 "quality" to "Auto",
@@ -546,11 +538,11 @@ fun rewriteStreamJson(jsonStr: String): String {
     val subtitles = (parsed["subtitles"] ?: parsed["subTitleList"]) as? List<Map<String, Any?>>
         ?: emptyList()
     val subTitleList = subtitles.map { sub ->
-        val lan = sub["lan"] as? String ?: ""
+        val lan = (sub["lan"] ?: sub["language"]) as? String ?: ""
         val lanName = sub["lanName"] as? String ?: ""
         val subUrl = sub["url"] as? String ?: ""
         mapOf(
-            "language" to (lanName.ifEmpty { lan.ifEmpty { "English" } }),
+            "language" to (lanName.ifEmpty { lan.ifEmpty { "Unknown" } }),
             "url" to subUrl,
             "format" to (if (subUrl.endsWith(".vtt", ignoreCase = true)) "vtt" else "srt"),
         )

@@ -69,8 +69,13 @@ android {
   // putting them in gradle.properties on the build machine (gitignored). A
   // missing key yields an empty BuildConfig field and the feature that needs it
   // degrades instead of shipping a credential.
+  val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+  }
+
   fun credential(name: String): String =
-    (project.findProperty(name) as String?)?.trim().orEmpty()
+    ((project.findProperty(name) as String?) ?: localProperties.getProperty(name))?.trim().orEmpty()
 
   if (credential("tmdbApiKey1").isEmpty()) {
     logger.lifecycle("TMDB API key not configured (tmdbApiKey1); OTT/TMDB discovery is disabled in this build.")
@@ -81,6 +86,12 @@ android {
   val tmdbApiKey1 = credential("tmdbApiKey1")
   val tmdbApiKey2 = credential("tmdbApiKey2")
   val openSubtitlesApiKey = credential("openSubtitlesApiKey")
+  // MovieBox request signing key. Never commit it: pass -PmovieBoxSigningKey=...
+  // or put movieBoxSigningKey in local.properties / the CI secret store.
+  val movieBoxSigningKey = credential("movieBoxSigningKey")
+  if (movieBoxSigningKey.isEmpty()) {
+    logger.lifecycle("MovieBox signing key not configured (movieBoxSigningKey); upstream requests will be unsigned.")
+  }
 
   // Self-hosted (non-GitHub) endpoint that serves the update manifest. Override
   // with -PupdateManifestUrl=https://... at build time; no code change needed.
@@ -116,6 +127,7 @@ android {
     buildConfigField("String", "TMDB_API_KEY_1", "\"$tmdbApiKey1\"")
     buildConfigField("String", "TMDB_API_KEY_2", "\"$tmdbApiKey2\"")
     buildConfigField("String", "OPENSUBTITLES_API_KEY", "\"$openSubtitlesApiKey\"")
+    buildConfigField("String", "MOVIEBOX_SIGNING_KEY", "\"$movieBoxSigningKey\"")
     // GitHub Releases API for update manifest
     buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
     buildConfigField("String", "UPDATE_MANIFEST_URL_2", "\"$updateManifestUrl2\"")

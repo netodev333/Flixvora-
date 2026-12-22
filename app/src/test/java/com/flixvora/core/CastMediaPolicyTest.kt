@@ -19,9 +19,21 @@ class CastMediaPolicyTest {
     }
 
     @Test
+    fun `proxy url content type follows the wrapped stream`() {
+        val proxy = CastMediaPolicy.proxyUrl(
+            wifiIp = "192.168.1.7",
+            port = 3000,
+            targetUrl = "https://cdn/x/master.m3u8?token=a",
+            cookie = "",
+            token = "tok",
+        )
+        assertEquals("application/x-mpegURL", CastMediaPolicy.contentTypeFor(proxy))
+    }
+
+    @Test
     fun `only http urls load on an active session`() {
         assertTrue(CastMediaPolicy.shouldLoad(true, "https://cdn/x.m3u8"))
-        assertTrue(CastMediaPolicy.shouldLoad(true, "http://192.168.1.5:3000/cast-proxy?url=x"))
+        assertTrue(CastMediaPolicy.shouldLoad(true, "http://192.168.1.5:3000/cast-proxy/tok?url=x"))
         assertFalse(CastMediaPolicy.shouldLoad(false, "https://cdn/x.m3u8"))
         assertFalse(CastMediaPolicy.shouldLoad(true, ""))
         assertFalse(CastMediaPolicy.shouldLoad(true, "file:///data/user/0/x.mp4"))
@@ -62,8 +74,8 @@ class CastMediaPolicyTest {
             cookie = "sid=1; ref=https://y",
             token = "abc123"
         )
-        assertTrue(url.startsWith("http://192.168.1.7:3000/cast-proxy?url="))
-        assertTrue(url.contains("token=abc123"))
+        assertTrue(url.startsWith("http://192.168.1.7:3000/cast-proxy/abc123?url="))
+        assertFalse(url.contains("token=abc123"))
         assertFalse(url.contains(" "))
         assertTrue(url.contains("token%3Da+b%26x%3D1") || url.contains("token%3Da%20b%26x%3D1"))
         assertTrue(url.contains("sid%3D1"))
@@ -81,7 +93,7 @@ class CastMediaPolicyTest {
         )
         assertTrue(
             CastMediaPolicy.receiverUrl("https://cdn/x.m3u8", "192.168.1.7", 3000, "", "tok")
-                .startsWith("http://192.168.1.7:3000/cast-proxy?")
+                .startsWith("http://192.168.1.7:3000/cast-proxy/tok?")
         )
     }
 

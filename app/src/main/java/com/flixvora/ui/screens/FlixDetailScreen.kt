@@ -177,10 +177,22 @@ fun FlixDetailScreen(
     var markSpoiler by remember(title.id) { mutableStateOf(false) }
     var revealedSpoilers by remember(title.id) { mutableStateOf(setOf<String>()) }
     var selectedSeasonIndex by remember(title.id) { mutableStateOf(0) }
-    var showCastSheet by remember { mutableStateOf(false) }
+    var showCastSheet by remember(title.id) { mutableStateOf(false) }
     var detailTab by remember(title.id) { mutableStateOf(0) }
 
     LaunchedEffect(title.id) { onOpenSeasonInfo(title.id) }
+    LaunchedEffect(downloadSubtitleLanguages) {
+        if (selectedSubtitleLanguage.isNotBlank() &&
+            selectedSubtitleLanguage !in downloadSubtitleLanguages
+        ) {
+            selectedSubtitleLanguage = ""
+        }
+    }
+    LaunchedEffect(downloadAudioLanguages) {
+        if (selectedAudioLanguage.isNotBlank() && selectedAudioLanguage !in downloadAudioLanguages) {
+            selectedAudioLanguage = ""
+        }
+    }
 
     val resumePercent = title.continueProgress
 
@@ -231,8 +243,10 @@ fun FlixDetailScreen(
                                     putExtra(Intent.EXTRA_SUBJECT, title.title)
                                     putExtra(Intent.EXTRA_TEXT, "Watch ${title.title} on Flixvora: $shareUrl")
                                 }
-                                context.startActivity(Intent.createChooser(send, "Share ${title.title}"))
-                                onNotify("Shared deep link: $shareUrl")
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(send, "Share ${title.title}"))
+                                    onNotify("Shared deep link: $shareUrl")
+                                }.onFailure { onNotify("No app can share this link") }
                             },
                         )
                         FlixScrimIcon(
@@ -390,8 +404,6 @@ fun FlixDetailScreen(
                 Spacer(Modifier.height(FlixDimen.s2))
                 Row(horizontalArrangement = Arrangement.spacedBy(FlixDimen.s2)) {
                     GhostPill("Direct", icon = Icons.Filled.PlayArrow, selected = true, onClick = onOpenSources)
-                    GhostPill("Torrent", icon = Icons.Filled.Download, onClick = onOpenSources)
-                    GhostPill("CloudStream", icon = Icons.Filled.Cast, onClick = onOpenSources)
                 }
                 Spacer(Modifier.height(FlixDimen.s4))
             }
@@ -513,7 +525,17 @@ fun FlixDetailScreen(
                         seasonNumber = season.seasonNumber,
                         episode = episode,
                         onPlay = onPlayEpisode,
-                        onDownload = onDownloadEpisode,
+                        onDownload = { seasonNum, ep ->
+                            onDownloadRequest(
+                                DownloadRequest(
+                                    quality = selectedDownloadQuality,
+                                    audioLanguage = selectedAudioLanguage,
+                                    subtitleLanguage = selectedSubtitleLanguage,
+                                    season = seasonNum,
+                                    episode = ep,
+                                )
+                            )
+                        },
                     )
                 }
             }

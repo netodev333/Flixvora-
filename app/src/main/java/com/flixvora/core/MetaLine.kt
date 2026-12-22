@@ -18,10 +18,10 @@ object MetaLine {
     /** Ratings arrive as "8.4", "0" or "-" depending on the source. */
     fun rating(value: String?): String? = value
         ?.trim()
-        ?.takeIf { it.isNotEmpty() && it != "-" && it != "0" }
+        ?.takeIf { it.isNotEmpty() && it != "-" && it.toDoubleOrNull()?.let { n -> n > 0 } != false }
 
     fun join(vararg parts: String?): String = parts
         .mapNotNull { it?.trim() }
-        .filter { it.isNotEmpty() && it != "-" && it != "0" }
+        .filter { it.isNotEmpty() && it != "-" && it.toDoubleOrNull()?.let { n -> n > 0 } != false }
         .joinToString(SEPARATOR)
 }

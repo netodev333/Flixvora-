@@ -132,7 +132,12 @@ fun FlixMeScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "${uiState.watchlist.size} in watchlist · %.1f h watched".format(hours),
+                        String.format(
+                            java.util.Locale.getDefault(),
+                            "%d in watchlist · %.1f h watched",
+                            uiState.safeWatchlistItems.size,
+                            hours,
+                        ),
                         color = FlixColor.textSecondary,
                         fontSize = FlixType.caption,
                         maxLines = 1,

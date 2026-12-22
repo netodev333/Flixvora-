@@ -71,6 +71,10 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
         private var bootstrapInFlight = false
 
         private const val BOOTSTRAP_COOLDOWN_MS = 60_000L
+        private const val MAX_REQUEST_BODY_BYTES = 1_048_576
+        private const val MAX_HEADER_BYTES = 32_768
+        private const val MAX_HEADER_LINES = 100
+        private const val SOCKET_READ_TIMEOUT_MS = 15_000
 
         /**
          * Promotional rows the catalogue injects between real rails. Matched by
@@ -89,6 +93,17 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
          */
         @Volatile
         private var lanAccessToken: String? = null
+
+        /** CDN cookies for a cast target, kept out of the receiver-visible URL. */
+        private val castCookies = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        fun rememberCastCookie(targetUrl: String, cookie: String) {
+            if (targetUrl.isBlank() || cookie.isBlank()) return
+            if (castCookies.size > 32) castCookies.clear()
+            castCookies[targetUrl] = cookie
+        }
+
+        fun castCookieFor(targetUrl: String): String = castCookies[targetUrl].orEmpty()
 
         private fun isLoopback(host: String?): Boolean {
             if (host.isNullOrBlank()) return false
@@ -131,6 +146,10 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
     @Volatile
     private var isRunning = false
 
+    /** LAN clients are only served while a cast is active. */
+    @Volatile
+    private var lanEnabled = false
+
     private val moshi = Moshi.Builder().build()
 
     private val mapAdapter = moshi.adapter(Map::class.java)
@@ -163,6 +182,20 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
             }
         }
     )
+
+    /**
+     * Opens or closes the LAN listener. Loopback is always available; a cast
+     * receiver needs the wildcard bind, so it is enabled only while casting.
+     */
+    @Synchronized
+    fun enableLan(enabled: Boolean) {
+        if (lanEnabled == enabled) return
+        lanEnabled = enabled
+        if (isRunning) {
+            stop()
+            start()
+        }
+    }
 
     /** Starts listening. The bind happens on IO; poll [isListening] before relying on it. */
     @Synchronized
@@ -218,8 +251,10 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                     bound = try {
                         ServerSocket().apply {
                             reuseAddress = true
-
-                            bind(java.net.InetSocketAddress(port))
+                            bind(
+                                if (lanEnabled) java.net.InetSocketAddress(port)
+                                else java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), port)
+                            )
                         }
                     } catch (e: Exception) {
                         if (attempt == 4) throw e
@@ -232,7 +267,10 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
                 // The socket listens on the wildcard address, not loopback: LAN
                 // playback from a TV is supported and gated by lanAccessToken.
-                Log.i("LocalMovieBoxServer", "Server listening on 0.0.0.0:$port (loopback + LAN with token)")
+                Log.i(
+                    "LocalMovieBoxServer",
+                    "Server listening on ${if (lanEnabled) "0.0.0.0" else "127.0.0.1"}:$port"
+                )
 
                 while (isActive && isRunning) {
                     val socket = serverSocket?.accept() ?: break
@@ -300,37 +338,36 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
                 val pathAndQuery = parts[1]
 
-                // Read headers
-
+                // Read headers with a hard limit so a local/LAN client cannot
+                // hold a coroutine forever or exhaust memory with a giant header.
                 var contentLength = 0
-
+                var headerBytes = 0
+                var headerLines = 0
                 val headersMap = mutableMapOf<String, String>()
-
                 var lineHeader = reader.readLine()
-
                 while (lineHeader != null && lineHeader.isNotEmpty()) {
+                    headerLines++
+                    headerBytes += lineHeader.length + 2
+                    if (headerLines > MAX_HEADER_LINES || headerBytes > MAX_HEADER_BYTES) {
+                        sendResponse(socket, 431, "{\"error\": \"Request headers too large\"}")
+                        return@withContext
+                    }
                     val colonIdx = lineHeader.indexOf(':')
-
                     if (colonIdx != -1) {
                         val headerName = lineHeader.substring(0, colonIdx).trim()
-
                         val headerVal = lineHeader.substring(colonIdx + 1).trim()
-
                         headersMap[headerName.lowercase()] = headerVal
-
                         if (headerName.equals("Content-Length", ignoreCase = true)) {
-                            contentLength = headerVal.toIntOrNull() ?: 0
-
+                            contentLength = headerVal.toIntOrNull()?.coerceAtLeast(0) ?: 0
                         }
-
                     }
-
                     lineHeader = reader.readLine()
-
                 }
-
+                if (contentLength > MAX_REQUEST_BODY_BYTES) {
+                    sendResponse(socket, 413, "{\"error\": \"Request body too large\"}")
+                    return@withContext
+                }
                 // Read body if POST
-
                 val body = if (contentLength > 0) {
                     val buffer = CharArray(contentLength)
 
@@ -358,10 +395,13 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
                 val query = if (questionMarkIndex != -1) pathAndQuery.substring(questionMarkIndex + 1) else ""
 
-                if (path == "/cast-proxy") {
-                    // The TV is a non-loopback client and must present the LAN token.
+                if (path == "/cast-proxy" || path.startsWith("/cast-proxy/")) {
+                    // The TV is a non-loopback client and must present the LAN token as
+                    // a path segment, so it never appears in a query string.
                     val clientAddress = socket.inetAddress?.hostAddress
-                    val suppliedToken = parseQueryParams(query)["token"]
+                    val suppliedToken = path.removePrefix("/cast-proxy/")
+                        .takeIf { path.startsWith("/cast-proxy/") && it.isNotBlank() }
+                        ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
                     if (!isAuthorizedForLan(clientAddress, suppliedToken)) {
                         Log.w("LocalMovieBoxServer", "Rejected unauthorized /cast-proxy from $clientAddress")
                         sendResponse(socket, 403, "{\"error\": \"Forbidden\"}")
@@ -383,7 +423,7 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                     return@withContext
                 }
 
-                Log.i("LocalMovieBoxServer", "Incoming: $method $pathAndQuery")
+                Log.i("LocalMovieBoxServer", "Incoming: $method ${redactedPath(path)}")
 
                 val responsePair = routeRequest(method, path, query, body)
 
@@ -420,19 +460,54 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
     private fun isBlockedProxyHost(host: String?): Boolean {
         if (host.isNullOrBlank()) return true
-        val h = host.lowercase()
+        val h = host.lowercase().trim('[', ']')
         if (h == "localhost" || h.endsWith(".localhost") || h.endsWith(".internal") || h.endsWith(".local")) return true
-        // Reject any target whose resolved address is private / loopback / link-local.
-        val ip = try {
-            java.net.InetAddress.getByName(host)
+        // Fail closed: if the name cannot be resolved now, it must not be forwarded.
+        // A later DNS answer could otherwise point at loopback or a metadata service.
+        val addresses = try {
+            java.net.InetAddress.getAllByName(h)
         } catch (_: Exception) {
-            null
-        } ?: return false // unresolvable here; OkHttp will fail the request anyway
-        return ip.isLoopbackAddress || ip.isSiteLocalAddress || ip.isLinkLocalAddress ||
-            ip.isAnyLocalAddress || ip.isMulticastAddress ||
-            h == "169.254.169.254" || h == "100.100.100.200" ||
-            h.startsWith("169.254.") || h.startsWith("127.")
+            return true
+        }
+        if (addresses.isEmpty()) return true
+        return addresses.any { isBlockedAddress(it) }
     }
+
+    private fun isBlockedAddress(address: java.net.InetAddress): Boolean {
+        if (address.isLoopbackAddress || address.isSiteLocalAddress || address.isLinkLocalAddress ||
+            address.isAnyLocalAddress || address.isMulticastAddress
+        ) return true
+
+        val bytes = address.address
+        if (address is java.net.Inet6Address) {
+            val first = bytes[0].toInt() and 0xFF
+            // fc00::/7 unique-local, fe80::/10 link-local, ::ffff:0:0/96 mapped IPv4.
+            if ((first and 0xFE) == 0xFC) return true
+            if (first == 0xFE && (bytes[1].toInt() and 0xC0) == 0x80) return true
+            val mapped = bytes.take(10).all { it == 0.toByte() } &&
+                bytes[10] == 0xFF.toByte() && bytes[11] == 0xFF.toByte()
+            if (mapped) return isBlockedAddress(java.net.InetAddress.getByAddress(bytes.copyOfRange(12, 16)))
+            return false
+        }
+
+        val a = bytes[0].toInt() and 0xFF
+        val b = bytes[1].toInt() and 0xFF
+        return when {
+            a == 0 || a == 10 || a == 127 -> true
+            a == 100 && b in 64..127 -> true // carrier-grade NAT
+            a == 169 && b == 254 -> true // link-local + cloud metadata
+            a == 172 && b in 16..31 -> true
+            a == 192 && b == 0 -> true // 192.0.0.0/24 protocol assignments
+            a == 192 && b == 168 -> true
+            a == 198 && b in 18..19 -> true // benchmarking
+            a >= 224 -> true // multicast + reserved
+            else -> false
+        }
+    }
+
+    /** Never write a cast token to logcat. */
+    private fun redactedPath(path: String): String =
+        if (path.startsWith("/cast-proxy/")) "/cast-proxy/<redacted>" else path
 
     private fun handleCastProxy(
 
@@ -454,7 +529,7 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
         }
 
-        val cookie = qParams["cookie"] ?: ""
+        val cookie = qParams["cookie"] ?: castCookieFor(targetUrl)
 
         // SSRF hardening: the proxy may only reach public http/https media hosts.
         val targetUri = try {
@@ -464,7 +539,7 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
         }
         val scheme = targetUri?.scheme?.lowercase()
         if (targetUri == null || (scheme != "http" && scheme != "https") || isBlockedProxyHost(targetUri.host)) {
-            Log.w("LocalMovieBoxServer", "Blocked cast-proxy target: $targetUrl")
+            Log.w("LocalMovieBoxServer", "Blocked cast-proxy target: ${targetUri?.host.orEmpty()}")
             sendResponse(socket, 400, "{\"error\": \"Blocked target\"}")
             return
         }
@@ -605,8 +680,8 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                         val raw = makeOfficialRequest(method, target, qParams, body)
                         Pair(200, raw)
                     } catch (e: Exception) {
-                        Log.e("LocalMovieBoxServer", "api-proxy failed for $path: ${e.message}")
-                        Pair(500, "{\"code\":500,\"message\":\"${e.localizedMessage}\"}")
+                        Log.e("LocalMovieBoxServer", "api-proxy failed for $path: ${e.javaClass.simpleName}")
+                        Pair(500, "{\"code\":500,\"message\":\"Upstream request failed\"}")
                     }
                 }
 
@@ -862,11 +937,7 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
                     val payloadString = toJsonString(payload)
 
-                    android.util.Log.d("LocalMovieBoxServer", "Register payload: $payloadString")
-
                     val rawResponse = makeOfficialRequest("POST", "/wefeed-mobile-bff/user-api/register", emptyMap(), payloadString)
-
-                    android.util.Log.d("LocalMovieBoxServer", "Register rawResponse: $rawResponse")
 
                     val responseMap = parseJsonToMap(rawResponse)
 
@@ -2915,7 +2986,7 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
         } catch (e: Exception) {
             Log.e("LocalMovieBoxServer", "Error routing request $path", e)
 
-            Pair(500, "{\"code\": 500, \"msg\": \"${e.localizedMessage}\"}")
+            Pair(500, "{\"code\": 500, \"msg\": \"Internal error\"}")
 
         }
 
@@ -2940,6 +3011,16 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
         return result
 
+    }
+
+    private fun Any?.asMap(): Map<String, Any?>? {
+        val source = this as? Map<*, *> ?: return null
+        return source.entries.associate { (key, value) -> key.toString() to value }
+    }
+
+    private fun Any?.asMapList(): List<Map<String, Any?>> {
+        val list = this as? List<*> ?: return emptyList()
+        return list.mapNotNull { it.asMap() }
     }
 
     private fun formatTabSections(items: List<Map<String, Any?>>, forceAdult: Boolean = false): List<Map<String, Any?>> {
@@ -2997,16 +3078,21 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                 (row["customData"] as? Map<*, *>)?.get("items").let { it is List<*> && it.isNotEmpty() } -> {
                     val customData = row["customData"] as Map<String, Any?>
 
-                    customData["items"] as List<Map<String, Any?>>
+                    customData["items"].asMapList()
 
                 }
 
                 (row["banner"] as? Map<*, *>)?.get("banners").let { it is List<*> && it.isNotEmpty() } -> {
-                    val banner = row["banner"] as Map<String, Any?>
+                    val banner = row["banner"].asMap() ?: emptyMap()
 
-                    val bannerList = banner["banners"] as List<Map<String, Any?>>
+                    val bannerList = banner["banners"].asMapList()
                     bannerList.filter { b ->
-                        val hasRes = b["hasResource"] as? Boolean ?: false
+                        val hasRes = when (val raw = b["hasResource"]) {
+                            is Boolean -> raw
+                            is Number -> raw.toInt() != 0
+                            is String -> raw.equals("true", true) || raw == "1"
+                            else -> false
+                        }
                         val sub = b["subject"] as? Map<*, *>
                         val subId = (b["subjectId"] ?: "").toString()
                         val content = (b["content"] ?: "").toString()
@@ -3021,29 +3107,29 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
                 }
 
                 row["rankingListData"].let { it is Map<*, *> && it.isNotEmpty() } -> {
-                    val ranking = row["rankingListData"] as Map<String, Any?>
+                    val ranking = row["rankingListData"].asMap() ?: emptyMap()
 
-                    ranking["items"] as? List<Map<String, Any?>> ?: emptyList()
+                    ranking["items"].asMapList()
 
                 }
 
                 row["list"].let { it is List<*> && it.isNotEmpty() } -> {
-                    row["list"] as List<Map<String, Any?>>
+                    row["list"].asMapList()
 
                 }
 
                 row["items"].let { it is List<*> && it.isNotEmpty() } -> {
-                    row["items"] as List<Map<String, Any?>>
+                    row["items"].asMapList()
 
                 }
 
                 row["subjects"].let { it is List<*> && it.isNotEmpty() } -> {
-                    row["subjects"] as List<Map<String, Any?>>
+                    row["subjects"].asMapList()
 
                 }
 
                 row["movieList"].let { it is List<*> && it.isNotEmpty() } -> {
-                    row["movieList"] as List<Map<String, Any?>>
+                    row["movieList"].asMapList()
 
                 }
 
@@ -3192,11 +3278,11 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
         }
 
-        val score = (itemData["imdbRatingValue"] ?: itemData["imdbRate"] ?: itemData["starRating"] ?: itemData["score"] ?: "8.5").toString()
+        val score = (itemData["imdbRatingValue"] ?: itemData["imdbRate"] ?: itemData["starRating"] ?: itemData["score"] ?: "").toString()
 
-        val releaseDate = (itemData["releaseDate"] ?: itemData["releaseTime"] ?: itemData["year"] ?: "2026").toString()
+        val releaseDate = (itemData["releaseDate"] ?: itemData["releaseTime"] ?: itemData["year"] ?: "").toString()
 
-        val year = if (releaseDate.length >= 4) releaseDate.substring(0, 4) else "2026"
+        val year = Regex("""(19\d{2}|20\d{2})""").find(releaseDate)?.value.orEmpty()
 
         val runtime = itemData["duration"] ?: itemData["runtime"] ?: itemData["minute"] ?: ""
 
@@ -3297,7 +3383,8 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
         val timezone = if (region == "US") "America/New_York" else if (region == "BR") "America/Sao_Paulo" else if (region == "RU") "Europe/Moscow" else "Asia/Kolkata"
 
-        val isCacheable = (method == "GET" && !endpoint.contains("profile") && !endpoint.contains("see-list-v2") && !endpoint.contains("tab-operating")) || endpoint.contains("/subject-api/get") || endpoint.contains("/subject-api/trending") || endpoint.contains("/subject-api/top-rec") || endpoint.contains("/subject-api/search") || endpoint.contains("/subject-api/search-rank") || endpoint.contains("/subject-api/season-info") || endpoint.contains("/subject-api/play-info") || endpoint.contains("/subject-api/get-ext-captions")
+        // Signed play-info URLs expire, so they are never cached. Captions are short-lived too.
+        val isCacheable = (method == "GET" && !endpoint.contains("profile") && !endpoint.contains("see-list-v2") && !endpoint.contains("tab-operating") && !endpoint.contains("play-info") && !endpoint.contains("get-ext-captions")) || endpoint.contains("/subject-api/get") || endpoint.contains("/subject-api/trending") || endpoint.contains("/subject-api/top-rec") || endpoint.contains("/subject-api/search") || endpoint.contains("/subject-api/search-rank") || endpoint.contains("/subject-api/season-info")
 
         val cacheKey = "$method|$endpoint|${queryParams.entries.sortedBy { it.key }.joinToString("&") { "${it.key}=${it.value}" }}|$bodyString|$region|$spCode"
 
@@ -3373,27 +3460,12 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
         var signatureHeader = ""
 
         try {
-            // Kept as an encoded literal so the raw secret never appears verbatim in
-            // source or in the packaged dex; decoded to the same value at runtime.
-            val keyStr = String(
-                Base64.decode("NzZpUmwwN3MweFNOOWpxbUVXQXQ3OUVCSlp1bElRSXNWNjRGWnIyTw==", Base64.DEFAULT),
-                Charsets.UTF_8
-            )
-
-            val keyBytes = try {
-                Base64.decode(keyStr, Base64.DEFAULT)
-
-            } catch (e: Exception) {
-                keyStr.toByteArray()
-
+            val keyBytes = com.flixvora.core.SigningKey.bytes()
+            if (keyBytes != null) {
+                val signatureDigest = hmacMd5(keyBytes, canonicalString.toByteArray(Charsets.UTF_8))
+                val base64Sig = Base64.encodeToString(signatureDigest, Base64.NO_WRAP)
+                signatureHeader = "$timestamp|2|$base64Sig"
             }
-
-            val signatureDigest = hmacMd5(keyBytes, canonicalString.toByteArray(Charsets.UTF_8))
-
-            val base64Sig = Base64.encodeToString(signatureDigest, Base64.NO_WRAP)
-
-            signatureHeader = "$timestamp|2|$base64Sig"
-
         } catch (e: Exception) {
             Log.e("LocalMovieBoxServer", "Error generating signature", e)
 
@@ -3686,12 +3758,12 @@ class LocalMovieBoxServer(private val context: Context, private val port: Int = 
 
                 bootstrapFailedAt = 0L
 
-                android.util.Log.i("LocalMovieBoxServer", "Successfully bootstrapped dynamic visitor token: $token")
+                android.util.Log.i("LocalMovieBoxServer", "Visitor token bootstrapped")
 
             } else {
                 bootstrapFailedAt = System.currentTimeMillis()
 
-                android.util.Log.e("LocalMovieBoxServer", "visitor-login did not return a token: $rawResponse")
+                android.util.Log.e("LocalMovieBoxServer", "visitor-login did not return a token")
 
             }
 

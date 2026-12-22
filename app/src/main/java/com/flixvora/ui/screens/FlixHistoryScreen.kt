@@ -231,7 +231,9 @@ private fun HistoryCard(row: HistoryRow, onOpen: () -> Unit, onRemove: () -> Uni
 }
 
 private fun relativeTime(timestamp: Long): String {
-    val diff = (System.currentTimeMillis() - timestamp).coerceAtLeast(0)
+    val now = System.currentTimeMillis()
+    if (timestamp > now + 60_000L) return "scheduled"
+    val diff = (now - timestamp).coerceAtLeast(0)
     val minutes = TimeUnit.MILLISECONDS.toMinutes(diff)
     val hours = TimeUnit.MILLISECONDS.toHours(diff)
     val days = TimeUnit.MILLISECONDS.toDays(diff)

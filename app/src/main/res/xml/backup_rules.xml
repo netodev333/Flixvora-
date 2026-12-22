@@ -6,4 +6,5 @@
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="flixvora_prefs.xml" />
+    <exclude domain="sharedpref" path="flixvora_api_cache.xml" />
 </full-backup-content>

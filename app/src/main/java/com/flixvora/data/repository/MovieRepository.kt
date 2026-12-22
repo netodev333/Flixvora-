@@ -90,14 +90,19 @@ class MovieRepository(
      * Single gate for adult rows. Every list-returning read funnels through
      * here, so a new call path cannot forget the check.
      */
+    private fun List<MovieSubject>.filterRenderable(): List<MovieSubject> =
+        filter { it.id.isNotBlank() && it.name.isNotBlank() && it.name !in setOf("Unknown", "Untitled") }
+
     private fun List<MovieSubject>.filterAdultMovies(): List<MovieSubject> =
-        filterNot { ContentPolicy.isOutOfScope(it.name, it.genres, it.subjectType) }
+        filterRenderable()
+            .filterNot { ContentPolicy.isOutOfScope(it.name, it.genres, it.subjectType) }
             .filterNot { !isAniFam && ContentPolicy.isCartoon(it.genres) }
             .let { if (adultContentEnabled) it else it.filterNot { s -> s.isAdult } }
 
     private fun List<CategorySection>.filterAdultSections(): List<CategorySection> =
         filterNot { ContentPolicy.isBlockedRowTitle(it.title) }.mapNotNull { section ->
             val kept = section.items
+                .filterRenderable()
                 .filterNot { ContentPolicy.isOutOfScope(it.name, it.genres, it.subjectType) }
                 .filterNot { !isAniFam && ContentPolicy.isCartoon(it.genres) }
                 .filterNot { !adultContentEnabled && it.isAdult }
@@ -107,7 +112,7 @@ class MovieRepository(
 
     /** Drops portrait-only records (people) from a list that mixes them with titles. */
     private fun List<MovieSubject>.filterPeople(): List<MovieSubject> =
-        ContentPolicy.dropPeople(this) { subject ->
+        ContentPolicy.dropPeople(filterRenderable()) { subject ->
             ContentPolicy.PersonShape(
                 name = subject.name,
                 genres = subject.genres,
@@ -120,6 +125,8 @@ class MovieRepository(
         }
 
     private val detailCache = ConcurrentHashMap<String, MovieSubject>()
+    private val detailFetchedAt = ConcurrentHashMap<String, Long>()
+    private val detailTtlMs = 30 * 60_000L
     private val aniFamDetailCache = ConcurrentHashMap<Int, AniFamAnimeDetail>()
     private val aniFamEpisodeMap = ConcurrentHashMap<String, Int>() // "subjectId_epNumber" -> episodeId
     private val aniFamEpisodeItemMap = ConcurrentHashMap<Int, AniFamEpisodeItem>()
@@ -148,6 +155,7 @@ class MovieRepository(
         try {
             val file = getCacheFile("feed_sec_${key}.json") ?: return
             file.writeText(sectionsListAdapter.toJson(sections))
+            pruneCacheFiles()
         } catch (_: Exception) {}
     }
 
@@ -172,6 +180,8 @@ class MovieRepository(
         try {
             val file = getCacheFile("detail_${subjectId.replace('/', '_')}.json") ?: return
             file.writeText(moviesListAdapter.toJson(listOf(subject)))
+            pruneCacheFiles()
+            detailFetchedAt[subjectId] = System.currentTimeMillis()
         } catch (_: Exception) {}
     }
 
@@ -179,6 +189,10 @@ class MovieRepository(
         try {
             val file = getCacheFile("detail_${subjectId.replace('/', '_')}.json") ?: return null
             if (!file.exists()) return null
+            if (System.currentTimeMillis() - file.lastModified() > detailTtlMs) {
+                file.delete()
+                return null
+            }
             val json = file.readText()
             if (json.isBlank()) return null
             return moviesListAdapter.fromJson(json)?.firstOrNull()
@@ -187,10 +201,20 @@ class MovieRepository(
         }
     }
 
+    private fun freshDetail(subjectId: String, subject: MovieSubject?): MovieSubject? {
+        if (subject == null) return null
+        val fetchedAt = detailFetchedAt[subjectId] ?: return subject
+        if (System.currentTimeMillis() - fetchedAt <= detailTtlMs) return subject
+        detailCache.remove(subjectId)
+        detailFetchedAt.remove(subjectId)
+        return null
+    }
+
     private fun saveMoviesToDisk(key: String, items: List<MovieSubject>) {
         try {
             val file = getCacheFile("feed_mov_${key}.json") ?: return
             file.writeText(moviesListAdapter.toJson(items))
+            pruneCacheFiles()
         } catch (_: Exception) {}
     }
 
@@ -573,8 +597,11 @@ class MovieRepository(
     }
 
     fun getCachedDetail(subjectId: String): MovieSubject? {
-        detailCache[subjectId]?.let { return it }
-        return loadDetailFromDisk(subjectId)?.also { detailCache[subjectId] = it }
+        freshDetail(subjectId, detailCache[subjectId])?.let { return it }
+        return loadDetailFromDisk(subjectId)?.also {
+            detailCache[subjectId] = it
+            detailFetchedAt[subjectId] = System.currentTimeMillis()
+        }
     }
 
     fun getCachedEpisodes(subjectId: String, season: Int): List<Episode> {
@@ -635,7 +662,7 @@ class MovieRepository(
     }
 
     suspend fun getDetail(subjectId: String): MovieSubject? = withContext(Dispatchers.IO) {
-        val cached = detailCache[subjectId]
+        val cached = freshDetail(subjectId, detailCache[subjectId])
         if (cached != null) return@withContext cached
 
         if (isAniFamSubject(subjectId)) {
@@ -663,17 +690,9 @@ class MovieRepository(
                 val resourceDetectors = mutableListOf<ResourceDetector>()
                 if (hasAnySub) {
                     resourceDetectors.add(ResourceDetector("sub", "Sub"))
-                    resourceDetectors.add(ResourceDetector("sub_server_2", "Sub 1"))
-                    resourceDetectors.add(ResourceDetector("sub_server_3", "Sub 2"))
-                    resourceDetectors.add(ResourceDetector("sub_server_4", "Sub 3"))
-                    resourceDetectors.add(ResourceDetector("sub_server_5", "Sub 4"))
                 }
                 if (hasAnyDub) {
                     resourceDetectors.add(ResourceDetector("dub", "Dub"))
-                    resourceDetectors.add(ResourceDetector("dub_server_2", "Dub 1"))
-                    resourceDetectors.add(ResourceDetector("dub_server_3", "Dub 2"))
-                    resourceDetectors.add(ResourceDetector("dub_server_4", "Dub 3"))
-                    resourceDetectors.add(ResourceDetector("dub_server_5", "Dub 4"))
                 }
                 if (resourceDetectors.isEmpty()) {
                     resourceDetectors.add(ResourceDetector("sub", "Sub"))
@@ -684,7 +703,7 @@ class MovieRepository(
                         episode = ep.episodeNumber,
                         title = ep.title ?: "Episode ${ep.episodeNumber}",
                         duration = detail.duration ?: "24 min",
-                        stillPath = detail.fullPosterUrl
+                        stillPath = ""
                     )
                 }
 
@@ -695,7 +714,7 @@ class MovieRepository(
                     backdrop = detail.fullBannerUrl,
                     description = detail.synopsis ?: "",
                     rating = detail.score?.let { String.format(java.util.Locale.US, "%.1f", it) },
-                    year = detail.type ?: "Anime",
+                    year = null,
                     genres = detail.genres.map { it.name },
                     isTvShow = detail.type?.equals("Movie", ignoreCase = true) != true,
                     totalSeasons = 1,
@@ -1067,7 +1086,7 @@ class MovieRepository(
         safeExt { it.getRankingList(null, 1, 1).data?.categoryList } ?: emptyList()
 
     suspend fun getRankingList(type: String?, page: Int = 1): List<MovieSubject> =
-        safeExt { it.getRankingList(type, page, 30).data?.subjects?.filterAdultMovies() } ?: emptyList()
+        strictExt { it.getRankingList(type, page, 30).data?.subjects?.filterAdultMovies() ?: emptyList() }
 
     suspend fun getGenreTop(genre: String, page: Int = 1): List<MovieSubject> = withContext(Dispatchers.IO) {
         if (isAniFam) {
@@ -1112,6 +1131,7 @@ class MovieRepository(
                         .mapNotNull { c -> c.subject }
                 }
                 ?.filterAdultMovies()
+                ?.filterPeople()
         } ?: emptyList()
 
     /**
@@ -1289,7 +1309,7 @@ class MovieRepository(
      * of each country. The first response carries the real total, which lets the
      * remaining pages be fetched concurrently instead of in a long serial walk.
      */
-    suspend fun getAllTvChannels(countryCode: String, maxPages: Int = 100): List<TvChannel> =
+    suspend fun getAllTvChannels(countryCode: String, maxPages: Int = 8): List<TvChannel> =
         withContext(Dispatchers.IO) {
             if (isAniFam) return@withContext emptyList()
             val first = try {
@@ -1311,16 +1331,18 @@ class MovieRepository(
             }
 
             if (totalPages > 1) {
-                val rest = coroutineScope {
-                    (2..totalPages).map { page ->
-                        async {
-                            try {
-                                retryWithBackoff { extApi?.getTvChannelsByCountry(countryCode, page, 30) }?.data?.items
-                            } catch (e: Exception) {
-                                null
-                            }.orEmpty()
-                        }
-                    }.awaitAll()
+                val rest = (2..totalPages).chunked(3).flatMap { batch ->
+                    coroutineScope {
+                        batch.map { page ->
+                            async {
+                                try {
+                                    retryWithBackoff { extApi?.getTvChannelsByCountry(countryCode, page, 30) }?.data?.items
+                                } catch (e: Exception) {
+                                    null
+                                }.orEmpty()
+                            }
+                        }.awaitAll()
+                    }
                 }
                 rest.flatten().forEach { ch -> if (ch.channelId.isNotEmpty()) all[ch.channelId] = ch }
             }
@@ -1419,19 +1441,48 @@ class MovieRepository(
         safeExt { it.getUnreadCounts().data }
 
     suspend fun getInbox(page: Int = 1): List<MessageItem> =
-        safeExt { it.getNotifications(page, 30).data?.all } ?: emptyList()
+        strictExt { it.getNotifications(page, 30).data?.all ?: emptyList() }
 
     suspend fun getSportMatchesUpcoming(page: Int = 1): List<SportMatch> =
         safeExt { it.getSportMatchRangeList(page, 20).data?.list } ?: emptyList()
 
     fun clearCaches() {
         detailCache.clear()
+        detailFetchedAt.clear()
         aniFamDetailCache.clear()
         aniFamEpisodeMap.clear()
         aniFamEpisodeItemMap.clear()
+        aniFamGenresCache.clear()
+        memoryAnimeRails.clear()
         memoryTrendingCache.clear()
         memoryCategoryCache.clear()
         memorySectionsCache.clear()
+        deleteCacheFiles("feed_sec_", "feed_mov_", "detail_")
+    }
+
+    /** Keeps the on-disk feed/detail cache inside a small byte budget. */
+    private fun pruneCacheFiles(maxBytes: Long = 24L * 1024 * 1024) {
+        val dir = prefs?.context?.cacheDir ?: return
+        val files = dir.listFiles()
+            ?.filter { file ->
+                file.isFile && (file.name.startsWith("feed_sec_") ||
+                    file.name.startsWith("feed_mov_") || file.name.startsWith("detail_"))
+            }
+            ?.sortedBy { it.lastModified() }
+            ?: return
+        var total = files.sumOf { it.length() }
+        for (file in files) {
+            if (total <= maxBytes) break
+            total -= file.length()
+            file.delete()
+        }
+    }
+
+    private fun deleteCacheFiles(vararg prefixes: String) {
+        val dir = prefs?.context?.cacheDir ?: return
+        dir.listFiles()
+            ?.filter { file -> prefixes.any { file.name.startsWith(it) } }
+            ?.forEach { it.delete() }
     }
 
     /**
@@ -1445,9 +1496,8 @@ class MovieRepository(
         memoryCategoryCache.clear()
         memorySectionsCache.clear()
         memoryAnimeRails.clear()
-        val dir = prefs?.context?.cacheDir ?: return
-        dir.listFiles()
-            ?.filter { it.name.startsWith("feed_sec_") || it.name.startsWith("feed_mov_") }
-            ?.forEach { it.delete() }
+        detailCache.clear()
+        detailFetchedAt.clear()
+        deleteCacheFiles("feed_sec_", "feed_mov_", "detail_")
     }
 }

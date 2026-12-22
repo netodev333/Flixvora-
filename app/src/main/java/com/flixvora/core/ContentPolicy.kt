@@ -25,7 +25,7 @@ object ContentPolicy {
     )
 
     /** Any rail whose name mentions shorts is a micro-drama rail. */
-    private val shortRowWords = Regex("(?i)\\bshorts?\\b")
+    private val shortRowWords = Regex("(?i)\\bshorts\\b")
 
     /** Genres that only kids songs and preschool clips carry. */
     private val kidsGenres = setOf(
@@ -72,8 +72,8 @@ object ContentPolicy {
         name: String,
         genres: List<String> = emptyList(),
         subjectType: Int = 1
-    ): Boolean = subjectType == 5 || isSportsText(name) || isShortDramaText(name) ||
-        isKidsGenres(genres) || isYouTubeText(name)
+    ): Boolean = subjectType == 5 || (isSportsText(name) && genres.isEmpty()) ||
+        isShortDramaText(name) || isKidsGenres(genres) || isYouTubeText(name)
 
     /** A YouTube link is a clip, not a catalogue title or stream. */
     fun isYouTubeLink(link: String?): Boolean {

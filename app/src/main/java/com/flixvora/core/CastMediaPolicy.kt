@@ -20,7 +20,15 @@ object CastMediaPolicy {
     )
 
     fun contentTypeFor(url: String): String {
-        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        val proxied = if (url.contains("/cast-proxy", ignoreCase = true)) {
+            runCatching {
+                java.net.URLDecoder.decode(
+                    url.substringAfter("url=", "").substringBefore("&"),
+                    "UTF-8"
+                )
+            }.getOrDefault(url)
+        } else url
+        val path = proxied.substringBefore('?').substringBefore('#').lowercase()
         return when {
             path.endsWith(".m3u8") -> "application/x-mpegURL"
             path.endsWith(".mpd") -> "application/dash+xml"
@@ -74,7 +82,9 @@ object CastMediaPolicy {
         val encodedUrl = java.net.URLEncoder.encode(targetUrl, "UTF-8")
         val encodedCookie = java.net.URLEncoder.encode(cookie, "UTF-8")
         val encodedToken = java.net.URLEncoder.encode(token, "UTF-8")
-        return "http://$wifiIp:$port/cast-proxy?url=$encodedUrl&cookie=$encodedCookie&token=$encodedToken"
+        // The token is a path segment, never a query parameter: query strings end up in
+        // Referer headers and proxy logs. The server redacts this segment before logging.
+        return "http://$wifiIp:$port/cast-proxy/$encodedToken?url=$encodedUrl&cookie=$encodedCookie"
     }
 
     /**

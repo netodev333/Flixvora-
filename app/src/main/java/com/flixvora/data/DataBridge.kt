@@ -14,7 +14,7 @@ import com.flixvora.data.network.StreamUrlPolicy
 object DataBridge {
 
     private fun parseYear(raw: String?): Int? =
-        raw?.filter { it.isDigit() }?.take(4)?.toIntOrNull()
+        raw?.let { Regex("""(?<!\d)(19\d{2}|20\d{2})(?!\d)""").find(it)?.value?.toIntOrNull() }
 
     private fun numericId(raw: String): Int {
         val digits = raw.filter { it.isDigit() }
@@ -61,7 +61,7 @@ object DataBridge {
         val original = AudioTrackMetadata(
             id = "${movie.id}_audio_original",
             language = if (category == MediaCategory.ANIME) "Japanese (Original)" else "Original",
-            code = if (category == MediaCategory.ANIME) "JA" else "EN",
+            code = if (category == MediaCategory.ANIME) "JA" else "",
             codec = "",
             channels = "",
             bitrate = "",
@@ -151,9 +151,9 @@ object DataBridge {
             movie.duration?.isNotBlank() == true -> movie.duration!!
             movie.isTvShow && seasons.isNotEmpty() -> "${seasons.sumOf { it.episodes.size }} Episodes"
             movie.isTvShow -> "${movie.totalSeasons.coerceAtLeast(1)} Season(s)"
-            else -> "-"
+            else -> ""
         }
-        val rating = movie.rating?.takeIf { it.isNotBlank() } ?: "-"
+        val rating = movie.rating?.takeIf { it.isNotBlank() } ?: ""
 
         return MediaTitle(
             id = movie.id,
@@ -164,11 +164,7 @@ object DataBridge {
             year = parseYear(movie.year) ?: 0,
             duration = duration,
             rating = rating,
-            ageRating = when {
-                movie.isAdult -> "18+"
-                category == MediaCategory.SERIES -> "TV-14"
-                else -> "U/A 13+"
-            },
+            ageRating = if (movie.isAdult) "18+" else "",
             quality = "HD",
             genres = movie.genres.distinct(),
             ottProvider = providerOf(movie),
