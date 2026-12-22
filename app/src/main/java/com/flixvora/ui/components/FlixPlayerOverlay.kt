@@ -21,6 +21,7 @@ import com.flixvora.core.sfx.FlixHaptic
 import com.flixvora.core.sfx.LocalFeedback
 import com.flixvora.core.sfx.Sfx
 import com.flixvora.ui.design.AmbientSideGlow
+import com.flixvora.ui.player.CastlePlaylistDataSourceFactory
 import com.flixvora.ui.player.PlayerMode
 import com.flixvora.ui.player.formatPlayerSpeed
 import com.flixvora.ui.player.PlayerModePolicy
@@ -377,7 +378,7 @@ fun FlixPlayerOverlay(
         }
         // DefaultDataSource routes file:/content: URIs to local readers and only uses the HTTP
         // factory for network URLs; handing a file: URI to the HTTP factory fails playback.
-        val dataFactory = DefaultDataSource.Factory(context, httpFactory)
+        val dataFactory = CastlePlaylistDataSourceFactory(DefaultDataSource.Factory(context, httpFactory))
         return DefaultMediaSourceFactory(dataFactory).createMediaSource(buildMediaItem(stream))
     }
 

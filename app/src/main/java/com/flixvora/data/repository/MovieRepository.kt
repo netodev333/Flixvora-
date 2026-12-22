@@ -1,6 +1,8 @@
 package com.flixvora.data.repository
 
 import com.flixvora.core.ContentPolicy
+import com.flixvora.data.castle.CastleBridge
+import com.flixvora.data.castle.CastleNetworkClient
 import com.flixvora.data.local.FavoriteEntity
 import com.flixvora.data.local.HistoryEntity
 import com.flixvora.data.local.MovieDao
@@ -110,7 +112,7 @@ class MovieRepository(
     private fun List<MovieSubject>.filterAdultMovies(): List<MovieSubject> =
         filterRenderable()
             .filterNot { ContentPolicy.isOutOfScope(it.name, it.genres, it.subjectType) }
-            .filterNot { !isAniFam && ContentPolicy.isCartoon(it.genres) }
+            .filterNot { !isAniFam && !it.id.startsWith("castle_") && ContentPolicy.isCartoon(it.genres) }
             .let { if (adultContentEnabled) it else it.filterNot { s -> s.isAdult } }
 
     private fun List<CategorySection>.filterAdultSections(): List<CategorySection> =
@@ -118,7 +120,7 @@ class MovieRepository(
             val kept = section.items
                 .filterRenderable()
                 .filterNot { ContentPolicy.isOutOfScope(it.name, it.genres, it.subjectType) }
-                .filterNot { !isAniFam && ContentPolicy.isCartoon(it.genres) }
+                .filterNot { !isAniFam && !it.id.startsWith("castle_") && ContentPolicy.isCartoon(it.genres) }
                 .filterNot { !adultContentEnabled && it.isAdult }
                 .filterPeople()
             if (kept.isEmpty()) null else section.copy(items = kept)
@@ -420,6 +422,53 @@ class MovieRepository(
                 .getOrNull()?.data?.map { it.toMovieSubject() }.orEmpty().filterAdultMovies()
         }
 
+    /**
+     * Castle's OTT shelves, merged into the Flixvora home feed. Row names that only repeat a
+     * platform brand are folded into one generic "OTT picks" heading: the shows are wanted, the
+     * Netflix/Prime/Hotstar icons and labels are not.
+     */
+    suspend fun getCastleRails(): List<CategorySection> = withContext(Dispatchers.IO) {
+        val home = runCatching { CastleNetworkClient.getHomeSections(1) }.getOrDefault(emptyList())
+        val sections = home.asSequence()
+            .filter { it.type != "BANNER" && it.items.isNotEmpty() }
+            .mapIndexed { index, section ->
+                CastleBridge.section(section).copy(title = castleRowTitle(section.title, index))
+            }
+            .toList()
+            .filterAdultSections()
+        android.util.Log.i(
+            "MovieRepository",
+            "castle rails: home=${home.size} visible=${sections.size} items=${sections.sumOf { it.items.size }}"
+        )
+        sections
+    }
+
+    suspend fun getCastleCategoryList(categoryId: Int, page: Int = 1, pageSize: Int = 50): List<MovieSubject> =
+        withContext(Dispatchers.IO) {
+            val castleType = when (categoryId) {
+                2 -> 2
+                5 -> 1
+                8 -> 5
+                else -> categoryId
+            }
+            runCatching {
+                CastleNetworkClient.getCategoryList(castleType, page, pageSize)
+                    .map { CastleBridge.subject(it) }
+            }.getOrDefault(emptyList()).filterAdultMovies().filterPeople()
+        }
+
+    private fun castleRowTitle(raw: String, index: Int): String {
+        val text = raw.trim()
+        if (text.isBlank()) return "OTT picks"
+        val lower = text.lowercase()
+        val platformWords = listOf(
+            "netflix", "prime video", "amazon", "disney", "hotstar", "zee5", "sony liv",
+            "mx player", "crunchyroll", "apple tv", "jio cinema", "aha", "hoichoi", "voot",
+            "alt balaji", "ullu",
+        )
+        return if (platformWords.any { lower.contains(it) }) "OTT picks" else text
+    }
+
     suspend fun getTrending(page: Int = 1, pageSize: Int = 20): List<MovieSubject> = withContext(Dispatchers.IO) {
         val providerKey = if (isAniFam) "anifam" else "moviebox"
         val cached = if (page == 1) getCachedTrending() else emptyList()
@@ -459,6 +508,13 @@ class MovieRepository(
     }
 
     suspend fun getDetailRec(subjectId: String): List<MovieSubject> = withContext(Dispatchers.IO) {
+        if (isCastleSubject(subjectId)) {
+            return@withContext runCatching {
+                CastleNetworkClient.getRecommendations(subjectId)
+                    .map { CastleBridge.subject(it) }
+            }.getOrDefault(emptyList()).filterAdultMovies().filterPeople()
+        }
+
         if (isAniFamSubject(subjectId)) {
             val numId = parseAniFamId(subjectId)
             val cached = if (numId != null) aniFamDetailCache[numId] else null
@@ -636,6 +692,10 @@ class MovieRepository(
         return subjectId.startsWith("anifam_")
     }
 
+    private fun isCastleSubject(subjectId: String): Boolean {
+        return subjectId.startsWith("castle_")
+    }
+
     private fun parseAniFamId(subjectId: String): Int? {
         return subjectId.removePrefix("anifam_").toIntOrNull()
     }
@@ -678,6 +738,17 @@ class MovieRepository(
     suspend fun getDetail(subjectId: String): MovieSubject? = withContext(Dispatchers.IO) {
         val cached = freshDetail(subjectId, detailCache[subjectId])
         if (cached != null) return@withContext cached
+
+        if (isCastleSubject(subjectId)) {
+            val subject = runCatching { CastleNetworkClient.getDetail(subjectId) }
+                .getOrNull()?.let { CastleBridge.subject(it) }
+            if (subject != null) {
+                detailCache[subjectId] = subject
+                detailCache[subject.id] = subject
+                saveDetailToDisk(subjectId, subject)
+            }
+            return@withContext subject
+        }
 
         if (isAniFamSubject(subjectId)) {
             val numId = parseAniFamId(subjectId) ?: return@withContext null
@@ -765,6 +836,12 @@ class MovieRepository(
     }
 
     suspend fun getEpisodes(subjectId: String, season: Int): List<Episode> = withContext(Dispatchers.IO) {
+        if (isCastleSubject(subjectId)) {
+            return@withContext runCatching {
+                CastleNetworkClient.getEpisodes(subjectId, season).map { CastleBridge.episode(it) }
+            }.getOrDefault(emptyList())
+        }
+
         if (isAniFamSubject(subjectId)) {
             val numId = parseAniFamId(subjectId) ?: return@withContext emptyList()
             try {
@@ -814,6 +891,31 @@ class MovieRepository(
         quality: String = "1080p",
         resourceId: String? = null
     ): PlayInfo = withContext(Dispatchers.IO) {
+        if (isCastleSubject(subjectId)) {
+            return@withContext runCatching {
+                CastleBridge.playInfo(
+                    CastleNetworkClient.getPlayInfo(
+                        movieId = subjectId,
+                        episodeNumber = episode.coerceAtLeast(1),
+                        seasonNumber = season.coerceAtLeast(1),
+                        resourceId = resourceId,
+                    )
+                ).also {
+                    if (it.streamList.isEmpty()) {
+                        lastPlayError = CastleNetworkClient.lastVideoError
+                            .ifBlank { "No playable stream in the response" }
+                    }
+                    android.util.Log.i(
+                        "MovieRepository",
+                        "castle play-info $subjectId s=$season e=$episode rid=$resourceId streams=${it.streamList.size}"
+                    )
+                }
+            }.getOrElse {
+                lastPlayError = "Castle play-info failed: ${it.javaClass.simpleName}: ${it.message ?: "no message"}"
+                PlayInfo()
+            }
+        }
+
         if (isAniFamSubject(subjectId)) {
             val numId = parseAniFamId(subjectId) ?: return@withContext PlayInfo()
             val episodeNumber = if (episode > 0) episode else 1
@@ -1009,19 +1111,23 @@ class MovieRepository(
             emptyList()
         }
 
-        // One search box covers both catalogues; a failure on either side
-        // still returns the other side's hits.
+        // One search box covers every catalogue; a failure on one side
+        // still returns the other sides' hits.
         val anime = try {
             retryWithBackoff { aniFamApi.search(cleanQuery, page) }.data.map { it.toMovieSubject() }
         } catch (e: Exception) {
             emptyList()
         }
 
-        lastSearchPageRawCount = maxOf(movieBox.size, anime.size)
+        val ott = runCatching {
+            CastleNetworkClient.search(cleanQuery, page).map { CastleBridge.subject(it) }
+        }.getOrDefault(emptyList())
+
+        lastSearchPageRawCount = maxOf(movieBox.size, anime.size, ott.size)
         // The local proxy fans one page out to several upstream sub-pages, so a
         // "short" page does not mean the end. Only a page with nothing at all does.
-        lastSearchExhausted = movieBox.isEmpty() && anime.isEmpty()
-        (movieBox + anime).distinctBy { it.id }.filterAdultMovies()
+        lastSearchExhausted = movieBox.isEmpty() && anime.isEmpty() && ott.isEmpty()
+        (movieBox + anime + ott).distinctBy { it.id }.filterAdultMovies().filterPeople()
     }
 
     /**
@@ -1340,6 +1446,7 @@ class MovieRepository(
         memoryAnimeRails.clear()
         detailCache.clear()
         detailFetchedAt.clear()
+        CastleNetworkClient.clearCache()
         deleteCacheFiles("feed_sec_", "feed_mov_", "detail_")
     }
 }

@@ -57,7 +57,11 @@ object DataBridge {
      * invented as fake "AAC / 2.0 Stereo / -".
      */
     private fun audioTracksOf(movie: MovieSubject, category: MediaCategory): List<AudioTrackMetadata> {
-        val dubDetectors = movie.resourceDetectors.filter { it.resourceId.startsWith("dub_") }
+        val dubDetectors = if (movie.id.startsWith("castle_")) {
+            movie.resourceDetectors
+        } else {
+            movie.resourceDetectors.filter { it.resourceId.startsWith("dub_") }
+        }
         val dubLanguages = if (dubDetectors.isNotEmpty()) {
             dubDetectors.map { detector -> detector.name.trim() to detector.resourceId }
         } else {

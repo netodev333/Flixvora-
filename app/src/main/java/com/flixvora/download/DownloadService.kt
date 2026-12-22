@@ -25,6 +25,7 @@ import com.flixvora.core.HlsCrypto
 import com.flixvora.core.HlsPlaylist
 import com.flixvora.core.MediaFormat
 import com.flixvora.core.MediaSignature
+import com.flixvora.data.castle.CastleNetworkClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -965,6 +966,7 @@ class DownloadService : Service() {
      * download on.
      */
     private fun fetchText(url: String, headers: Map<String, String>): String {
+        CastleNetworkClient.getInMemoryPlaylist(url)?.let { return String(it, Charsets.UTF_8) }
         var lastError: Exception? = null
         for (attempt in 1..PLAYLIST_ATTEMPTS) {
             try {
@@ -993,6 +995,12 @@ class DownloadService : Service() {
         var attempt = 0
         var lastError: Exception? = null
         val wantsRange = range != null && range.length > 0
+        CastleNetworkClient.getInMemoryPlaylist(url)?.let { data ->
+            if (!wantsRange) return data
+            val start = range!!.offset.toInt().coerceIn(0, data.size)
+            val end = (start + range.length).toInt().coerceAtMost(data.size)
+            return data.copyOfRange(start, end)
+        }
         while (attempt < SEGMENT_ATTEMPTS) {
             attempt++
             try {

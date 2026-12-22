@@ -559,6 +559,14 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                             emptyList()
                         }
                     }
+                    val ottDeferred = async {
+                        try {
+                            budgeted(20_000, "castle") { repository.getCastleRails() } ?: emptyList()
+                        } catch (e: Exception) {
+                            noteFailure(e)
+                            emptyList()
+                        }
+                    }
                     val rails = mutableListOf<CatalogRail>()
                     val seenRailKeys = mutableSetOf<String>()
 
@@ -661,6 +669,20 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     animeSections.forEachIndexed { index, section ->
                         addRail(
                             "anifam_$index",
+                            section.title,
+                            visibleForProfile(section.items.map { DataBridge.movieSubjectToMediaTitle(it) })
+                        )
+                    }
+                    publishPartial(trendingTitles)
+
+                    val ottSections = ottDeferred.await()
+                    rawItemCount += ottSections.sumOf { it.items.size }
+                    ottSections.forEach { section ->
+                        rememberRestricted(section.items.map { DataBridge.movieSubjectToMediaTitle(it) })
+                    }
+                    ottSections.forEachIndexed { index, section ->
+                        addRail(
+                            "castle_$index",
                             section.title,
                             visibleForProfile(section.items.map { DataBridge.movieSubjectToMediaTitle(it) })
                         )
@@ -1071,6 +1093,10 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                         .getOrDefault(emptyList())
                 }
             }
+            val ott = runCatching {
+                repository.getCastleCategoryList(tabId, 1, CATEGORY_PAGE_SIZE)
+            }.getOrDefault(emptyList())
+            if (ott.isNotEmpty()) subjects = (subjects + ott).distinctBy { it.id }
             val hint = CategoryFilter.categoryOf(category)
             val titles = CategoryFilter.apply(
                 subjects.map { DataBridge.movieSubjectToMediaTitle(it, hint) }.distinctBy { it.id },
@@ -1123,7 +1149,12 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 page += 1
                 val subjects = runCatching {
                     repository.getCategoryList(categoryTabId(category), page, CATEGORY_PAGE_SIZE)
-                }.getOrDefault(emptyList())
+                }.getOrDefault(emptyList()).let { base ->
+                    val ott = runCatching {
+                        repository.getCastleCategoryList(categoryTabId(category), page, CATEGORY_PAGE_SIZE)
+                    }.getOrDefault(emptyList())
+                    (base + ott).distinctBy { it.id }
+                }
                 if (subjects.isEmpty()) {
                     merged = com.flixvora.core.CategoryPaging.Merged(_uiState.value.categoryItems, 0)
                     break
@@ -2899,6 +2930,11 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 startSeason,
                 startEpisode,
                 resourceIds = playItem.streamResourceIds,
+            )
+            android.util.Log.i(
+                "FlixvoraPlay",
+                "resolve ${playItem.id} s=$startSeason e=$startEpisode streams=${streams.size} " +
+                    "error=${repository.lastPlayError}"
             )
             val best = streams.firstOrNull()
             if (best == null) {
