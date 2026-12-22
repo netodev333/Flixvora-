@@ -1,11 +1,11 @@
 {
-  "versionName": "1.1.1",
-  "versionCode": 157,
-  "sha256": "9b4399950dae420e59b2af81e77bdc9e189dd97bfc45edb985116941c8ebe214",
-  "sizeBytes": 8316514,
-  "size": 8316514,
-  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v1.1.1/Flixvora.apk",
-  "url": "https://github.com/netodev333/Flixvora-/releases/download/v1.1.1/Flixvora.apk",
-  "changelog": "Flixvora 1.1.1 brings the full multi-provider catalogue: AniFam is the default source, with MovieBox, Castle, Live TV, downloads and music. Provider locks and remote ads are gone, the in-app update check now reads the Flixvora release manifest, and the Flixvora icons and branding are restored.",
-  "releaseNotes": "Flixvora 1.1.1 brings the full multi-provider catalogue: AniFam is the default source, with MovieBox, Castle, Live TV, downloads and music. Provider locks and remote ads are gone, the in-app update check now reads the Flixvora release manifest, and the Flixvora icons and branding are restored."
+  "versionName": "1.2.0",
+  "versionCode": 158,
+  "sha256": "3edb15c89a8bcd01da28da8c3c5be70a96c940362c4f0b89b2e2942076318566",
+  "sizeBytes": 7795266,
+  "size": 7795266,
+  "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v1.2.0/Flixvora.apk",
+  "url": "https://github.com/netodev333/Flixvora-/releases/download/v1.2.0/Flixvora.apk",
+  "changelog": "Flixvora 1.2.0 integrates the Castle/AnyFilm catalogue into the original Flixvora UI: home rails, search, seasons and episodes, playback and downloads. Upcoming titles without a published stream now say so instead of failing silently.",
+  "releaseNotes": "Flixvora 1.2.0 integrates the Castle/AnyFilm catalogue into the original Flixvora UI: home rails, search, seasons and episodes, playback and downloads. Upcoming titles without a published stream now say so instead of failing silently."
 }
