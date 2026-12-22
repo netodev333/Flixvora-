@@ -61,8 +61,10 @@ object ContentPolicy {
     fun isShortDramaText(text: String): Boolean = shortDramaWords.containsMatchIn(text)
 
     /** Western cartoons are tagged "Animation"; anime carries its own "Anime" tag. */
-    fun isCartoon(genres: List<String>): Boolean =
-        genres.any { it.trim().lowercase() == "animation" }
+    fun isCartoon(genres: List<String>): Boolean {
+        val tags = genres.map { it.trim().lowercase() }
+        return "animation" in tags && "anime" !in tags
+    }
 
     fun isKidsGenres(genres: List<String>): Boolean =
         genres.any { it.trim().lowercase() in kidsGenres }
@@ -72,7 +74,7 @@ object ContentPolicy {
         name: String,
         genres: List<String> = emptyList(),
         subjectType: Int = 1
-    ): Boolean = subjectType == 5 || (isSportsText(name) && genres.isEmpty()) ||
+    ): Boolean = subjectType !in 0..2 || isSportsText(name) ||
         isShortDramaText(name) || isKidsGenres(genres) || isYouTubeText(name)
 
     /** A YouTube link is a clip, not a catalogue title or stream. */
@@ -84,6 +86,16 @@ object ContentPolicy {
 
     fun isYouTubeText(text: String): Boolean =
         text.contains("youtube", ignoreCase = true)
+
+    /**
+     * The final gate before a title reaches a screen. A catalogue row may carry a clip, a
+     * person or a stream that is not a film/series/anime even when the upstream row type
+     * looked valid, so the UI filters on the mapped title as well as the payload.
+     */
+    fun isAllowedTitle(name: String, genres: List<String>, category: String): Boolean {
+        if (category !in setOf("MOVIE", "ANIME", "SERIES")) return false
+        return !isOutOfScope(name, genres)
+    }
 
     /** Whole rows that must never become a rail. */
     fun isBlockedRowTitle(title: String): Boolean =

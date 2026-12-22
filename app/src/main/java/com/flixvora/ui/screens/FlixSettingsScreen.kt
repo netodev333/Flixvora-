@@ -662,7 +662,7 @@ fun FlixSettingsScreen(
                             )
                             SettingsActionRow(
                                 title = "Country and dial code",
-                                subtitle = "Used for login and the default Live TV region",
+                                subtitle = "Used for login and the catalogue region",
                                 value = Countries.byIso(uiState.countryIso).let { "${it.name} (+${it.dial})" },
                                 actionLabel = "Change",
                                 onAction = { countrySheet = true },

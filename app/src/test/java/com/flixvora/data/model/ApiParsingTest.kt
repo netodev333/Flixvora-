@@ -99,54 +99,6 @@ class ApiParsingTest {
     }
 
     @Test
-    fun `tv country list parses`() {
-        val res = moshi.adapter(TvCountryResponse::class.java).fromJson(fixture("tv_country_list.json"))
-        assertNotNull("country list body must parse", res)
-        assertEquals(0, res!!.code)
-        val items = res.data?.items.orEmpty()
-        assertTrue("expected countries, got ${items.size}", items.size > 100)
-        assertTrue(items.all { it.countryCode.isNotBlank() })
-    }
-
-    @Test
-    fun `tv channel list parses with pager and inline streams`() {
-        val res = moshi.adapter(TvChannelResponse::class.java)
-            .fromJson(fixture("tv_channel_list_IN.json"))
-        assertNotNull("channel list body must parse", res)
-        val data = res!!.data
-        assertNotNull(data)
-        val items = data!!.items
-        assertEquals("endpoint caps a page at 10", 10, items.size)
-
-        // Every listed channel needs a usable identity, or the grid renders blanks.
-        assertTrue(items.all { it.channelId.isNotBlank() })
-        assertTrue("titles must survive parsing", items.all { it.title.isNotBlank() })
-
-        // Inline streams are what the grid uses to play without a second call.
-        val withStream = items.count { !it.playUrl.isNullOrBlank() }
-        assertTrue("expected inline streams, got $withStream", withStream > 0)
-
-        // Pagination drives how many channels a country shows; a null pager
-        // collapses every country to a single page of 10.
-        val pager = data.pager
-        assertNotNull("pager must parse, else pagination silently stops at page 1", pager)
-        assertTrue("totalCount must be real, got ${pager!!.totalCount}", pager.totalCount > 10)
-        assertTrue("hasMore must parse as a boolean", pager.hasMore)
-    }
-
-    @Test
-    fun `tv channel detail parses streams`() {
-        val res = moshi.adapter(TvChannelDetailResponse::class.java)
-            .fromJson(fixture("tv_channel_detail.json"))
-        assertNotNull(res)
-        val d = res!!.data
-        assertNotNull(d)
-        assertTrue(d!!.channelId.isNotBlank())
-        assertTrue("detail must carry a playable stream", d.streams.any { it.url.isNotBlank() })
-        assertTrue(d.streams.first { it.url.isNotBlank() }.url.startsWith("http"))
-    }
-
-    @Test
     fun `subject detail parses resourceDetectors`() {
         val res = moshi.adapter(SubjectDetailResponse::class.java)
             .fromJson(fixture("subject_detail.json"))

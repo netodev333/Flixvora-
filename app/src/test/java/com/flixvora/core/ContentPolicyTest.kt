@@ -120,4 +120,28 @@ class ContentPolicyTest {
         val kept = ContentPolicy.dropPeople(items) { it }
         assertEquals(listOf("Nosferatu", "Dune: Part Two"), kept.map { it.name })
     }
+
+    @Test
+    fun onlyFilmSeriesAndAnimeCategoriesReachTheUi() {
+        assertTrue(ContentPolicy.isAllowedTitle("Interstellar", listOf("Sci-Fi"), "MOVIE"))
+        assertTrue(ContentPolicy.isAllowedTitle("Jujutsu Kaisen", listOf("Anime"), "ANIME"))
+        assertTrue(ContentPolicy.isAllowedTitle("The Bear", listOf("Drama"), "SERIES"))
+        assertFalse(ContentPolicy.isAllowedTitle("Some Clip", listOf("Music"), "LIVE"))
+        assertFalse(ContentPolicy.isAllowedTitle("Cricket highlights", listOf("Sports"), "MOVIE"))
+        assertFalse(ContentPolicy.isAllowedTitle("YouTube compilation", listOf("Comedy"), "MOVIE"))
+    }
+
+    @Test
+    fun clipsAndUnknownSubjectTypesAreOutOfScope() {
+        assertTrue(ContentPolicy.isOutOfScope("IPL 2026 Final", listOf("Sports")))
+        assertTrue(ContentPolicy.isOutOfScope("A clip", emptyList(), subjectType = 3))
+        assertFalse(ContentPolicy.isOutOfScope("Dune", listOf("Sci-Fi"), subjectType = 2))
+    }
+
+    @Test
+    fun animeTagWinsOverAnimationTag() {
+        assertTrue(ContentPolicy.isCartoon(listOf("Animation", "Family")))
+        assertFalse(ContentPolicy.isCartoon(listOf("Animation", "Anime")))
+        assertFalse(ContentPolicy.isCartoon(listOf("Anime")))
+    }
 }

@@ -54,10 +54,7 @@ import com.flixvora.data.AppUpdateState
 import com.flixvora.data.AppVersion
 import com.flixvora.data.CatalogRail
 import com.flixvora.data.AppNotification
-import com.flixvora.data.model.TvCountry
 import com.flixvora.data.model.RankingCategory
-import com.flixvora.data.model.SportMatch
-import com.flixvora.data.model.SportNewsItem
 import com.flixvora.data.CommentItem
 import com.flixvora.data.ComingSoonRelease
 import com.flixvora.data.Countries
@@ -65,11 +62,9 @@ import com.flixvora.playback.BackgroundAudio
 import com.flixvora.core.ContentPolicy
 import com.flixvora.data.DataBridge
 import com.flixvora.data.DiagnosticRow
-import com.flixvora.data.EpgSlot
 import com.flixvora.data.DownloadStatus
 import com.flixvora.data.DownloadTask
 import com.flixvora.data.EpisodeItem
-import com.flixvora.data.LiveChannel
 import com.flixvora.data.MainNavTab
 import com.flixvora.data.MediaCategory
 import com.flixvora.data.MediaTitle
@@ -250,7 +245,6 @@ data class FlixvoraUiState(
     val homeMoreLoading: Boolean = false,
     val homeMoreHasMore: Boolean = false,
     val homeMorePage: Int = 1,
-    val appTabs: List<com.flixvora.data.model.AppTab> = emptyList(),
     val detailRecommendations: List<MediaTitle> = emptyList(),
     val detailQualities: List<String> = emptyList(),
     /** Tiers the sheet lists, each with the height and size it really stands for. */
@@ -303,7 +297,11 @@ data class FlixvoraUiState(
             idOf = { it.id },
             restrictedOf = { it.isRestricted },
             ageRatingOf = { it.ageRating }
-        )
+        ).filter { item ->
+            ContentPolicy.isAllowedTitle(item.title, item.genres, item.category.name) &&
+                !(item.fallbackStreams.isNotEmpty() &&
+                    item.fallbackStreams.all { ContentPolicy.isYouTubeLink(it.url) })
+        }
 
     val safeCatalog: List<MediaTitle>
         get() = cached("catalog") {
@@ -476,7 +474,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
         observeHistory()
         observeDownloads()
         loadHome()
-        loadAppTabs()
         refreshUnreadCount()
         pruneUpdateFiles()
         checkForUpdates(isManual = false)
@@ -507,26 +504,18 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                 // state can say *why* nothing loaded instead of blaming the network.
                 val failures = java.util.Collections.synchronizedList(mutableListOf<Throwable>())
                 var rawItemCount = 0
-                // One region-blocked tab means every tab is blocked: nine tab calls plus nine
-                // category fallbacks used to be replayed in full (~2.5 min of blank rails)
-                // against an upstream that had already said no.
-                val upstreamBlocked = java.util.concurrent.atomic.AtomicBoolean(false)
                 fun noteFailure(e: Throwable) {
                     failures += e
                     // Without this the empty state says "check your connection" for any
                     // cause; the class and message are what identify the real upstream.
                     android.util.Log.w("FlixvoraHome", "rail failed: ${e.javaClass.simpleName}: ${e.message}")
-                    if (UpstreamErrorPolicy.isRegionBlock(UpstreamErrorPolicy.statusCode(e), e.message)) {
-                        upstreamBlocked.set(true)
-                    }
                 }
                 val payload = coroutineScope {
                     // AniFam has one catalogue; its rows already come from
                     // getAnimeRails(), so asking every MovieBox tab would add
                     // the same sections four times.
-                    // Movies, series, anime, Asian dramas, Nollywood. Short dramas, kids, education and
-                    // music tabs are out of scope for this app.
-                    val tabIds = if (repository.isAniFam) emptyList() else listOf(2, 5, 8, 18, 28)
+                    // Movies, web series and anime only. Every other catalogue tab is out of scope.
+                    val tabIds = if (repository.isAniFam) emptyList() else listOf(2, 5, 8)
                     // Nine signed tab calls at once used to trip upstream throttling and made the
                     // whole payload wait for the slowest one. Four in flight keeps the home screen
                     // filling in progressively instead.
@@ -544,7 +533,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     val tabDeferred = tabIds.map { id ->
                         id to async {
                             gate.withPermit {
-                                if (upstreamBlocked.get()) return@withPermit emptyList()
                                 try {
                                     budgeted(12_000, "tab_$id") { repository.getTabOperatingModules(id) } ?: emptyList()
                                 } catch (e: Exception) {
@@ -630,9 +618,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     for ((tabId, sections) in tabSections) {
                         val before = rails.size
                         if (sections.isEmpty()) {
-                            // A blocked catalogue is blocked for every tab; replaying the
-                            // category fallback nine times only adds minutes of blank rails.
-                            if (upstreamBlocked.get()) continue
                             val fallback = runCatching {
                                 budgeted(8_000, "category_$tabId") { repository.getCategoryList(tabId, 1, 50) } ?: emptyList()
                             }.getOrDefault(emptyList())
@@ -640,15 +625,9 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                             rememberRestricted(fallback.map { DataBridge.movieSubjectToMediaTitle(it) })
                             if (fallback.isNotEmpty()) {
                                 val label = when (tabId) {
-                                    2 -> "Popular on MovieBox"
+                                    2 -> "Popular Movies"
                                     5 -> "Top Series"
                                     8 -> "Top Anime"
-                                    18 -> "Asian Dramas"
-                                    13 -> "Short dramas"
-                                    28 -> "Nollywood"
-                                    23 -> "Kids"
-                                    3 -> "Education"
-                                    4 -> "Music"
                                     else -> "Tab $tabId"
                                 }
                                 addRail(
@@ -2161,7 +2140,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
     // ---------------- Rankings / Inbox / Browse ----------------
 
     private var rankLoaded = false
-    private var appTabsLoaded = false
 
     fun loadRank(force: Boolean = false) {
         if (rankLoaded && !force && _uiState.value.rankItems.isNotEmpty()) return
@@ -2228,18 +2206,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
             }
-        }
-    }
-
-    // ---------------- Server tabs ----------------
-
-    fun loadAppTabs() {
-        if (appTabsLoaded || _uiState.value.appTabs.isNotEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val tabs = runCatching { repository.getAppTabs() }.getOrDefault(emptyList())
-            appTabsLoaded = true
-            if (tabs.isEmpty()) return@launch
-            withContext(Dispatchers.Main) { _uiState.update { it.copy(appTabs = tabs) } }
         }
     }
 

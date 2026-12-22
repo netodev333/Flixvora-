@@ -135,28 +135,6 @@ data class ComingSoonRelease(
     val genres: List<String>
 )
 
-@Immutable
-data class EpgSlot(
-    val timeWindow: String,
-    val title: String,
-    val isNow: Boolean = false
-)
-
-@Immutable
-data class LiveChannel(
-    val id: String,
-    val number: String,
-    val name: String,
-    val category: String,
-    val currentProgram: String,
-    val nextProgram: String,
-    val timeWindow: String,
-    val streamFormat: String,
-    val progressPercent: Int,
-    val previewUrl: String,
-    val epgSlots: List<EpgSlot>
-)
-
 enum class DownloadStatus { DOWNLOADING, PAUSED, COMPLETED, FAILED }
 
 /** One row of the in-app notification inbox. */

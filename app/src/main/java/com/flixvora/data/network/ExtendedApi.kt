@@ -40,58 +40,6 @@ interface ExtendedApi {
         @Query("pageSize") pageSize: Int = 30
     ): TabOperatingResponse
 
-    // ---- Community posts (Shorts) ----
-    @GET("api-proxy/wefeed-mobile-bff/post/list-trending/sport")
-    suspend fun getShortsFeed(
-        @Query("page") page: Int = 1,
-        @Query("pageSize") pageSize: Int = 20
-    ): PostListResponse
-
-    // ---- Live TV ----
-    @GET("api-proxy/wefeed-mobile-bff/live/tv-country-list")
-    suspend fun getTvCountries(): TvCountryResponse
-
-    @GET("api-proxy/wefeed-mobile-bff/live/tv-channel-list-by-country")
-    suspend fun getTvChannelsByCountry(
-        @Query("countryCode") countryCode: String,
-        @Query("page") page: Int = 1,
-        @Query("pageSize") pageSize: Int = 30
-    ): TvChannelResponse
-
-    @GET("api-proxy/wefeed-mobile-bff/live/tv-channel")
-    suspend fun getTvChannel(
-        @Query("channelId") channelId: String
-    ): TvChannelDetailResponse
-
-    /**
-     * Same channel route, raw body. The typed model keeps only the streams; the
-     * schedule (when a region publishes one) lives in untyped fields, so the
-     * guide parser digs them out itself.
-     */
-    @GET("api-proxy/wefeed-mobile-bff/live/tv-channel")
-    suspend fun getTvChannelRaw(
-        @Query("channelId") channelId: String
-    ): okhttp3.ResponseBody
-
-    // ---- Sports ----
-    @GET("api-proxy/wefeed-mobile-bff/sport/match-list")
-    suspend fun getSportMatchList(
-        @Query("page") page: Int = 1,
-        @Query("pageSize") pageSize: Int = 20
-    ): SportMatchResponse
-
-    @GET("api-proxy/wefeed-mobile-bff/sport/match-range-list")
-    suspend fun getSportMatchRangeList(
-        @Query("page") page: Int = 1,
-        @Query("pageSize") pageSize: Int = 20
-    ): SportMatchResponse
-
-    @GET("api-proxy/wefeed-mobile-bff/sport-news/trending")
-    suspend fun getSportNewsTrending(
-        @Query("page") page: Int = 1,
-        @Query("pageSize") pageSize: Int = 20
-    ): SportNewsResponse
-
     // ---- Comments & social ----
     @GET("api-proxy/wefeed-mobile-bff/comment/list")
     suspend fun getComments(
@@ -127,20 +75,9 @@ interface ExtendedApi {
     @GET("api-proxy/wefeed-mobile-bff/subject-api/staff-info")
     suspend fun getStaffInfo(@Query("subjectId") subjectId: String): okhttp3.ResponseBody
 
-    /** Single fixture detail for the sports sheet. Verified live route. */
-    @GET("api-proxy/wefeed-mobile-bff/sport/match-detail")
-    suspend fun getMatchDetail(
-        @Query("matchId") matchId: String,
-        @Query("id") id: String = matchId,
-    ): okhttp3.ResponseBody
-
     /** Per-title season metadata (episode counts/names per season). Verified live route. */
     @GET("api-proxy/wefeed-mobile-bff/subject-api/season-info")
     suspend fun getSeasonInfo(@Query("subjectId") subjectId: String): okhttp3.ResponseBody
-
-    /** Catalogue tab declarations used to build the Home tab strip. Verified live route. */
-    @GET("api-proxy/wefeed-mobile-bff/subject-api/bottom-tab")
-    suspend fun getBottomTabs(): okhttp3.ResponseBody
 
     /** Operating page feed for a tab (`tab-operating` page variant). Verified live route. */
     @GET("api-proxy/wefeed-mobile-bff/tab-operating-page")

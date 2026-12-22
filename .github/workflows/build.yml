@@ -134,7 +134,7 @@ jobs:
             total=$((total + ${n:-0}))
           done
           echo "suites=$suites tests=$total"
-          for cls in LiveTvSelectionTest CredentialConfigTest StringResourceCoverageTest; do
+          for cls in ContentPolicyTest CredentialConfigTest StringResourceCoverageTest; do
             if ! ls "$RES"/*"$cls".xml >/dev/null 2>&1; then
               echo "::error title=Missing suite::$cls did not run"
               exit 1

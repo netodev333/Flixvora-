@@ -8,7 +8,6 @@ import com.flixvora.data.model.*
 import com.flixvora.data.network.AniFamApi
 import com.flixvora.data.network.AniFamRetrofitClient
 import com.flixvora.data.network.ExtendedApi
-import com.flixvora.data.model.AppTab
 import com.flixvora.data.parse.JsonDigger
 import com.flixvora.data.network.GetListRequest
 import com.flixvora.data.network.MovieBoxApi
@@ -91,7 +90,21 @@ class MovieRepository(
      * here, so a new call path cannot forget the check.
      */
     private fun List<MovieSubject>.filterRenderable(): List<MovieSubject> =
-        filter { it.id.isNotBlank() && it.name.isNotBlank() && it.name !in setOf("Unknown", "Untitled") }
+        filter { subject ->
+            subject.id.isNotBlank() &&
+                subject.name.isNotBlank() &&
+                subject.name !in setOf("Unknown", "Untitled") &&
+                !isYouTubeOnly(subject)
+        }
+
+    /** A subject whose only published resources are YouTube links is a clip, not a title. */
+    private fun isYouTubeOnly(subject: MovieSubject): Boolean {
+        val links = subject.resourceDetectors.flatMap { detector ->
+            listOf(detector.downloadUrl, detector.resourceLink) +
+                detector.resolutionList.flatMap { listOf(it.resourceLink, it.downloadUrl) }
+        }.filter { it.isNotBlank() }
+        return links.isNotEmpty() && links.all { ContentPolicy.isYouTubeLink(it) }
+    }
 
     private fun List<MovieSubject>.filterAdultMovies(): List<MovieSubject> =
         filterRenderable()
@@ -107,7 +120,7 @@ class MovieRepository(
                 .filterNot { !isAniFam && ContentPolicy.isCartoon(it.genres) }
                 .filterNot { !adultContentEnabled && it.isAdult }
                 .filterPeople()
-            if (kept.size < 2) null else section.copy(items = kept)
+            if (kept.isEmpty()) null else section.copy(items = kept)
         }
 
     /** Drops portrait-only records (people) from a list that mixes them with titles. */
@@ -1199,25 +1212,6 @@ class MovieRepository(
         else listOf(CategorySection(title = "Tab $tabId", type = "SUBJECTS_MOVIE", items = subjects))
     }
 
-    suspend fun getShortsFeed(page: Int = 1): List<PostItem> =
-        safeExt { it.getShortsFeed(page, 20).data?.items } ?: emptyList()
-
-    /** Shorts with an honest failure: the caller decides empty vs broken. */
-    suspend fun getShortsFeedStrict(page: Int = 1): List<PostItem> =
-        strictExt { it.getShortsFeed(page, 20).data?.items ?: emptyList() }
-
-    suspend fun getSportMatchesStrict(page: Int = 1): List<SportMatch> =
-        strictExt { it.getSportMatchList(page, 20).data?.list ?: emptyList() }
-
-    suspend fun getSportMatchesUpcomingStrict(page: Int = 1): List<SportMatch> =
-        strictExt { it.getSportMatchRangeList(page, 20).data?.list ?: emptyList() }
-
-    suspend fun getSportNewsStrict(page: Int = 1): List<SportNewsItem> =
-        strictExt { it.getSportNewsTrending(page, 20).data?.items ?: emptyList() }
-
-    suspend fun getSportMatches(page: Int = 1): List<SportMatch> =
-        safeExt { it.getSportMatchList(page, 20).data?.list } ?: emptyList()
-
     /**
      * Cast & crew straight from `subject-api/staff-info`. The payload shape is
      * untyped, so JsonDigger picks the person records out of whatever nesting
@@ -1240,18 +1234,6 @@ class MovieRepository(
         }.distinctBy { it.name }.take(60)
     }
 
-    /** Extra fixture rows for the sports sheet; keys are whatever the API sends. */
-    suspend fun getMatchDetail(matchId: String): Map<String, String> {
-        val raw = safeExt { it.getMatchDetail(matchId).string() } ?: return emptyMap()
-        val root = JsonDigger.parse(raw) ?: return emptyMap()
-        val detail = JsonDigger.objectsWith(root, listOf("team1", "team2", "matchStatus", "playPath"))
-            .maxByOrNull { it.length() } ?: return emptyMap()
-        return JsonDigger.scalarFields(
-            detail,
-            skip = setOf("team1", "team2", "cover", "poster", "icon", "id")
-        ).mapKeys { (k, _) -> k }
-    }
-
     /** Season/episode counts per season for a series. */
     suspend fun getSeasonInfo(subjectId: String): List<Pair<String, String>> {
         val raw = safeExt { it.getSeasonInfo(subjectId).string() } ?: return emptyList()
@@ -1271,151 +1253,13 @@ class MovieRepository(
 
 
 
-    /**
-     * Catalogue tabs declared by `subject-api/bottom-tab`.
-     *
-     * Used to label the Home tab strip from the server's own list instead of a
-     * hardcoded array; an empty answer keeps the built-in strip.
-     */
-    suspend fun getAppTabs(): List<AppTab> {
-        val raw = safeExt { it.getBottomTabs().string() } ?: return emptyList()
-        val root = JsonDigger.parse(raw) ?: return emptyList()
-        return JsonDigger.objectsWith(root, listOf("tabId", "cid", "tabName"))
-            .mapNotNull { obj ->
-                val id = obj.optInt("tabId", obj.optInt("cid", 0))
-                val name = firstNonBlank(obj.optString("tabName"), obj.optString("name"), obj.optString("title"))
-                if (id <= 0 || name.isBlank()) null
-                else AppTab(id = id, name = name, type = firstNonBlank(obj.optString("tabType"), obj.optString("type")))
-            }.distinctBy { it.id }.take(24)
-    }
-
     private fun firstNonBlank(vararg values: String): String =
         values.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
 
-    suspend fun getSportNews(page: Int = 1): List<SportNewsItem> =
-        safeExt { it.getSportNewsTrending(page, 20).data?.items } ?: emptyList()
-
-    suspend fun getTvCountries(): List<TvCountry> =
-        safeExt { it.getTvCountries().data?.items } ?: emptyList()
-
-    suspend fun getTvChannels(countryCode: String, page: Int = 1, pageSize: Int = 30): List<TvChannel> =
-        safeExt { it.getTvChannelsByCountry(countryCode, page, pageSize).data?.items } ?: emptyList()
-
-    /**
-     * Every channel a country publishes.
-     *
-     * The endpoint serves 10 items per page no matter what pageSize is asked for
-     * (India: 289 channels, the US: 588), so a single request showed a fraction
-     * of each country. The first response carries the real total, which lets the
-     * remaining pages be fetched concurrently instead of in a long serial walk.
-     */
-    suspend fun getAllTvChannels(countryCode: String, maxPages: Int = 8): List<TvChannel> =
-        withContext(Dispatchers.IO) {
-            if (isAniFam) return@withContext emptyList()
-            val first = try {
-                retryWithBackoff { extApi?.getTvChannelsByCountry(countryCode, 1, 30) }?.data
-            } catch (e: Exception) {
-                null
-            } ?: return@withContext emptyList()
-
-            val all = LinkedHashMap<String, TvChannel>()
-            first.items.forEach { ch -> if (ch.channelId.isNotEmpty()) all[ch.channelId] = ch }
-
-            val pager = first.pager
-            val totalPages = when {
-                pager == null -> 1
-                pager.totalCount > 0 && pager.perPage > 0 ->
-                    ((pager.totalCount + pager.perPage - 1) / pager.perPage).coerceAtMost(maxPages)
-                pager.hasMore -> 2
-                else -> 1
-            }
-
-            if (totalPages > 1) {
-                val rest = (2..totalPages).chunked(3).flatMap { batch ->
-                    coroutineScope {
-                        batch.map { page ->
-                            async {
-                                try {
-                                    retryWithBackoff { extApi?.getTvChannelsByCountry(countryCode, page, 30) }?.data?.items
-                                } catch (e: Exception) {
-                                    null
-                                }.orEmpty()
-                            }
-                        }.awaitAll()
-                    }
-                }
-                rest.flatten().forEach { ch -> if (ch.channelId.isNotEmpty()) all[ch.channelId] = ch }
-            }
-            all.values.toList()
-        }
-
-    suspend fun getTvChannelStream(channelId: String): String? = getTvChannelStreams(channelId).firstOrNull()
-
-    /** Every mirror the catalogue lists for a channel, so a dead first entry can fall back. */
-    suspend fun getTvChannelStreams(channelId: String): List<String> =
-        safeExt {
-            it.getTvChannel(channelId).data?.streams
-                ?.mapNotNull { s -> s.url?.takeIf { url -> url.isNotBlank() } }
-                ?.distinct()
-        } ?: emptyList()
-
-    /**
-     * Public iptv-org playlist used when the catalogue's live-TV endpoints are
-     * unavailable (guest sessions, region blocks, or AniFam mode).
-     */
     /** True when the last play-info attempt failed, for the diagnostics screen. */
     @Volatile
     var lastPlayError: String = ""
         private set
-
-    suspend fun getFallbackTvChannels(countryCode: String = "in"): List<TvChannel> =
-        withContext(Dispatchers.IO) {
-            val url = "https://iptv-org.github.io/iptv/countries/${countryCode.lowercase()}.m3u"
-            val body = try {
-                val request = okhttp3.Request.Builder()
-                    .url(url)
-                    .header("User-Agent", "Flixvora-Android")
-                    .build()
-                okhttp3.OkHttpClient.Builder()
-                    .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
-                    .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
-                    .build()
-                    .newCall(request)
-                    .execute()
-                    .use { if (it.isSuccessful) it.body?.string() else null }
-            } catch (_: Exception) {
-                null
-            } ?: return@withContext emptyList()
-
-            val channels = mutableListOf<TvChannel>()
-            var pendingTitle: String? = null
-            var pendingGroup: String? = null
-            for (line in body.lineSequence()) {
-                val trimmed = line.trim()
-                when {
-                    trimmed.startsWith("#EXTINF") -> {
-                        pendingTitle = trimmed.substringAfterLast(',', "").trim().ifBlank { null }
-                        pendingGroup = Regex("group-title=\"([^\"]*)\"")
-                            .find(trimmed)?.groupValues?.get(1)?.ifBlank { null }
-                    }
-                    trimmed.isNotEmpty() && !trimmed.startsWith("#") && pendingTitle != null -> {
-                        val channelId = "iptv_${trimmed.hashCode().toUInt().toString(16)}"
-                        channels.add(
-                            TvChannel(
-                                channelId = channelId,
-                                title = pendingTitle.orEmpty(),
-                                countryCode = countryCode.uppercase(),
-                                countryName = pendingGroup ?: "Live",
-                                streams = listOf(TvStream(streamId = channelId, url = trimmed, urlType = "hls"))
-                            )
-                        )
-                        pendingTitle = null
-                        pendingGroup = null
-                    }
-                }
-            }
-            channels.distinctBy { it.channelId }
-        }
 
     suspend fun getComments(topicId: String, page: Int = 1): List<CommentItem> =
         safeExt { it.getComments(topicId, 1, page, 20).data?.all } ?: emptyList()
@@ -1442,9 +1286,6 @@ class MovieRepository(
 
     suspend fun getInbox(page: Int = 1): List<MessageItem> =
         strictExt { it.getNotifications(page, 30).data?.all ?: emptyList() }
-
-    suspend fun getSportMatchesUpcoming(page: Int = 1): List<SportMatch> =
-        safeExt { it.getSportMatchRangeList(page, 20).data?.list } ?: emptyList()
 
     fun clearCaches() {
         detailCache.clear()

@@ -2,8 +2,6 @@ package com.flixvora.data.model
 
 import com.squareup.moshi.Moshi
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -16,37 +14,6 @@ class FeedParsingTest {
         .add(MovieSubjectAdapter())
         .add(CommentItemAdapter())
         .build()
-
-    private fun post(json: String): PostItem =
-        moshi.adapter(PostListResponse::class.java).fromJson(json)!!.data!!.items.first()
-
-    @Test
-    fun clipUrlIsTakenFromWhicheverMediaKeyTheApiSends() {
-        val playUrl = post(
-            """{"code":0,"data":{"items":[{"postId":"1","title":"Clip","media":{"mediaType":"video","playUrl":"https://cdn.example.com/a.mp4"}}]}}"""
-        )
-        assertEquals("https://cdn.example.com/a.mp4", playUrl.streamUrl)
-        assertTrue(playUrl.isPlayable())
-
-        val hls = post(
-            """{"code":0,"data":{"items":[{"postId":"2","title":"Clip","media":{"hlsUrl":"https://cdn.example.com/a.m3u8?token=1"}}]}}"""
-        )
-        assertEquals("https://cdn.example.com/a.m3u8?token=1", hls.streamUrl)
-
-        val topLevel = post(
-            """{"code":0,"data":{"items":[{"postId":"3","videoUrl":"https://cdn.example.com/b.mp4"}]}}"""
-        )
-        assertEquals("https://cdn.example.com/b.mp4", topLevel.streamUrl)
-    }
-
-    @Test
-    fun coverImageIsNeverHandedToThePlayer() {
-        val clip = post(
-            """{"code":0,"data":{"items":[{"postId":"4","title":"Still","media":{"cover":{"url":"https://img.example.com/still.jpg"}}}]}}"""
-        )
-        assertEquals("", clip.streamUrl)
-        assertFalse(clip.isPlayable())
-    }
 
     @Test
     fun messageInboxReadsItemsAndFallsBackToList() {

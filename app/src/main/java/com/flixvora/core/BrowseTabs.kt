@@ -5,7 +5,7 @@ package com.flixvora.core
  * tab chip shows instead of guessing an id at the call site.
  */
 object BrowseTabs {
-    const val MOVIES = 1
+    const val MOVIES = 2
     const val WEB_SERIES = 5
     const val ANIME = 8
 

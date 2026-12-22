@@ -2,7 +2,6 @@ package com.flixvora.data
 
 import com.flixvora.core.AudioLanguageLabel
 import com.flixvora.data.model.MovieSubject
-import com.flixvora.data.model.TvChannel
 import com.flixvora.data.network.StreamUrlPolicy
 
 /**
@@ -210,31 +209,5 @@ object DataBridge {
             }
         }
         return null
-    }
-
-    fun tvChannelToLiveChannel(tv: TvChannel, index: Int): LiveChannel {
-        val chNum = (index + 1).toString().padStart(2, '0')
-        val format = when {
-            tv.streams.any { it.urlType.contains("hls", true) || it.url.contains(".m3u8", true) } -> "HLS"
-            tv.streams.any { it.url.contains(".mpd", true) } -> "DASH"
-            tv.streams.any { it.url.contains(".mp4", true) } -> "MP4"
-            tv.streams.isNotEmpty() -> "LIVE"
-            else -> "OFFLINE"
-        }
-        // The live-TV API carries channel metadata and stream URLs only; it
-        // publishes no programme guide, so no now/next titles are invented here.
-        return LiveChannel(
-            id = tv.channelId,
-            number = chNum,
-            name = tv.title.ifBlank { "Channel $chNum" },
-            category = tv.countryName.ifBlank { tv.countryCode.ifBlank { "Live" } },
-            currentProgram = "",
-            nextProgram = "",
-            timeWindow = "",
-            streamFormat = format,
-            progressPercent = 0,
-            previewUrl = "",
-            epgSlots = emptyList()
-        )
     }
 }
