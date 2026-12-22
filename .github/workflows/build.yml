@@ -87,6 +87,13 @@ jobs:
       # only useful if it is readable, and a job log is not reachable from every
       # environment (proxies, sandboxes). Annotations are, so the first errors are
       # re-emitted as ::error:: lines instead of being buried in the log.
+      - name: Require MovieBox signing key
+        run: |
+          if [ -z "${{ secrets.MOVIEBOX_SIGNING_KEY }}" ]; then
+            echo "::error title=Missing secret::Add MOVIEBOX_SIGNING_KEY to the repository secrets before publishing. Signed API requests fail without it."
+            exit 1
+          fi
+
       - name: Unit tests
         run: |
           set +e
