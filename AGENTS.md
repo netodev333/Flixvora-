@@ -1027,3 +1027,26 @@ Fixed in this pass:
   and `redactedPath()` keeps it out of logcat. Cookie data stays in the server-side map.
 - Tests added: `PagePagingTest`, `CommentSpoilerTest`, persisted-lockout case in
   `PinPolicyTest`, updated cast URL assertions.
+
+## v1.1.0 — AnyFilm feature merge (2026-12)
+
+The app now ships the AnyFilm v4.10 client instead of the old Flixvora UI/data layer.
+
+- Source tree moved from `com/flixvora/**` to `com/example/**`; launcher activity is
+  `com.example.MainActivity` while the package id stays `com.flixvora.app`.
+- Providers: MovieBox, AniFam, Castle, Music + Live TV, downloads, music player. The old
+  Flixvora screens (`FlixHomeScreen`, `FlixDetailScreen`, `FlixPlayerOverlay`, Room history,
+  `FlixvoraViewModel`, design system) are gone with the merge. Do not mix the two architectures.
+- Default provider is **AniFam** (`PreferencesManager.activeProvider`) because the MovieBox tab
+  route is geo-blocked from many egresses; a fresh install must show content.
+- Sponsor gates removed: `SettingsViewModel.remoteAdsEnabled` defaults false and
+  `fetchRemoteAdConfig()` is inert, so AniFam/Castle/Music are never locked behind the 12h pass.
+- Firebase/google-services is not used. `google-services.json` is not required.
+- Branding: `Flixvora`, icon assets restored from the pre-merge tree, community popup opens
+  `https://github.com/netodev333/Flixvora-`, update check reads
+  `dist/flixvora/version.json` (raw + jsDelivr).
+- Tests: `MovieBoxWebResolverTest`, `DownloadOptionsHelperTest`, `DownloadHeadersTest`,
+  `HlsDownloadEngineTest`, `DownloadJobStoreTest`, `DirectDownloadEngineTest` (50 tests).
+  CI asserts those six suites and a 50-test floor.
+- Build: `./gradlew assembleDebug`; release `./gradlew assembleRelease` with `key.properties`
+  (CI decodes `KEYSTORE_BASE64`). R8 release verified locally.
