@@ -6,6 +6,6 @@
   "size": 8316514,
   "downloadUrl": "https://github.com/netodev333/Flixvora-/releases/download/v1.1.1/Flixvora.apk",
   "url": "https://github.com/netodev333/Flixvora-/releases/download/v1.1.1/Flixvora.apk",
-  "changelog": "Flixvora v1.1.1 - built from 7b4b5ebf60c74dd9c99acb279518e909391ec9e0",
-  "releaseNotes": "Flixvora v1.1.1 - built from 7b4b5ebf60c74dd9c99acb279518e909391ec9e0"
+  "changelog": "Flixvora 1.1.1 brings the full multi-provider catalogue: AniFam is the default source, with MovieBox, Castle, Live TV, downloads and music. Provider locks and remote ads are gone, the in-app update check now reads the Flixvora release manifest, and the Flixvora icons and branding are restored.",
+  "releaseNotes": "Flixvora 1.1.1 brings the full multi-provider catalogue: AniFam is the default source, with MovieBox, Castle, Live TV, downloads and music. Provider locks and remote ads are gone, the in-app update check now reads the Flixvora release manifest, and the Flixvora icons and branding are restored."
 }
