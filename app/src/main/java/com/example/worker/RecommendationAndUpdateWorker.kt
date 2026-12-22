@@ -127,8 +127,8 @@ class RecommendationAndUpdateWorker(
     private fun checkAndNotifyAppUpdate(prefs: PreferencesManager) {
         try {
             val endpoints = listOf(
-                String(Base64.decode("aHR0cHM6Ly9jZG4uanNkZWxpdnIubmV0L2doL3NvbG8xMjM0NTY4OS9BbnlGaWxtQG1haW4vdmVyc2lvbi5qc29u", Base64.DEFAULT), Charsets.UTF_8).trim(),
-                String(Base64.decode("aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL3NvbG8xMjM0NTY4OS9BbnlGaWxtL21haW4vdmVyc2lvbi5qc29u", Base64.DEFAULT), Charsets.UTF_8).trim()
+                String(Base64.decode("aHR0cHM6Ly9jZG4uanNkZWxpdnIubmV0L2doL25ldG9kZXYzMzMvRmxpeHZvcmEtQG1haW4vZGlzdC9mbGl4dm9yYS92ZXJzaW9uLmpzb24=", Base64.DEFAULT), Charsets.UTF_8).trim(),
+                String(Base64.decode("aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL25ldG9kZXYzMzMvRmxpeHZvcmEtL21haW4vZGlzdC9mbGl4dm9yYS92ZXJzaW9uLmpzb24=", Base64.DEFAULT), Charsets.UTF_8).trim()
             )
             val client = OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)
