@@ -35,7 +35,7 @@ android {
     create("release") {
       val keyStorePath = keystoreProperties.getProperty("storeFile") ?: "release-key.jks"
       val resolvedFile = File(keyStorePath)
-      storeFile = if (resolvedFile.isAbsolute) resolvedFile else file(keyStorePath)
+      storeFile = if (resolvedFile.isAbsolute) resolvedFile else rootProject.file(keyStorePath)
       storePassword = keystoreProperties.getProperty("storePassword")
       keyAlias = keystoreProperties.getProperty("keyAlias")
       keyPassword = keystoreProperties.getProperty("keyPassword")
