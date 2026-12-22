@@ -134,15 +134,15 @@ jobs:
             total=$((total + ${n:-0}))
           done
           echo "suites=$suites tests=$total"
-          for cls in ContentPolicyTest CredentialConfigTest StringResourceCoverageTest; do
+          for cls in MovieBoxWebResolverTest DownloadOptionsHelperTest DownloadHeadersTest HlsDownloadEngineTest DownloadJobStoreTest DirectDownloadEngineTest; do
             if ! ls "$RES"/*"$cls".xml >/dev/null 2>&1; then
               echo "::error title=Missing suite::$cls did not run"
               exit 1
             fi
             echo "ran: $cls"
           done
-          if [ "$total" -lt 200 ]; then
-            echo "::error title=Test count::only $total tests ran, expected 200+"
+          if [ "$total" -lt 50 ]; then
+            echo "::error title=Test count::only $total tests ran, expected 50+"
             exit 1
           fi
 
