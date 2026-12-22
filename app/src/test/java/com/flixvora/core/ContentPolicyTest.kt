@@ -144,4 +144,14 @@ class ContentPolicyTest {
         assertFalse(ContentPolicy.isCartoon(listOf("Animation", "Anime")))
         assertFalse(ContentPolicy.isCartoon(listOf("Anime")))
     }
+
+    @Test
+    fun clipLikeIdsNeverReachACard() {
+        assertTrue(ContentPolicy.isOutOfScopeId("post_123"))
+        assertTrue(ContentPolicy.isOutOfScopeId("ugc_123"))
+        assertTrue(ContentPolicy.isOutOfScopeId("sport_match_1"))
+        assertTrue(ContentPolicy.isOutOfScopeId("tv_channel_9"))
+        assertFalse(ContentPolicy.isOutOfScopeId("123456"))
+        assertFalse(ContentPolicy.isOutOfScopeId("anifam_42"))
+    }
 }

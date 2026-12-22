@@ -23,12 +23,18 @@ object DataBridge {
     /**
      * [hint] is the category the caller asked for. A chip has to answer with its own kind of
      * title, and the catalogue tabs are not clean: tab 8 is anime whether or not the payload
-     * labels it, and tab 1 occasionally carries a series. The hint only fills in what the payload
-     * cannot prove — an anime id or genre always wins.
+     * labels it, and tab 1 occasionally carries a series. The hint fills in what the payload
+     * cannot prove; an anime genre always wins, and AniFam ids follow the chip that asked.
      */
     private fun categoryOf(movie: MovieSubject, hint: MediaCategory? = null): MediaCategory = when {
-        movie.id.startsWith("anifam_") ||
-            movie.genres.any { it.equals("anime", ignoreCase = true) } -> MediaCategory.ANIME
+        // AniFam is the anime catalogue, but its Movie/TV browse answers are also the
+        // fallback for the Movies and Web Series chips when MovieBox tabs are blocked.
+        movie.id.startsWith("anifam_") -> when (hint) {
+            MediaCategory.MOVIE -> MediaCategory.MOVIE
+            MediaCategory.SERIES -> MediaCategory.SERIES
+            else -> MediaCategory.ANIME
+        }
+        movie.genres.any { it.equals("anime", ignoreCase = true) } -> MediaCategory.ANIME
         hint == MediaCategory.ANIME -> MediaCategory.ANIME
         movie.isTvShow -> MediaCategory.SERIES
         else -> MediaCategory.MOVIE

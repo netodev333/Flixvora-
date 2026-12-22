@@ -299,6 +299,7 @@ data class FlixvoraUiState(
             ageRatingOf = { it.ageRating }
         ).filter { item ->
             ContentPolicy.isAllowedTitle(item.title, item.genres, item.category.name) &&
+                !ContentPolicy.isOutOfScopeId(item.id) &&
                 !(item.fallbackStreams.isNotEmpty() &&
                     item.fallbackStreams.all { ContentPolicy.isYouTubeLink(it.url) })
         }

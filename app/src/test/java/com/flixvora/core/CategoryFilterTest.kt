@@ -88,4 +88,31 @@ class CategoryFilterTest {
         assertEquals(MediaCategory.ANIME, mapped.category)
         assertTrue(CategoryFilter.apply(listOf(mapped), "Movies").isEmpty())
     }
+
+    @Test
+    fun `anifam fallback answers the chip that asked`() {
+        val payload = MovieSubject(
+            id = "anifam_42",
+            name = "Anime Movie",
+            poster = "",
+            isTvShow = false,
+            genres = listOf("Anime", "Action"),
+        )
+        assertEquals(
+            MediaCategory.MOVIE,
+            com.flixvora.data.DataBridge.movieSubjectToMediaTitle(
+                payload, CategoryFilter.categoryOf("Movies")
+            ).category
+        )
+        assertEquals(
+            MediaCategory.SERIES,
+            com.flixvora.data.DataBridge.movieSubjectToMediaTitle(
+                payload, CategoryFilter.categoryOf("Web Series")
+            ).category
+        )
+        assertEquals(
+            MediaCategory.ANIME,
+            com.flixvora.data.DataBridge.movieSubjectToMediaTitle(payload).category
+        )
+    }
 }

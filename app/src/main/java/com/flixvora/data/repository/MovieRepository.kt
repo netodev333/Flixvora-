@@ -92,6 +92,7 @@ class MovieRepository(
     private fun List<MovieSubject>.filterRenderable(): List<MovieSubject> =
         filter { subject ->
             subject.id.isNotBlank() &&
+                !ContentPolicy.isOutOfScopeId(subject.id) &&
                 subject.name.isNotBlank() &&
                 subject.name !in setOf("Unknown", "Untitled") &&
                 !isYouTubeOnly(subject)

@@ -77,6 +77,16 @@ object ContentPolicy {
     ): Boolean = subjectType !in 0..2 || isSportsText(name) ||
         isShortDramaText(name) || isKidsGenres(genres) || isYouTubeText(name)
 
+    private val clipIdPrefixes = listOf(
+        "post_", "ugc_", "clip_", "live_", "sport_", "match_", "tv_", "channel_", "shorts_"
+    )
+
+    /** Ids that name a community post, live channel or fixture instead of a catalogue title. */
+    fun isOutOfScopeId(id: String): Boolean {
+        val value = id.trim().lowercase()
+        return clipIdPrefixes.any { value.startsWith(it) }
+    }
+
     /** A YouTube link is a clip, not a catalogue title or stream. */
     fun isYouTubeLink(link: String?): Boolean {
         val value = link?.trim()?.lowercase() ?: return false
