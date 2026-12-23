@@ -562,10 +562,16 @@ fun HeroDeck(
     onDetails: (MediaTitle) -> Unit,
     modifier: Modifier = Modifier,
     autoAdvance: Boolean = true,
+    /**
+     * Compact deck for the home and category feeds: the artwork is shorter so the first row of
+     * content is visible without scrolling. The full deck stays available for surfaces with room.
+     */
+    compact: Boolean = false,
     /** The card on show, so the chrome above it can wear its colours. */
     onCurrentChange: (MediaTitle) -> Unit = {},
 ) {
     if (items.isEmpty()) return
+    val artHeight = if (compact) 224.dp else 360.dp
     val accent = LocalAccentTheme.current
     val feedback = LocalFeedback.current
     val scope = rememberCoroutineScope()
@@ -640,7 +646,7 @@ fun HeroDeck(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(360.dp)
+                .height(artHeight)
                 .background(glow),
         )
 
@@ -648,7 +654,7 @@ fun HeroDeck(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(360.dp)
+                    .height(artHeight)
                     .pointerInput(items.size, deckWidthPx) {
                         detectHorizontalDragGestures(
                             onDragStart = { dragTotal = 0f },
@@ -678,7 +684,7 @@ fun HeroDeck(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                val cardHeight = 340.dp
+                val cardHeight = if (compact) 204.dp else 340.dp
                 val sideWidth = cardWidth * 0.82f
                 val sideHeight = cardHeight * 0.84f
 
@@ -735,7 +741,7 @@ fun HeroDeck(
                 }
             }
 
-            Spacer(Modifier.height(FlixDimen.s4))
+            Spacer(Modifier.height(if (compact) FlixDimen.s2 else FlixDimen.s4))
             AnimatedContent(
                 targetState = current,
                 transitionSpec = {
@@ -747,15 +753,15 @@ fun HeroDeck(
                 Text(
                     text = title.title,
                     color = FlixColor.textPrimary,
-                    fontSize = FlixType.titleLg,
+                    fontSize = if (compact) FlixType.titleMd else FlixType.titleLg,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
+                    maxLines = if (compact) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = FlixDimen.s6),
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(if (compact) 2.dp else 6.dp))
             Text(
                 text = listOfNotNull(
                     current.year.takeIf { it > 0 }?.toString(),
@@ -766,7 +772,7 @@ fun HeroDeck(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AccentPill(text = "View Details", onClick = { onDetails(current) })
                 Spacer(Modifier.width(14.dp))
@@ -789,7 +795,7 @@ fun HeroDeck(
                     Icon(Icons.Filled.PlayArrow, "Play", tint = accent.primary, modifier = Modifier.size(18.dp))
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(if (compact) 2.dp else 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 items.indices.take(6).forEach { i ->
                     val active = i == index % 6
@@ -808,7 +814,7 @@ fun HeroDeck(
                 }
             }
             AnimatedVisibility(
-                visible = manualTick == 0 && items.size > 1,
+                visible = !compact && manualTick == 0 && items.size > 1,
                 enter = fadeIn(tween(FlixMotion.normal)),
                 exit = fadeOut(tween(FlixMotion.instant)),
             ) {

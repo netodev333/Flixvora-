@@ -428,19 +428,38 @@ class MovieRepository(
      * Netflix/Prime/Hotstar icons and labels are not.
      */
     suspend fun getCastleRails(): List<CategorySection> = withContext(Dispatchers.IO) {
+        // The home shelf route is slow and sometimes never answers, which used to burn the whole
+        // rail budget and leave Home with no Castle rows. The category routes answer in about a
+        // second, so they are the primary source; the shelves are only a last resort.
+        val categorySpecs = listOf(
+            Triple("Movies", 2, 1),
+            Triple("Web Series", 5, 1),
+            Triple("Anime", 8, 1),
+        )
+        val categorySections = coroutineScope {
+            categorySpecs.map { (title, categoryId, page) ->
+                async {
+                    val items = runCatching { getCastleCategoryList(categoryId, page, 50) }
+                        .getOrDefault(emptyList())
+                    CategorySection(title, "SUBJECTS_MOVIE", items)
+                }
+            }.awaitAll()
+        }.filter { it.items.size >= 2 }.filterAdultSections()
+
+        android.util.Log.i(
+            "MovieRepository",
+            "castle rails: categories=${categorySections.size} items=${categorySections.sumOf { it.items.size }}"
+        )
+        if (categorySections.isNotEmpty()) return@withContext categorySections
+
         val home = runCatching { CastleNetworkClient.getHomeSections(1) }.getOrDefault(emptyList())
-        val sections = home.asSequence()
+        home.asSequence()
             .filter { it.type != "BANNER" && it.items.isNotEmpty() }
             .mapIndexed { index, section ->
                 CastleBridge.section(section).copy(title = castleRowTitle(section.title, index))
             }
             .toList()
             .filterAdultSections()
-        android.util.Log.i(
-            "MovieRepository",
-            "castle rails: home=${home.size} visible=${sections.size} items=${sections.sumOf { it.items.size }}"
-        )
-        sections
     }
 
     suspend fun getCastleCategoryList(categoryId: Int, page: Int = 1, pageSize: Int = 50): List<MovieSubject> =

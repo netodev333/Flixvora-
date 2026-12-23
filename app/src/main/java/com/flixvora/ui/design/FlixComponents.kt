@@ -178,6 +178,7 @@ fun FlixHeroCarousel(
         onDetails = onDetails,
         modifier = modifier,
         autoAdvance = heroAutoAdvanceAllowed(context),
+        compact = true,
         onCurrentChange = onCurrentChange,
     )
 }

@@ -343,16 +343,18 @@ fun FlixHomeScreen(
                                 onItem = onOpenDetail,
                             )
                         }
-                        item("top_ten") {
-                            SectionHeader(
-                                title = "Top 10 this week",
-                                icon = Icons.Filled.Leaderboard,
-                                modifier = Modifier.padding(
-                                    horizontal = FlixDimen.screenPadding,
-                                    vertical = FlixDimen.s2,
-                                ),
-                            )
-                            TopTenRow(items = topTen, onItem = onOpenDetail)
+                        if (topTen.isNotEmpty()) {
+                            item("top_ten") {
+                                SectionHeader(
+                                    title = "Top 10 this week",
+                                    icon = Icons.Filled.Leaderboard,
+                                    modifier = Modifier.padding(
+                                        horizontal = FlixDimen.screenPadding,
+                                        vertical = FlixDimen.s2,
+                                    ),
+                                )
+                                TopTenRow(items = topTen, onItem = onOpenDetail)
+                            }
                         }
                         items(genreRows, key = { "genre-${it.first}" }) { row ->
                             FlixMediaRow(
@@ -454,19 +456,6 @@ private fun CategoryGrid(
     val filterOptions = remember(visibleItems) { CategoryGridFilter.options(visibleItems) }
     val shownItems = remember(visibleItems, filter) { CategoryGridFilter.apply(visibleItems, filter) }
 
-    // The rails the Trending feed carries, built from this chip's own titles. A short category
-    // would only repeat the same handful of posters, so the rails stay off until there is enough.
-    val showsRails = visibleItems.size >= 6
-    val ranked = remember(visibleItems) {
-        visibleItems.filter { it.rank != null }.sortedBy { it.rank }.take(10)
-    }
-    val newReleases = remember(visibleItems) { visibleItems.sortedByDescending { it.year }.take(10) }
-    val genreRows = remember(visibleItems) {
-        filterOptions.drop(1).take(3).map { genre ->
-            genre to visibleItems.filter { genre in it.genres }.take(10)
-        }.filter { it.second.size >= 3 }
-    }
-
     val nearEnd by remember(visibleItems.size, hasMore) {
         derivedStateOf {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -518,34 +507,8 @@ private fun CategoryGrid(
                     items = heroItems,
                     onPlay = onPlay,
                     onDetails = onOpenDetail,
+                    compact = true,
                 )
-            }
-
-            if (showsRails && ranked.size >= 3) {
-                item(span = { GridItemSpan(3) }, key = "category_top_ten") {
-                    SectionHeader(
-                        title = "Top 10 this week",
-                        icon = Icons.Filled.Leaderboard,
-                        modifier = Modifier.padding(vertical = FlixDimen.s2),
-                    )
-                    TopTenRow(items = ranked, onItem = onOpenDetail)
-                }
-            }
-
-            if (showsRails) {
-                item(span = { GridItemSpan(3) }, key = "category_new") {
-                    FlixMediaRow(
-                        title = "New releases",
-                        items = newReleases,
-                        badgeFor = { item ->
-                            if (CurrentYear.isRecent(item.year)) "NEW" else null
-                        },
-                        onItem = onOpenDetail,
-                    )
-                }
-                gridItems(genreRows, key = { "category-genre-${it.first}" }, span = { GridItemSpan(3) }) { row ->
-                    FlixMediaRow(title = row.first, items = row.second, onItem = onOpenDetail)
-                }
             }
 
             if (filterOptions.size > 1) {

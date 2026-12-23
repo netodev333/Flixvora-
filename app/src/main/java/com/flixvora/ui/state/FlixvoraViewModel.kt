@@ -661,20 +661,6 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                         if (rails.size != before) publishPartial(trendingTitles)
                     }
 
-                    val animeSections = animeDeferred.await()
-                    rawItemCount += animeSections.sumOf { it.items.size }
-                    animeSections.forEach { section ->
-                        rememberRestricted(section.items.map { DataBridge.movieSubjectToMediaTitle(it) })
-                    }
-                    animeSections.forEachIndexed { index, section ->
-                        addRail(
-                            "anifam_$index",
-                            section.title,
-                            visibleForProfile(section.items.map { DataBridge.movieSubjectToMediaTitle(it) })
-                        )
-                    }
-                    publishPartial(trendingTitles)
-
                     val ottSections = ottDeferred.await()
                     rawItemCount += ottSections.sumOf { it.items.size }
                     ottSections.forEach { section ->
@@ -683,6 +669,20 @@ class FlixvoraViewModel(application: Application) : AndroidViewModel(application
                     ottSections.forEachIndexed { index, section ->
                         addRail(
                             "castle_$index",
+                            section.title,
+                            visibleForProfile(section.items.map { DataBridge.movieSubjectToMediaTitle(it) })
+                        )
+                    }
+                    publishPartial(trendingTitles)
+
+                    val animeSections = animeDeferred.await()
+                    rawItemCount += animeSections.sumOf { it.items.size }
+                    animeSections.forEach { section ->
+                        rememberRestricted(section.items.map { DataBridge.movieSubjectToMediaTitle(it) })
+                    }
+                    animeSections.forEachIndexed { index, section ->
+                        addRail(
+                            "anifam_$index",
                             section.title,
                             visibleForProfile(section.items.map { DataBridge.movieSubjectToMediaTitle(it) })
                         )
