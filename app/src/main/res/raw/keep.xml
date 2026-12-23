@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The clips are referenced through R.raw.* in FlixFeedback, so the release shrinker keeps them.
+    This file is belt and braces for a future refactor that resolves them by name instead.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/sfx_*" />

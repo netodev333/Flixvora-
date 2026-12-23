@@ -1028,25 +1028,30 @@ Fixed in this pass:
 - Tests added: `PagePagingTest`, `CommentSpoilerTest`, persisted-lockout case in
   `PinPolicyTest`, updated cast URL assertions.
 
-## v1.1.0 — AnyFilm feature merge (2026-12)
+## AnyFilm / Castle OTT integration (v1.0.3x)
 
-The app now ships the AnyFilm v4.10 client instead of the old Flixvora UI/data layer.
+The AnyFilm backend is Castle (`com.external.castle`); its core lives in
+`data/castle/` and is wired into the existing Flixvora UI. No AnyFilm screens were added.
 
-- Source tree moved from `com/flixvora/**` to `com/example/**`; launcher activity is
-  `com.example.MainActivity` while the package id stays `com.flixvora.app`.
-- Providers: MovieBox, AniFam, Castle, Music + Live TV, downloads, music player. The old
-  Flixvora screens (`FlixHomeScreen`, `FlixDetailScreen`, `FlixPlayerOverlay`, Room history,
-  `FlixvoraViewModel`, design system) are gone with the merge. Do not mix the two architectures.
-- Default provider is **AniFam** (`PreferencesManager.activeProvider`) because the MovieBox tab
-  route is geo-blocked from many egresses; a fresh install must show content.
-- Sponsor gates removed: `SettingsViewModel.remoteAdsEnabled` defaults false and
-  `fetchRemoteAdConfig()` is inert, so AniFam/Castle/Music are never locked behind the 12h pass.
-- Firebase/google-services is not used. `google-services.json` is not required.
-- Branding: `Flixvora`, icon assets restored from the pre-merge tree, community popup opens
-  `https://github.com/netodev333/Flixvora-`, update check reads
-  `dist/flixvora/version.json` (raw + jsDelivr).
-- Tests: `MovieBoxWebResolverTest`, `DownloadOptionsHelperTest`, `DownloadHeadersTest`,
-  `HlsDownloadEngineTest`, `DownloadJobStoreTest`, `DirectDownloadEngineTest` (50 tests).
-  CI asserts those six suites and a 50-test floor.
-- Build: `./gradlew assembleDebug`; release `./gradlew assembleRelease` with `key.properties`
-  (CI decodes `KEYSTORE_BASE64`). R8 release verified locally.
+- **Handshake**: `film-api/v1.9.9/getSecurityKey` returns a base64 AES key; every
+  response is AES-128-CBC with that key used as both key and IV. `CastleNetworkClient`
+  keeps the active key and retries the next `BASE_URLS` host on failure.
+- **Catalogue**: `film-api/v1.9.9/homePage` sections become Home rails; `movie` is
+  detail; `search` fills search; `category` pages the Movies/Anime/Web Series chips.
+  `MovieSubject` is bridged through `CastleBridge` + `DataBridge`, so all existing
+  cards, filters, profiles and the player keep working.
+- **Playback**: `film-api/v2.0.1/movie/getVideo2` is signed with `episodeId`. A movie
+  that is still upcoming has an empty `episodes` array and the API answers
+  `{"code":500,"msg":"Episodes don't exist"}`; there is no stream to fetch, so the
+  player shows "No video published yet" instead of a silent failure. Released titles
+  play normally (device-verified on 12th Fail and Panchayat).
+- **Preview manifests**: a guest gets `index_preview_*.m3u8`. `expandPreviewPlaylistInMemory`
+  turns the preview into the full segment list and registers it under the same URL;
+  `CastlePlaylistDataSourceFactory` and `DownloadService.fetchText/fetchBytes` read that
+  map, so the player and the downloader see the full playlist.
+- **Seasons**: every Castle season is its own `movieId`. `getDetail` fetches each
+  season's detail and fills its real episode list (Panchayat: 5 seasons x 8 episodes),
+  and `getPlayInfo` resolves the season number to that season's `movieId` before asking
+  for the episode. Do not leave the old one-placeholder-episode rows.
+- **Downloads**: Castle streams go through the normal `DownloadService`; HLS segment
+  download is device-verified (Panchayat 720p, 495 segments, real `.part` bytes).

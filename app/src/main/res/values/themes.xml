@@ -6,5 +6,8 @@
         <item name="android:statusBarColor">@color/splash_background</item>
         <item name="android:navigationBarColor">@color/splash_background</item>
         <item name="android:windowLightStatusBar">false</item>
+        <!-- Edge to edge from the first frame: the window paints the whole display, the status bar
+             stays visible on top of it, and no system scrim cuts the edges off. -->
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
     </style>
 </resources>
